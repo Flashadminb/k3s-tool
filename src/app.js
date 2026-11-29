@@ -1248,6 +1248,10 @@ async function loadInfo(d) {
   i.manufacturer = await g("ro.product.manufacturer");
   i.android = await g("ro.build.version.release");
   i.sdk = await g("ro.build.version.sdk");
+  // Android 11+ forgets an "Always allow" computer after 7 days without a connection, so a device back from the
+  // field asked for Allow again (a locked one stuck at start-up cannot show it). 0 = never forget (Developer options:
+  // "Disable adb authorization timeout").
+  if ((parseInt(i.sdk, 10) || 0) >= 30) await d.sh("settings put global adb_allowed_connection_time 0").catch(() => {});
   // Factory reset protection (FRP) needs all of: a place to keep the account through a reset (ro.frp.pst),
   // OEM unlocking switched off, Google's own setup wizard (it asks for the account), and a Google account
   i.frp = { pst: await g("ro.frp.pst"), oem: (await g("sys.oem_unlock_allowed")) === "1",
@@ -2987,8 +2991,13 @@ async function keyMigration() {
       const keys = await adb.localKeys();
       location.href = NEW_SITE + "/" + (keys.length ? "#adbkeys=" + keys.join(".") : "");
     } });
-    document.body.append(el("div", { id: "moveBar", style: "position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:30;max-width:calc(100% - 24px);display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-radius:14px;background:rgba(10,20,44,.95);border:1px solid rgba(92,225,255,.5);color:#eaf4ff;font-size:15px" },
-      el("span", { text: "เว็บนี้ย้ายไปเว็บใหม่ที่ต้องล็อกอินแล้ว · กดปุ่มบนคอม/มือถือเครื่องนี้ 1 ครั้ง เครื่อง PDA ที่เคยกด Allow ไว้กับเครื่องนี้จะต่อกับเว็บใหม่ได้เลย ไม่ต้องกด Allow ใหม่" }), go));
+    // a small tab on the left edge, so the old site stays usable; × hides it until the page is opened again
+    go.textContent = "ย้ายไปเว็บใหม่";
+    go.title = "พากุญแจไปเว็บใหม่ที่ต้องล็อกอิน: เครื่อง PDA ที่เคยกด Allow ไว้กับคอมนี้ ต่อกับเว็บใหม่ได้เลย ไม่ต้องกด Allow ใหม่ (กดเครื่องละ 1 ครั้ง)";
+    go.style.cssText = "padding:6px 10px;font-size:13px;min-height:0";
+    const bar = el("div", { id: "moveBar", style: "position:fixed;left:6px;top:50%;transform:translateY(-50%);z-index:30;display:flex;gap:4px;align-items:center;padding:4px;border-radius:12px;background:rgba(10,20,44,.92);border:1px solid rgba(92,225,255,.45)" },
+      go, el("button", { text: "×", title: "ซ่อน", "aria-label": "ซ่อน", style: "padding:4px 8px;font-size:14px;min-height:0", onclick: () => bar.remove() }));
+    document.body.append(bar);
     return;
   }
   if (auth.me.role === "local") return;

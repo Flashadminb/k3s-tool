@@ -473,7 +473,7 @@ async function connectNew() {
   try { d = await adb.openUsb(usb, (s) => { busyMsg(`รอกด Allow ที่เครื่องรหัส ${String(s || "").slice(-6)}`); authWait(true, s); }); }
   catch (e) { if (e.message === "CANCELLED") { log(`ยกเลิกการรอเครื่องรหัส ${usb.serial.slice(-6)}`); return false; } throw e; }
   finally { authWait(false, usb.serial); clearTimeout(why); }
-  keyNote(usb.serial);
+  d.hubKey = keyNote(usb.serial);
   busyMsg("กำลังอ่านข้อมูลเครื่อง");
   await addDevice(d);
 }
@@ -495,7 +495,7 @@ async function autoConnect() {
           adb.authTrace.local = adb.authTrace.shared = 0;
           const d0 = await adb.openUsb(usb, () => authWait(true, usb.serial), { noPrompt: auth.me.role !== "local" });
           authWait(false, usb.serial);   // in: no longer waiting for "Allow" while the device info loads
-          keyNote(usb.serial);
+          d0.hubKey = keyNote(usb.serial);
           await addDevice(d0);
           break;
         } catch (e) {
@@ -1495,7 +1495,13 @@ async function readLockState(d) {
 }
 async function lockDevice(d) {
   if (!d.info.apps) await loadApps(d);
-  const plan = lockPlan(d).filter((x) => x.block);
+  let plan = lockPlan(d).filter((x) => x.block);
+  // Settings off makes a restarted device wait for the web to unlock it. Only allowed when the device took a key kept
+  // on the server: otherwise just the one browser holding its key could ever unlock it (a K3S had to be reset).
+  if (auth.me.role !== "local" && !d.hubKey && plan.some((x) => x.isSettings)) {
+    plan = plan.filter((x) => !x.isSettings);
+    log(`⚠️ ${label(d)}: ไม่ปิด Settings ให้ เพราะเครื่องนี้ยังต่อด้วยกุญแจของคอมนี้เท่านั้น ถ้าเครื่องดับระหว่างล็อก จะปลดได้แค่จากเบราว์เซอร์นี้ · แก้: กด แชร์กุญแจ ADB (ตั้งค่า > บัญชีของฉัน) แล้วถอด-เสียบเครื่องใหม่ จากนั้นกดล็อกอีกครั้ง`);
+  }
   const done = [], fails = [];
   setStatus(d, { title: "กำลังล็อก", big: "0/" + plan.length, ring: 0 });
   for (const [i, x] of plan.entries()) {
@@ -2939,11 +2945,13 @@ async function renderUsers() {
 const NEW_SITE = "https://idata-tools.flashbplbhub.workers.dev";
 let keysReady = Promise.resolve();
 /** which key the device accepted (the last one offered), for the log */
+// returns true when the device took a key kept on the server (any computer can then reach it)
 function keyNote(serial) {
-  if (auth.me.role === "local") return;
+  if (auth.me.role === "local") return false;
   const t = adb.authTrace;
   const n = t.shared + t.local;
   log(`เครื่องรหัส ${String(serial).slice(-6)} ผ่านด้วย${t.local ? "กุญแจของคอมนี้" : t.shared === 1 ? "กุญแจหลักของฮับ" : `กุญแจจากระบบชุดที่ ${t.shared}`} (ลอง ${n} ชุด)`);
+  return !t.local && t.shared > 0;
 }
 async function loadSharedKeys() {
   try {

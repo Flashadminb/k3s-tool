@@ -49,6 +49,8 @@ case "$1" in
  uninstall) p=$(eval echo \\$$#); [ "$p" = com.mdm.agent ] && { echo "Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]"; exit 1; }; echo "$p" >> "$S"; echo Success;;
  install-existing) echo "Package $2 installed for user: 0";;
  disable-user) p=$(eval echo \\$$#); echo "$p" >> "$S.dis"; echo "Package $p new state: disabled-user";;
+ suspend) p=$(eval echo \\$$#); echo "$p" >> "$S.sus"; echo "Package $p new suspended state: true";;
+ unsuspend) p=$(eval echo \\$$#); touch "$S.sus"; grep -vx "$p" "$S.sus" > "$S.sus.n"; mv "$S.sus.n" "$S.sus"; echo "Package $p new suspended state: false";;
  disable) p=$(eval echo \\$$#); echo "$p" >> "$S.comp"; echo "Component {$p} new state: disabled";;
  enable) p=$(eval echo \\$$#); touch "$S.dis" "$S.comp"; grep -vx "$p" "$S.dis" > "$S.dis.n"; mv "$S.dis.n" "$S.dis"; grep -vxF "$p" "$S.comp" > "$S.comp.n"; mv "$S.comp.n" "$S.comp"; echo "Package $p new state: enabled";;
  install) echo Success;;
@@ -357,7 +359,16 @@ ok(dis().trim() === "", "unlock from a different browser: every app back on (lis
 // "ปิด Settings": the whole app off (Android refuses closing single screens over ADB); a restart then stays on the
 // start-up screen until the device is plugged in and unlocked, which the hub wants
 const comp = () => (existsSync(join(ROOT, "pm-TESTSERIAL001.comp")) ? readFileSync(join(ROOT, "pm-TESTSERIAL001.comp"), "utf8") : "");
-await page.check("#lockSettings");
+const sus = () => (existsSync(join(ROOT, "pm-TESTSERIAL001.sus")) ? readFileSync(join(ROOT, "pm-TESTSERIAL001.sus"), "utf8") : "");
+// "พัก Settings": paused, not switched off (the phone starts normally); unpaused at unlock
+await page.check('input[name=lockSet][value=suspend]');
+await click("lockApply"); await accept(); await idle();
+ok(sus().includes("com.android.settings") && !dis().includes("com.android.settings") && dis().includes("jp.naver.line.android"), "suspend mode: Settings paused, not switched off, apps locked");
+ok((await page.textContent("#lockState")).includes("พัก Settings"), "lock state says Settings is paused");
+await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes("locked:")) localStorage.removeItem(k); });
+await click("lockRelease"); await idle();
+ok(!sus().includes("com.android.settings") && dis().trim() === "", "unlock (from any browser): Settings unpaused, apps back");
+await page.check('input[name=lockSet][value=disable]');
 await click("lockApply"); await accept(); await idle();
 ok(dis().includes("com.android.settings") && dis().includes("jp.naver.line.android"), "Settings app switched off with the other apps");
 ok(comp().trim() === "", "no single-screen changes");
@@ -367,7 +378,7 @@ writeFileSync(join(ROOT, "pm-TESTSERIAL001.comp"), "com.android.settings/.SubSet
 await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes("locked:")) localStorage.removeItem(k); });
 await click("lockRelease"); await idle();
 ok(comp().trim() === "" && dis().trim() === "", "unlock: Settings, apps and leftover screens all back");
-await page.uncheck("#lockSettings");
+await page.check('input[name=lockSet][value=off]');
 // device locked, then factory reset (all apps back on, lock list on the device gone), then plugged in again
 await click("lockApply"); await accept(); await idle();
 ok(dis().includes("jp.naver.line.android"), "locked again before the simulated reset");

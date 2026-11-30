@@ -1424,6 +1424,18 @@ const FORCE_KEEP = /captiveportal|flash|scan|barcode|wedge|inputmethod|keyboard|
 const DEFAULT_KEEP = /dialer|telecom|\.phone$|camera/i;
 const SETTINGS_PKG = "com.android.settings";
 const lockCfg = () => st.load("fieldLock", { keep: null, settings: false });
+/*
+ * How the lock treats Settings (fieldLock.settingsMode; an older "settings: true" means "disable"):
+ *   off      Settings stays as it is
+ *   suspend  Settings is paused (pm suspend, Android 9+): the icon stays grey, opening it only says it is not available,
+ *            the phone starts normally, and Wi-Fi is still switched / picked from the notification shade (Android 12+
+ *            lists networks there; older ones only switch it). Only the web can unpause it.
+ *   disable  Settings is switched off: the icon goes, and a restarted phone stays on the start-up screen until the web
+ *            unlocks it (Android needs Settings to finish starting).
+ * Over ADB Android refuses switching off single Settings screens or hiding its icon (pm hide), so these are the choices.
+ */
+const settingsMode = (cfg = lockCfg()) => cfg.settingsMode || (cfg.settings ? "disable" : "off");
+const SUSPEND_FILE = "/data/local/tmp/idata-tools-settings-suspended";
 function lockPlan(d) {
   const a = d.info.apps;
   if (!a) return null;
@@ -1433,7 +1445,7 @@ function lockPlan(d) {
     const forced = !isSettings && (x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
     let keep;
     if (forced) keep = true;
-    else if (isSettings) keep = !cfg.settings || !!d.info.kiosk;
+    else if (isSettings) keep = settingsMode(cfg) !== "disable" || !!d.info.kiosk;
     else keep = cfg.keep ? cfg.keep.includes(x.pkg) : DEFAULT_KEEP.test(x.pkg);
     return { pkg: x.pkg, name: x.name || x.pkg, forced, isSettings, block: !keep };
   });
@@ -1476,7 +1488,8 @@ async function repairHome(d) {
 }
 async function readLockState(d) {
   await repairHome(d).catch(() => {});
-  d.info.settingsLocked = parseInt((await d.sh(`[ -f ${SETTINGS_FILE} ] && sort -u ${SETTINGS_FILE} | wc -l || echo 0`)).out.trim(), 10) || 0;
+  d.info.settingsSuspended = (await d.sh(`[ -f ${SUSPEND_FILE} ] && echo yes`)).out.includes("yes");
+  d.info.settingsLocked = (parseInt((await d.sh(`[ -f ${SETTINGS_FILE} ] && sort -u ${SETTINGS_FILE} | wc -l || echo 0`)).out.trim(), 10) || 0) + (d.info.settingsSuspended ? 1 : 0);
   const mine = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])];
   if (mine.length) {
     const disabled = new Set(pkgList((await d.sh("pm list packages -d")).out));
@@ -1495,7 +1508,16 @@ async function readLockState(d) {
 }
 async function lockDevice(d) {
   if (!d.info.apps) await loadApps(d);
-  const plan = lockPlan(d).filter((x) => x.block);
+  let plan = lockPlan(d).filter((x) => x.block);
+  let mode = d.info.kiosk ? "off" : settingsMode();
+  if (d.info.kiosk && settingsMode() !== "off") log(`${label(d)}: ใช้ iLauncher จึงไม่ปิด Settings (ต้องใช้เปิด USB debugging)`);
+  // Settings closed means only the web can open it again (to switch USB debugging back on, or to start a phone that
+  // was switched off). Only allowed when the device took a key kept on the server: otherwise just the one browser
+  // holding its key could ever unlock it (a K3S had to be reset).
+  if (mode !== "off" && auth.me.role !== "local" && d.hubKey !== true) {
+    plan = plan.filter((x) => !x.isSettings); mode = "off";
+    log(`⚠️ ${label(d)}: ไม่ปิด Settings ให้ เพราะเครื่องนี้ยังไม่ได้อนุญาตกุญแจของฮับ (ถ้าเครื่องดับหรือ USB หลุดระหว่างล็อก จะปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้) · แก้: ที่คอมที่เครื่องนี้ต่อได้ กด แชร์กุญแจ ADB (ตั้งค่า > บัญชีของฉัน) แล้วถอด-เสียบใหม่ หรือกด Allow กับเว็บนี้ใหม่ แล้วกดล็อกอีกครั้ง · ดูสถานะได้ที่ ประวัติ > ทะเบียนเครื่อง`);
+  }
   const done = [], fails = [];
   setStatus(d, { title: "กำลังล็อก", big: "0/" + plan.length, ring: 0 });
   for (const [i, x] of plan.entries()) {
@@ -1506,7 +1528,19 @@ async function lockDevice(d) {
   const all = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d)), ...done])];
   st.save(lockedKey(d), all); d.info.locked = all;
   await saveDeviceLockList(d, all);
-  if (all.length) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
+  if (mode === "suspend") {
+    if ((parseInt(d.info.sdk, 10) || caps(d).sdk || 0) < 28) log(`${label(d)}: พัก Settings ใช้ได้กับ Android 9 ขึ้นไป เครื่องนี้ไม่ได้พัก Settings`);
+    else {
+      const r = await d.sh(`pm suspend --user 0 ${SETTINGS_PKG} 2>&1`);
+      if (/suspended state: true/i.test(r.out + r.err)) {
+        await d.sh(`touch ${SUSPEND_FILE}`);
+        if (!d.info.settingsSuspended) d.info.settingsLocked = (d.info.settingsLocked || 0) + 1;
+        d.info.settingsSuspended = true;
+        log(`${label(d)}: พัก Settings แล้ว (ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ · เปิด/ปิด Wi-Fi จากแถบแจ้งเตือนได้)`);
+      } else log(`${label(d)}: เครื่องนี้ไม่ยอมให้พัก Settings: ${(r.out + r.err).trim().slice(0, 120)}`);
+    }
+  }
+  if (all.length || d.info.settingsSuspended) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
   await loadApps(d);
   setStatus(d, { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
   log(`${label(d)}: โหมดออกงาน ปิด ${done.length} แอป${fails.length ? " (ปิดไม่ได้: " + fails.join(", ") + ")" : ""}`);
@@ -1525,7 +1559,11 @@ async function unlockDevice(d) {
   st.updateRegistry(d.serial, { fieldLock: "ไม่ล็อก" }); d.info.resetSuspect = false;
   const sN = await unlockSettingsScreens(d);
   if (sN) log(`${label(d)}: เปิดหน้าใน Settings คืน ${sN} หน้า`);
-  d.info.settingsLocked = 0;
+  if (d.info.settingsSuspended || (parseInt(d.info.sdk, 10) || caps(d).sdk || 0) >= 28) {
+    const r = await d.sh(`pm unsuspend --user 0 ${SETTINGS_PKG} 2>&1; rm -f ${SUSPEND_FILE}`);
+    if (d.info.settingsSuspended && /suspended state: false/i.test(r.out)) log(`${label(d)}: เลิกพัก Settings แล้ว`);
+  }
+  d.info.settingsLocked = 0; d.info.settingsSuspended = false;
   await loadApps(d);
   setStatus(d, { title: "ปลดล็อกแล้ว", big: String(n), unit: "แอปกลับมา", ring: 100, done: true });
   log(`${label(d)}: ปลดล็อก เปิดคืน ${n} แอป`);
@@ -1535,9 +1573,10 @@ function renderLock(d) {
   if (!box) return;
   const plan = d && lockPlan(d);
   const cfg = lockCfg();
-  $("lockSettings").checked = !!cfg.settings;
+  const mode = settingsMode(cfg);
+  for (const r of document.querySelectorAll('input[name="lockSet"]')) r.checked = r.value === mode;
   $("lockKioskNote").hidden = !(d && d.info.kiosk);
-  const sL = d && d.info.settingsLocked ? ` · ปิดหน้า Settings ${d.info.settingsLocked} หน้า` : "";
+  const sL = !d ? "" : d.info.settingsSuspended ? " · พัก Settings อยู่" : d.info.settingsLocked ? ` · ปิดหน้า Settings ${d.info.settingsLocked} หน้า` : "";
   $("lockState").textContent = !d ? "-" : (d.info.locked || []).length || sL ? `${label(d)}: ล็อกอยู่ (${(d.info.locked || []).length} แอปถูกปิด${sL})` : `${label(d)}: ใช้งานปกติ`;
   if (!plan) { box.replaceChildren(el("div", { class: "item mut", text: d ? "กำลังโหลดรายชื่อแอป..." : "-" })); return; }
   const blockN = plan.filter((x) => x.block).length;
@@ -1552,7 +1591,7 @@ function renderLock(d) {
       renderLock(d);
     });
     return el("label", { class: "item" }, el("span", { class: "row", style: "gap:10px;flex-wrap:nowrap;min-width:0;flex:1" }, c,
-      el("span", { class: "nm" }, x.name, el("small", { text: x.forced ? "ไม่ปิด (Flash Kit ต้องใช้ / ระบบ)" : x.isSettings ? "ตั้งที่ช่อง Settings ด้านบน" : x.pkg }))),
+      el("span", { class: "nm" }, x.name, el("small", { text: x.forced ? "ไม่ปิด (Flash Kit ต้องใช้ / ระบบ)" : x.isSettings ? "ตั้งที่ตัวเลือก Settings ด้านบน" : x.pkg }))),
       (d.info.locked || []).includes(x.pkg) ? el("span", { class: "tag", text: "ปิดอยู่" }) : null);
   }));
 }
@@ -1786,7 +1825,12 @@ async function openPortal(d) {
   //    switched on for this and off again afterwards
   const settingsOff = /package:com\.android\.settings\s*$/m.test((await d.sh("pm list packages -d 2>/dev/null")).out);
   if (settingsOff) await d.sh(`pm enable ${SETTINGS_PKG}`);
-  const putBack = async () => { if (settingsOff) await d.sh(`pm disable-user --user 0 ${SETTINGS_PKG}`).catch(() => {}); };
+  const paused = (await d.sh(`[ -f ${SUSPEND_FILE} ] && echo yes`)).out.includes("yes");
+  if (paused) await d.sh(`pm unsuspend --user 0 ${SETTINGS_PKG}`);
+  const putBack = async () => {
+    if (settingsOff) await d.sh(`pm disable-user --user 0 ${SETTINGS_PKG}`).catch(() => {});
+    if (paused) await d.sh(`pm suspend --user 0 ${SETTINGS_PKG}`).catch(() => {});
+  };
   await d.sh("am start -a android.settings.WIFI_SETTINGS");
   for (let i = 0; i < 5; i++) {
     await sleep(1500);
@@ -2314,7 +2358,9 @@ const actions = {
   lockApply: () => run("ล็อกออกงาน", async () => {
     const ts = targets();
     const cfg = lockCfg();
-    const warnSettings = cfg.settings ? "\n\n⚠️ ปิด Settings ด้วย: ถ้า USB debugging ถูกปิดระหว่างนั้น จะต่อเว็บกลับมาปลดล็อกไม่ได้ ต้องรีเซ็ตเครื่อง (เครื่องที่ใช้ iLauncher จะไม่ปิด Settings ให้)" : "";
+    const sm = settingsMode(cfg);
+    const warnSettings = sm === "disable" ? "\n\n⚠️ ปิด Settings ทั้งหมด: เครื่องดับหรือรีสตาร์ตแล้วจะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบเว็บกดปลดล็อก (เครื่องที่ยังไม่อนุญาตกุญแจฮับ และเครื่อง iLauncher จะไม่ปิด Settings ให้)"
+      : sm === "suspend" ? "\n\nพัก Settings: ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ เปิดเครื่องได้ปกติ (เครื่องที่ยังไม่อนุญาตกุญแจฮับ และเครื่อง iLauncher จะไม่พักให้)" : "";
     if (!(await confirmBox(`ล็อกโหมดออกงาน ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}?\nปิดทุกแอปที่ติ๊กไว้ เหลือ Flash Kit, แอปสแกน และแอปที่เลือกไว้\nไม่ได้ถอนแอป กด ปลดล็อก แล้วกลับมาเหมือนเดิม${warnSettings}`))) return false;
     const fails = [];
     await Promise.all(ts.map(async (d) => { const f = await lockDevice(d); if (f.length) fails.push(label(d) + ": " + f.join(", ")); }));
@@ -2998,7 +3044,6 @@ async function renderUsers() {
 /* ---------- ADB keys: devices that allowed the old site (or another computer) keep working without "Allow" ---------- */
 const NEW_SITE = "https://idata-tools.flashbplbhub.workers.dev";
 let keysReady = Promise.resolve();
-/** which key the device accepted (the last one offered), for the log */
 /** log which key the device accepted; returns true/false = it takes a key kept on the server (any computer can reach
  *  it) or only this browser's own key; null = unknown (no login server) */
 function keyNote(serial) {
@@ -3124,7 +3169,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadStdForm(); loadBannedText(); loadFlashForm(); renderWifiSaved(); renderPortal();
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
   if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
-  if ($("lockSettings")) $("lockSettings").addEventListener("change", (e) => { st.save("fieldLock", { ...lockCfg(), settings: e.target.checked, settingsWifi: false }); renderLock(devices.get(selected)); });
+  for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
+    st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });
+    renderLock(devices.get(selected));
+  });
   if ($("gEmail")) $("gEmail").value = st.load("gEmail", "");
   [["typeShow", "typeText"], ["wfShow", "wfPass"], ["gShow", "gPass"]].forEach(([c, i]) => { if ($(c)) $(c).addEventListener("change", (e) => ($(i).type = e.target.checked ? "text" : "password")); });
   if ($("typeText")) $("typeText").addEventListener("keydown", (e) => { if (e.key === "Enter") actions.typeSend(); });

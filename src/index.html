@@ -608,7 +608,13 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <h2>โหมดออกงาน (ล็อกเครื่อง)</h2>
         <div class="mut">ปิดแอปทุกตัวที่มีไอคอน เหลือ Flash Kit กับแอปสแกน: เข้า Chrome, Google, Play Store ไม่ได้ · ไม่ได้ถอนแอป กด ปลดล็อก แล้วกลับมาเหมือนเดิม · ทำกับเครื่องที่เลือกหรือทั้งกลุ่ม</div>
         <div class="row" style="margin:10px 0;justify-content:space-between"><b id="lockState">-</b><div class="row"><button class="blue" data-act="lockApply">ล็อกออกงาน</button><button data-act="lockRelease">ปลดล็อก</button></div></div>
-        <label class="warnbox" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="lockSettings" style="margin-top:3px"> <span><b>ปิด Settings ด้วย</b> (กันคนเปิดแอปคืน) · ถ้าเครื่องดับหรือรีสตาร์ตระหว่างล็อก จะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบสายกด ปลดล็อก · เสี่ยง: ถ้า USB debugging ถูกปิดระหว่างล็อก จะต่อเว็บมาปลดล็อกไม่ได้ ต้องรีเซ็ตเครื่อง</span></label>
+        <div class="warnbox" role="radiogroup" aria-label="Settings ตอนล็อก" style="display:grid;gap:8px">
+          <b>Settings ตอนล็อก</b>
+          <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="off" style="margin-top:3px"> <span><b>ไม่ปิด</b> · เข้า Settings ได้ตามปกติ</span></label>
+          <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="suspend" style="margin-top:3px"> <span><b>พัก Settings (ใช้ Wi-Fi ได้)</b> <span class="tag sys">ทดลอง · Android 9+</span><br><span class="mut">ไอคอนเป็นสีเทา กดแล้วขึ้นว่าใช้ไม่ได้ · เปิดเครื่องเร็วปกติ · เปิด/ปิด Wi-Fi จากแถบแจ้งเตือนได้ (Android 12 เลือกเครือข่ายจากแถบได้ด้วย) · ลองกับเครื่องเดียวก่อน</span></span></label>
+          <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="disable" style="margin-top:3px"> <span><b>ปิด Settings ทั้งหมด</b><br><span class="mut">ไอคอนหาย · ถ้าเครื่องดับหรือรีสตาร์ตระหว่างล็อก จะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบสายกด ปลดล็อก</span></span></label>
+          <span class="mut" style="font-size:13px">ทั้งสองแบบที่ปิด: ทำเฉพาะเครื่องที่ ✓ อนุญาตกุญแจฮับแล้ว (ดูที่ ประวัติ > ทะเบียนเครื่อง) เครื่องอื่นจะล็อกแอปแต่ไม่แตะ Settings · ถ้า USB debugging ถูกปิดระหว่างล็อก ต้องรีเซ็ตเครื่อง</span>
+        </div>
         <div id="lockKioskNote" class="kiosk-note" hidden>เครื่องนี้ใช้ iLauncher: จะไม่ปิด Settings ให้ เพราะต้องใช้ Settings เปิด USB debugging ตอนกลับมาปลดล็อก</div>
         <div class="mut" id="lockCount" style="margin:8px 0 6px"></div>
         <div class="list" id="lockList"></div>

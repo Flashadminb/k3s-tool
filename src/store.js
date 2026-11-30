@@ -44,7 +44,10 @@ export function updateRegistry(serial, data) {
   const now = Date.now();
   r[serial] = { firstSeen: now, ...(r[serial] || {}), ...data, serial, lastSeen: now };
   save("registry", r);
+  for (const fn of regListeners) { try { fn(serial, r[serial]); } catch (e) {} }
 }
+const regListeners = [];
+export const onRegistry = (fn) => regListeners.push(fn);
 export function removeRegistry(serial) { const r = registry(); delete r[serial]; save("registry", r); }
 
 /* ---------- Banned apps list ---------- */

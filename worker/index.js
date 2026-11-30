@@ -89,7 +89,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS rate(k TEXT PRIMARY KEY, n INTEGER NOT NULL, reset_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT, updated_at INTEGER, updated_by TEXT)`,
   // ADB private keys shared by every logged-in browser, so a device that allowed one computer works from all of them
-  `CREATE TABLE IF NOT EXISTS adbkeys(id TEXT PRIMARY KEY, k TEXT NOT NULL, label TEXT, added_by TEXT, at INTEGER)`
+  `CREATE TABLE IF NOT EXISTS adbkeys(id TEXT PRIMARY KEY, k TEXT NOT NULL, label TEXT, added_by TEXT, at INTEGER)`,
+  // every device any logged-in browser has connected: the hub-wide device register (hub_key 1 = it accepts a key kept
+  // here, so any computer can reach it; 0 = only the browser that allowed it can)
+  `CREATE TABLE IF NOT EXISTS devices(serial TEXT PRIMARY KEY, name TEXT, model TEXT, android TEXT, battery TEXT, storage TEXT, flash TEXT, field_lock TEXT, hub_key INTEGER, first_seen INTEGER, last_seen INTEGER, last_user TEXT, last_ip TEXT)`
 ];
 let schemaReady = null;
 function ensureSchema(env) {
@@ -393,6 +396,28 @@ async function api(req, env, url, s, body) {
     if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
     await exec(env, "DELETE FROM adbkeys WHERE id=?", url.searchParams.get("id") || "");
     await logEv(env, req, { user: me, type: "action", detail: "ลบกุญแจ ADB 1 ชุด" });
+    return json({ ok: true });
+  }
+  if (p === "/api/devices" && m === "GET")
+    return json(await many(env, "SELECT serial, name, model, android, battery, storage, flash, field_lock, hub_key, first_seen, last_seen, last_user FROM devices ORDER BY last_seen DESC LIMIT 1000"));
+  if (p === "/api/devices" && m === "POST") {
+    const serial = String(body.serial || "");
+    if (!/^[\w.:-]{1,64}$/.test(serial)) return bad("รหัสเครื่องไม่ถูกต้อง");
+    if (await limited(env, "dev:" + s.user_id, 600, 3600)) return bad("ส่งข้อมูลเครื่องถี่เกินไป", 429);
+    const hub = body.hubKey === true ? 1 : body.hubKey === false ? 0 : null;
+    const t = now();
+    await exec(env, `INSERT INTO devices(serial,name,model,android,battery,storage,flash,field_lock,hub_key,first_seen,last_seen,last_user,last_ip) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(serial) DO UPDATE SET name=COALESCE(excluded.name,name), model=COALESCE(excluded.model,model), android=COALESCE(excluded.android,android),
+      battery=COALESCE(excluded.battery,battery), storage=COALESCE(excluded.storage,storage), flash=COALESCE(excluded.flash,flash),
+      field_lock=COALESCE(excluded.field_lock,field_lock), hub_key=COALESCE(excluded.hub_key,hub_key), last_seen=excluded.last_seen,
+      last_user=excluded.last_user, last_ip=excluded.last_ip`,
+      serial, clip(body.name, 60) || null, clip(body.model, 60) || null, clip(body.android, 20) || null, clip(body.battery, 40) || null,
+      clip(body.storage, 40) || null, clip(body.flash, 80) || null, clip(body.fieldLock, 40) || null, hub, t, t, s.username, ipOf(req));
+    return json({ ok: true });
+  }
+  if (p === "/api/devices" && m === "DELETE") {
+    if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
+    await exec(env, "DELETE FROM devices WHERE serial=?", url.searchParams.get("serial") || "");
     return json({ ok: true });
   }
   if (p === "/api/settings" && m === "GET") {

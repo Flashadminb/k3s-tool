@@ -278,7 +278,7 @@ console.log("history");
 await page.click("button[data-tab=records]");
 const rows = await page.$$eval("#histTable tr", (t) => t.length);
 ok(rows === 3, "3 history rows: " + rows);
-ok((await page.textContent("#regTable")).includes("TESTSERIAL001"), "device registry has the device");
+ok((await page.textContent("#regList")).includes("TESTSERIAL001"), "device registry has the device");
 const [csv] = await Promise.all([page.waitForEvent("download"), click("histCsv")]);
 ok(readFileSync(await csv.path(), "utf8").startsWith("﻿เวลา"), "history CSV has BOM + Thai header");
 

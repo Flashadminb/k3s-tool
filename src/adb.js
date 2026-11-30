@@ -9,7 +9,7 @@ const webStore = new AdbWebCredentialStore("K3S Tool");
 let sharedKeys = [];
 export const setSharedKeys = (list) => { sharedKeys = list; };
 // what the last connection tried (shown in the log when a device still asks for "Allow")
-export const authTrace = { local: 0, shared: 0, made: false };
+export const authTrace = { local: 0, shared: 0, made: false, prompted: false };
 const store = {
   generateKey: () => { authTrace.made = true; return webStore.generateKey(); },
   async *iterateKeys() {
@@ -201,6 +201,7 @@ async function open(usbDev, onAuth, opts = {}) {
         // noPrompt (plug-in auto-connect): a device that knows none of our keys is new; leave the first "Allow"
         // to the + add-device button instead of popping it up on its screen
         if (opts.noPrompt) return (async function* () { throw new Error("NEEDS_ALLOW"); })();
+        authTrace.prompted = true;   // the device was shown the first key (the hub's main key when it is loaded)
         if (onAuth) onAuth(usbDev.serial);
       }
       return store.iterateKeys();

@@ -464,7 +464,7 @@ async function connectNew() {
   }
   if (pending.has(usb.serial)) { log(`รหัส ${usb.serial.slice(-6)} กำลังรอกด Allow อยู่แล้ว ดูที่หน้าจอเครื่อง`); return false; }
   let d;
-  Object.assign(adb.authTrace, { local: 0, shared: 0, made: false });
+  Object.assign(adb.authTrace, { local: 0, shared: 0, made: false, prompted: false });
   // if the device still asks for "Allow" after a moment, say which keys it refused (helps tracing a missed key move)
   const why = setTimeout(() => {
     const t = adb.authTrace;
@@ -473,7 +473,7 @@ async function connectNew() {
   try { d = await adb.openUsb(usb, (s) => { busyMsg(`รอกด Allow ที่เครื่องรหัส ${String(s || "").slice(-6)}`); authWait(true, s); }); }
   catch (e) { if (e.message === "CANCELLED") { log(`ยกเลิกการรอเครื่องรหัส ${usb.serial.slice(-6)}`); return false; } throw e; }
   finally { authWait(false, usb.serial); clearTimeout(why); }
-  keyNote(usb.serial);
+  d.hubKey = keyNote(usb.serial);
   busyMsg("กำลังอ่านข้อมูลเครื่อง");
   await addDevice(d);
 }
@@ -492,10 +492,10 @@ async function autoConnect() {
       for (let tryNo = 1; tryNo <= 5; tryNo++) {
         try {
           log("พบเครื่องที่เคยอนุญาต " + usb.serial.slice(-6) + " กำลังเชื่อมต่อ ...");
-          adb.authTrace.local = adb.authTrace.shared = 0;
+          Object.assign(adb.authTrace, { local: 0, shared: 0, prompted: false });
           const d0 = await adb.openUsb(usb, () => authWait(true, usb.serial), { noPrompt: auth.me.role !== "local" });
           authWait(false, usb.serial);   // in: no longer waiting for "Allow" while the device info loads
-          keyNote(usb.serial);
+          d0.hubKey = keyNote(usb.serial);
           await addDevice(d0);
           break;
         } catch (e) {
@@ -2199,13 +2199,71 @@ function renderProfTable() {
 /* =====================================================================
    Records: registry + history
    ===================================================================== */
+/* ---------- Device register: this computer's list plus the hub-wide one on the server ---------- */
+let cloudDevs = [], cloudAt = 0;
+const cloudPush = new Map();
+// every change to a device record goes to the server too (a few seconds later, once per device)
+st.onRegistry((serial) => {
+  if (auth.me.role === "local") return;
+  clearTimeout(cloudPush.get(serial));
+  cloudPush.set(serial, setTimeout(() => {
+    cloudPush.delete(serial);
+    const r = st.registry()[serial] || {}, d = devices.get(serial);
+    auth.apiPost("/api/devices", { serial, name: st.nameOf(serial) || r.name || "", model: r.model, android: r.android, battery: r.battery,
+      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null })
+      .then(() => { cloudAt = 0; if (!$("tab-records").hidden) renderRegistry(); }).catch(() => {});
+  }, 2500));
+});
+async function loadCloudDevs() {
+  if (auth.me.role === "local" || Date.now() - cloudAt < 10000) return;
+  cloudAt = Date.now();
+  try { cloudDevs = await auth.apiGet("/api/devices"); } catch (e) { cloudAt = 0; }
+}
+function registryRows() {
+  const local = st.registry(), byS = new Map();
+  for (const c of cloudDevs) byS.set(c.serial, { serial: c.serial, name: c.name, model: c.model, android: c.android, battery: c.battery, storage: c.storage,
+    flash: c.flash, fieldLock: c.field_lock, hubKey: c.hub_key === 1 ? true : c.hub_key === 0 ? false : null, lastSeen: c.last_seen, firstSeen: c.first_seen, lastUser: c.last_user, cloud: true });
+  for (const x of Object.values(local)) {
+    const c = byS.get(x.serial);
+    byS.set(x.serial, { ...(c || {}), ...x, lastSeen: Math.max(x.lastSeen || 0, (c && c.lastSeen) || 0), here: true, hereSeen: x.lastSeen,
+      lastUser: c && c.lastSeen > (x.lastSeen || 0) ? c.lastUser : (c && c.lastUser) || "", cloud: !!c, hubKey: c ? c.hubKey : null });
+  }
+  for (const d of all()) if (byS.has(d.serial) && typeof d.hubKey === "boolean") byS.get(d.serial).hubKey = d.hubKey;
+  return [...byS.values()].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+}
 function renderRegistry() {
-  const r = Object.values(st.registry()).sort((a, b) => b.lastSeen - a.lastSeen);
-  $("regTable").replaceChildren(...(r.length ? r.map((x) => el("tr", {},
-    el("td", {}, el("b", { text: st.nameOf(x.serial) || "-" }), el("div", { class: "mut", text: x.serial })), el("td", { text: x.model || "" }), el("td", { text: x.android || "" }),
-    el("td", { text: x.battery || "" }), el("td", { text: x.storage || "" }), el("td", { text: x.flash || "" }),
-    el("td", { text: fmtTime(x.lastSeen) }),
-    el("td", {}, el("button", { class: "red", text: "ลบ", onclick: async () => { if (await confirmBox("ลบเครื่อง " + x.serial + " ออกจากทะเบียน?")) { st.removeRegistry(x.serial); renderRegistry(); } } })))) : [el("tr", {}, el("td", { colspan: "8", class: "mut", text: "ยังไม่มีเครื่อง" }))]));
+  const box = $("regList");
+  if (!box) return;
+  if (!$("tab-records").hidden && auth.me.role !== "local" && Date.now() - cloudAt >= 10000) loadCloudDevs().then(() => renderRegistry());
+  const rows = registryRows();
+  const q2 = ($("regFind") ? $("regFind").value : "").trim().toLowerCase();
+  const shown = q2 ? rows.filter((x) => [st.nameOf(x.serial), x.name, x.serial, x.model].some((v) => String(v || "").toLowerCase().includes(q2))) : rows;
+  const login = auth.me.role !== "local";
+  $("regSum").textContent = rows.length ? `${rows.length} เครื่อง` + (login ? ` · ต่อได้ทุกคอม ${rows.filter((x) => x.hubKey === true).length} · ต่อได้คอมเดียว ${rows.filter((x) => x.hubKey === false).length}` : "") : "";
+  box.replaceChildren(...(shown.length ? shown.map((x) => {
+    const name = st.nameOf(x.serial) || x.name || "";
+    const key = !login ? null : x.hubKey === true ? el("span", { class: "tag ok", text: "✓ อนุญาตแล้ว · ต่อได้ทุกคอม" })
+      : x.hubKey === false ? el("span", { class: "tag warn", text: "⚠ อนุญาตแค่คอมเดียว", title: "เครื่องนี้รู้จักแค่กุญแจของเบราว์เซอร์ที่กด Allow ไว้ · แก้: เสียบที่คอมนั้นแล้วกด แชร์กุญแจ ADB หรือย้ายจากเว็บเก่า" })
+      : el("span", { class: "tag sys", text: "ยังไม่รู้สถานะ (เสียบอีกครั้ง)" });
+    const lock = x.fieldLock && x.fieldLock !== "ไม่ล็อก" ? el("span", { class: x.fieldLock === "ล็อก" ? "tag sys" : "tag", text: "🔒 " + x.fieldLock }) : null;
+    const where = [x.here ? el("span", { class: "tag sys", text: "เคยเสียบคอมนี้" }) : null, login && x.cloud ? el("span", { class: "tag sys", text: "☁ ในระบบ" }) : null];
+    const meta = [x.model, x.android && "Android " + x.android, x.battery && "แบต " + x.battery, x.storage, x.flash && "Flash " + x.flash].filter(Boolean).join(" · ");
+    const seen = "เห็นล่าสุด " + (x.lastSeen ? fmtTime(x.lastSeen) : "-") + (x.lastUser ? " · โดย " + x.lastUser : "");
+    const del = el("button", { class: "red", text: "ลบ", title: "ลบออกจากทะเบียน", onclick: async () => {
+      if (!(await confirmBox(`ลบ ${name || x.serial} ออกจากทะเบียน${x.cloud && auth.me.role === "admin" ? " (คอมนี้และในระบบ)" : x.cloud ? " (เฉพาะคอมนี้ ในระบบเจ้าของเป็นคนลบ)" : ""}?`))) return;
+      st.removeRegistry(x.serial);
+      if (x.cloud && auth.me.role === "admin") { await auth.apiDel("/api/devices?serial=" + encodeURIComponent(x.serial)).catch(() => {}); cloudDevs = cloudDevs.filter((c) => c.serial !== x.serial); }
+      renderRegistry();
+    } });
+    return el("div", { class: "regrow" },
+      el("div", { class: "regmain" },
+        el("div", { class: "regname" + (name ? "" : " noname"), text: name || "ยังไม่ตั้งชื่อ" }),
+        el("div", { class: "regid", text: x.serial }),
+        el("div", { class: "regtags" }, key, lock, ...where),
+        el("div", { class: "mut regmeta", text: meta }),
+        el("div", { class: "mut regmeta", text: seen })),
+      del);
+  }) : [el("div", { class: "mut", style: "padding:10px", text: rows.length ? "ไม่เจอเครื่องที่ค้นหา" : "ยังไม่มีเครื่อง" })]));
 }
 function renderHistory() {
   const h = st.history();
@@ -2529,9 +2587,10 @@ const actions = {
     renderScan(nets);
   }, "WIFI"),
   regCsv: () => {
-    const r = Object.values(st.registry());
-    download(st.toCsv([["ชื่อ", "รหัสเครื่อง", "ยี่ห้อ", "รุ่น", "Android", "แบต", "พื้นที่", "แอป Flash", "เห็นครั้งแรก", "เห็นล่าสุด"],
-      ...r.map((x) => [st.nameOf(x.serial), x.serial, x.manufacturer, x.model, x.android, x.battery, x.storage, x.flash, isoTime(x.firstSeen), isoTime(x.lastSeen)])]), `devices-${stamp()}.csv`, "text/csv");
+    const r = registryRows();
+    const keyTxt = (v) => (v === true ? "ทุกคอม" : v === false ? "คอมเดียว" : "");
+    download(st.toCsv([["ชื่อ", "รหัสเครื่อง", "ยี่ห้อ", "รุ่น", "Android", "แบต", "พื้นที่", "แอป Flash", "ล็อกออกงาน", "การอนุญาต", "เคยเสียบคอมนี้", "เห็นครั้งแรก", "เห็นล่าสุด", "ต่อล่าสุดโดย"],
+      ...r.map((x) => [st.nameOf(x.serial) || x.name, x.serial, x.manufacturer, x.model, x.android, x.battery, x.storage, x.flash, x.fieldLock, keyTxt(x.hubKey), x.here ? "ใช่" : "", x.firstSeen ? isoTime(x.firstSeen) : "", x.lastSeen ? isoTime(x.lastSeen) : "", x.lastUser || ""])]), `devices-${stamp()}.csv`, "text/csv");
   },
   histCsv: () => {
     download(st.toCsv([["เวลา", "รหัสเครื่อง", "รุ่น", "ทำอะไร", "วิธี", "จำนวนไฟล์", "ได้พื้นที่คืน (MB)"],
@@ -2865,6 +2924,7 @@ function showTab(name) {
   if (name === "wifi" && all().length) renderWifiNow().catch(() => {});
   if (name === "apps") renderApps(devices.get(selected));
   if (name === "files") openFilesTab();
+  if (name === "records") renderRegistry();
 }
 
 /* ---------- Login roles, my account, and the owner's member management (only when served by the login server) ---------- */
@@ -2939,11 +2999,21 @@ async function renderUsers() {
 const NEW_SITE = "https://idata-tools.flashbplbhub.workers.dev";
 let keysReady = Promise.resolve();
 /** which key the device accepted (the last one offered), for the log */
+/** log which key the device accepted; returns true/false = it takes a key kept on the server (any computer can reach
+ *  it) or only this browser's own key; null = unknown (no login server) */
 function keyNote(serial) {
-  if (auth.me.role === "local") return;
+  if (auth.me.role === "local") return null;
   const t = adb.authTrace;
+  const id = String(serial).slice(-6);
+  if (t.prompted) {
+    // "Allow" was pressed: the device was shown the first key, the hub's main key when it was loaded
+    const hub = adb.sharedKeyCount() > 0;
+    log(`เครื่องรหัส ${id} กด Allow แล้ว: ${hub ? "จำกุญแจหลักของฮับ ต่อได้จากทุกคอม" : "จำกุญแจของคอมนี้ (โหลดกุญแจฮับไม่ได้)"}`);
+    return hub;
+  }
   const n = t.shared + t.local;
-  log(`เครื่องรหัส ${String(serial).slice(-6)} ผ่านด้วย${t.local ? "กุญแจของคอมนี้" : t.shared === 1 ? "กุญแจหลักของฮับ" : `กุญแจจากระบบชุดที่ ${t.shared}`} (ลอง ${n} ชุด)`);
+  log(`เครื่องรหัส ${id} ผ่านด้วย${t.local ? "กุญแจของคอมนี้" : t.shared === 1 ? "กุญแจหลักของฮับ" : `กุญแจจากระบบชุดที่ ${t.shared}`} (ลอง ${n} ชุด)`);
+  return !t.local && t.shared > 0;
 }
 async function loadSharedKeys() {
   try {
@@ -3053,6 +3123,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   loadStdForm(); loadBannedText(); loadFlashForm(); renderWifiSaved(); renderPortal();
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
+  if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
   if ($("lockSettings")) $("lockSettings").addEventListener("change", (e) => { st.save("fieldLock", { ...lockCfg(), settings: e.target.checked, settingsWifi: false }); renderLock(devices.get(selected)); });
   if ($("gEmail")) $("gEmail").value = st.load("gEmail", "");
   [["typeShow", "typeText"], ["wfShow", "wfPass"], ["gShow", "gPass"]].forEach(([c, i]) => { if ($(c)) $(c).addEventListener("change", (e) => ($(i).type = e.target.checked ? "text" : "password")); });

@@ -180,6 +180,18 @@ try {
   ok((await post("/api/adbkeys/primary", { k: "P".repeat(1600) }, nokC)).j.created && !(await post("/api/adbkeys/primary", { k: "Q".repeat(1600) }, owner)).j.created, "hub main key made once only");
   ok((await req("/api/adbkeys", { cookie: nokC })).j[0].id === "primary", "main key comes first (it is the one a device is asked to allow)");
 
+  console.log("hub-wide device register");
+  ok((await post("/api/devices", { serial: "K3S0001", name: "BG 07", model: "K3S", android: "12", hubKey: false }, nokC)).status === 200, "a member's browser reports a device");
+  ok((await post("/api/devices", { serial: "K3S0001", battery: "80%", hubKey: null }, owner)).status === 200, "another browser updates it");
+  let dv = (await req("/api/devices", { cookie: nokC })).j;
+  ok(dv.length === 1 && dv[0].name === "BG 07" && dv[0].battery === "80%" && dv[0].hub_key === 0 && dv[0].last_user === "boss", "fields merged, unknown key status keeps the old one, last user kept");
+  await post("/api/devices", { serial: "K3S0001", hubKey: true }, nokC);
+  ok((await req("/api/devices", { cookie: owner })).j[0].hub_key === 1, "key status updated when known");
+  ok((await post("/api/devices", { serial: "bad serial!" }, nokC)).status === 400, "bad serial refused");
+  ok((await req("/api/devices")).status === 401, "register not served without login");
+  ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot delete from the register");
+  ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/devices", { cookie: owner })).j.length === 0, "owner deletes from the register");
+
   console.log("owner recovery");
   for (const pw of ["x1", "x2", "x3"]) await post("/api/login", { username: "boss", password: pw });
   ok((await post("/api/login", { username: "boss", password: "owner-pass-1" })).status === 403, "owner locked after 3 wrong");
@@ -204,6 +216,13 @@ try {
   ok((await page.textContent("#who")).includes("เจ้าของ"), "owner sees their name in the header");
   await page.click("button[data-tab=wifi]");
   ok((await page.textContent("#wifiSaved")).includes("Hub"), "Wi-Fi list arrives from the server on a fresh browser");
+  // the device register shows devices connected from other computers, with their name and whether any computer can reach them
+  await post("/api/devices", { serial: "K3S0042", name: "BG 07", model: "K3S", android: "12", hubKey: false }, nokC);
+  await page.click("button[data-tab=records]");
+  await page.waitForFunction(() => document.getElementById("regList").textContent.includes("BG 07"), null, { timeout: 10000 });
+  const reg = await page.textContent("#regList");
+  ok(reg.includes("K3S0042") && reg.includes("คอมเดียว") && reg.includes("ในระบบ") && reg.includes("โดย nok"), "register lists cloud devices: name, key status, who connected last");
+  ok(await page.$eval(".regname", (e) => parseFloat(getComputedStyle(e).fontSize) >= 18), "device name stands out");
   await page.click("button[data-tab=setup]");
   await page.waitForFunction(() => document.getElementById("memberList").textContent.includes("nok"), null, { timeout: 10000 });
   ok(await page.isVisible("#usersCard"), "owner sees member management");

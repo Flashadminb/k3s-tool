@@ -132,7 +132,8 @@ printf '<?xml version="1.0"?><hierarchy rotation="0">%s</hierarchy>' "$n" > "$2"
 stub("service", `P="${join(ROOT, "p-")}$SERIAL"; [ "$*" = "call statusbar 1" ] && [ "$(cat "$P" 2>/dev/null)" = need ] && echo shade > "$P"; true`);
 stub("ime", `F="${join(ROOT, "ime-")}$SERIAL"; case "$1" in list) echo "com.google.android.googlequicksearchbox/com.google.android.voicesearch.ime.VoiceInputMethodService"; echo "com.idata.payment/.PasswordPaymentIME"; echo "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME";; set) echo "$2" > "$F"; echo "Input method $2 selected for user #0";; enable) echo "Input method $2: already enabled";; esac`);
 stub("settings", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; F="${join(ROOT, "settings-")}$SERIAL"; touch "$F"; case "$1" in put) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F"; echo "$2 $3 $4" >> "$F";; get) v=$(grep "^$2 $3 " "$F" | cut -d" " -f3); [ -z "$v" ] && [ "$3" = autofill_service ] && v=com.google.android.gms/com.google.android.gms.autofill.service.AutofillService; echo "$v";; esac`);
-stub("content", `echo "Row: 0 _id=42"`);
+// media store: "delete" drops the photos (only the ones the gallery knows: .jpg/.png) under the folder in the LIKE
+stub("content", `if [ "$1" = delete ]; then echo "content $*" >> "${join(ROOT, "calls.log")}"; w=$(printf '%s' "$*" | sed -n "s/.*LIKE '\\(.*\\)\\/%' ESCAPE.*/\\1/p" | sed 's/\\\\\\\\//g'); [ -n "$w" ] || exit 0; p=$(printf '%s' "$w" | sed "s|^/storage/emulated/0|${SD}|"); [ -d "$p" ] && find -H "$p" -type f \\( -name '*.jpg' -o -name '*.png' \\) -exec rm -f {} +; exit 0; fi; echo "Row: 0 _id=42"`);
 stub("logcat", `echo "11-27 10:00:00.000 I/Test: hello"`);
 // 1x1 png
 writeFileSync(join(ROOT, "shot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
@@ -264,11 +265,17 @@ console.log("cancel does nothing");
 await click("trash"); await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgNo"); await idle();
 ok(trashCount() === "3", "trash kept after cancel");
 
-console.log("fail: confirm only, no typing");
+console.log("fail: confirm only, no typing (fast delete on: media store first, then the rest)");
+put(join(SD, "imagePath/fail", "note.txt"), 1);   // not a photo: the media store does not know it, the normal delete removes it
+await page.check("#fastDelete");
 await click("fail"); await page.waitForSelector("#dlg:not([hidden])");
 ok(await page.isHidden("#dlgInput"), "no DELETE text box");
 await page.click("#dlgOk"); await idle();
 ok(count("imagePath/fail") === "0", "fail emptied (names with spaces and quotes)");
+const mediaCall = readFileSync(join(ROOT, "calls.log"), "utf8").split("\n").filter((l) => l.startsWith("content delete")).pop() || "";
+ok(/_data LIKE '\/storage\/emulated\/0\/imagePath\/fail\/%' ESCAPE/.test(mediaCall), "fast delete asks the media store for exactly that folder: " + mediaCall.slice(0, 160));
+ok(/ลบ [1-9]/.test(await page.textContent("#log")), "files counted with fast delete");
+await page.uncheck("#fastDelete");
 
 console.log("delete all on a fresh device (folders missing)");
 execFileSync("rm", ["-rf", join(SD, "imagePath")]);

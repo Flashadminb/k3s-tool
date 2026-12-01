@@ -969,9 +969,24 @@ function renderToday() {
   $("todayFreed").textContent = h.length ? `วันนี้ลบไปแล้ว ${h.length} ครั้ง ได้พื้นที่คืนรวม ${human(h.reduce((a, x) => a + (x.freedKb || 0), 0))} (ทุกเครื่อง)` : "";
 }
 
+/*
+ * Fast delete (experimental, Android 11+ only, off unless ticked): on those phones every file removed through
+ * /sdcard goes through Android's storage layer one by one (about 30 files a second on a K3S). Asking the media
+ * store to drop the whole folder in one call lets Android remove the files itself; the normal delete then clears
+ * whatever it did not know about (folders hidden from the gallery with .nomedia). The count it prints is how many
+ * files went in that one call. Only paths under the exact folder (trailing slash, LIKE wildcards escaped) match.
+ */
+const fastDelOn = (d) => (parseInt(d.info.sdk, 10) || caps(d).sdk || 0) >= 30 && !!st.load("fastDelete", false) && hasCap(d, "find");
+function fastDelCmd(d, dir) {
+  const abs = dir.replace(/^\/sdcard(?=\/|$)/, "/storage/emulated/0").replace(/\/+$/, "");
+  const like = abs.replace(/[\\%_]/g, (c) => "\\" + c) + "/%";
+  const count = `${findIn(d, dir)} -type f 2>/dev/null | wc -l`;
+  return `[ -d ${q(dir)} ] || exit 0; b=$(${count}); content delete --uri content://media/external/file --where ${q(`_data LIKE '${like}' ESCAPE '\\'`)} >/dev/null 2>&1; a=$(${count}); echo $((b - a)); `;
+}
+const folderDel = (d, dir) => (fastDelOn(d) ? fastDelCmd(d, dir) : "") + delCmd(d, dir);
 const KIND = {
-  success: { label: "รูป success", short: "ลบ success", cmd: (p, d) => delCmd(d, p.success) },
-  fail: { label: "รูป fail", short: "ลบ fail", cmd: (p, d) => delCmd(d, p.fail) },
+  success: { label: "รูป success", short: "ลบ success", cmd: (p, d) => folderDel(d, p.success) },
+  fail: { label: "รูป fail", short: "ลบ fail", cmd: (p, d) => folderDel(d, p.fail) },
   trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${PAR_CHECK} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
 };
 // Files go through find -print0 | xargs (never `rm -rf dir/*`, which fails with "argument list too long").
@@ -3245,6 +3260,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadStdForm(); loadBannedText(); loadFlashForm(); renderWifiSaved(); renderPortal();
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
   if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
+  if ($("fastDelete")) { $("fastDelete").checked = !!st.load("fastDelete", false); $("fastDelete").addEventListener("change", (e) => st.save("fastDelete", e.target.checked)); }
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
     st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });
     renderLock(devices.get(selected));

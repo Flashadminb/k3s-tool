@@ -56,7 +56,7 @@ svg.i{width:1.15em;height:1.15em;flex:0 0 auto;fill:none;stroke:currentColor;str
 /* ---------- main ---------- */
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,32vw);gap:20px;min-height:0}
 /* blur over a moving canvas is the single most expensive effect, so it is light (8px) and dropped in eco mode */
-.glass{background:rgba(12,16,28,.82);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 18px 50px -18px rgba(0,0,0,.7)}
+.glass{background:rgba(12,16,28,.9);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 18px 50px -18px rgba(0,0,0,.7)}
 
 .stage{position:relative;min-height:0;border-radius:var(--r);--cx:50%;--cy:40%}
 body.has-dev .stage{--cx:61%;--cy:55%}
@@ -286,7 +286,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 body:not(.has-dev) .dock .acts button,body:not(.has-dev) .dock .stats{opacity:.8;filter:grayscale(1);pointer-events:none}
 
 /* dialog + toast */
-#dlg{position:fixed;inset:0;background:rgba(2,3,8,.66);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+#dlg{position:fixed;inset:0;background:rgba(2,3,8,.8);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
 .dlgbox{width:100%;max-width:560px;padding:24px;font-size:19px}
 #dlgText{white-space:pre-line;margin-bottom:10px}
 .dlgbox input{width:100%;margin:8px 0}
@@ -342,7 +342,7 @@ body:not(.role-admin) .owner-only{display:none!important}
   #busy{top:auto;bottom:170px}
 }
 /* ---------- Energy Shield: password check before risky commands (auth.js) ---------- */
-#vfy{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(600px 400px at 50% 40%,rgba(40,120,255,.18),transparent 70%),rgba(2,5,14,.78);backdrop-filter:blur(6px);animation:vfyIn .25s ease-out}
+#vfy{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(600px 400px at 50% 40%,rgba(40,120,255,.18),transparent 70%),rgba(2,5,14,.86);animation:vfyIn .25s ease-out}
 #vfy.out{opacity:0;transition:opacity .2s}
 @keyframes vfyIn{from{opacity:0}}
 .vfybox{position:relative;width:100%;max-width:420px;padding:26px 24px 20px;border-radius:22px;background:rgba(10,20,44,.72);border:1px solid rgba(92,225,255,.3);box-shadow:0 0 40px rgba(92,225,255,.14),0 24px 70px rgba(0,0,0,.6);color:var(--tx);text-align:center;animation:vfyPop .3s ease-out}
@@ -1026,9 +1026,11 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     for (const s of stars) if (!s.live) { g.fillStyle = s.hue ? `hsla(${s.hue},80%,80%,${.3 + .6 * s.z})` : `rgba(235,240,255,${.3 + .6 * s.z})`; g.beginPath(); g.arc(s.x, s.y, s.z * 1.4 + .2, 0, 7); g.fill(); }
     const swap = x; x = g; planet(0); x = swap;
   }
+  // a dialog (confirm, name, password) covers the page: no need to keep painting the galaxy behind it
+  const covered = () => ["dlg", "vfy"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; });
   function frame(now) {
     raf = 0;
-    if (mode === "off" || document.hidden) return;
+    if (mode === "off" || document.hidden || covered()) return;
     raf = requestAnimationFrame(frame);
     const dt = now - last;
     if (dt < 1000 / fpsCap - 2) return;
@@ -1078,6 +1080,9 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   };
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(build, 200); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && mode !== "off" && !raf) raf = requestAnimationFrame(frame); });
+  // start again when the dialog closes
+  new MutationObserver(() => { if (!covered() && !document.hidden && mode !== "off" && !raf) raf = requestAnimationFrame(frame); })
+    .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   // Moving galaxy is the default. A page that had the old default ("auto") saved moves to "full" once.
   let pref = "full"; try {
     pref = JSON.parse(localStorage.getItem("k3s-tool:fx") || '"full"');

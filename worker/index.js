@@ -178,7 +178,7 @@ const html = (body, status = 200) => new Response(body, { status, headers: { "co
 /* ---------- Energy Shield pages (login, first owner, invitation, recovery) ---------- */
 const SHIELD_SVG = `<div class="shield" id="shield" aria-hidden="true"><svg viewBox="0 0 120 120"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity=".08"/></linearGradient></defs><circle class="ring r1" cx="60" cy="60" r="56"/><circle class="ring r2" cx="60" cy="60" r="47"/><path class="sh" d="M60 20 91 31v26c0 21-13 35-31 43-18-8-31-22-31-43V31Z"/><path class="mk" d="M47 59l9 9 18-20"/></svg><i class="scan"></i></div>`;
 const SHIELD_CSS = `
-:root{--bg:#050816;--glass:rgba(14,22,48,.62);--line:rgba(92,225,255,.28);--cy:#5ce1ff;--bl:#4c7dff;--ok:#5dffa8;--bad:#ff5d73;--tx:#eaf4ff;--mut:#9fb3d1}
+:root{--bg:#050816;--glass:rgba(14,22,48,.9);--line:rgba(92,225,255,.28);--cy:#5ce1ff;--bl:#4c7dff;--ok:#5dffa8;--bad:#ff5d73;--tx:#eaf4ff;--mut:#9fb3d1}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;color:var(--tx);font:16px/1.55 Prompt,system-ui,sans-serif;
  background:radial-gradient(900px 600px at 75% 10%,rgba(76,125,255,.22),transparent 60%),radial-gradient(700px 500px at 10% 90%,rgba(92,225,255,.12),transparent 60%),var(--bg)}
@@ -187,7 +187,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.7;
  background-size:420px 260px;animation:tw 6s ease-in-out infinite alternate}
 @keyframes tw{to{opacity:.35}}
 .card{position:relative;width:100%;max-width:420px;padding:30px 26px 22px;border-radius:22px;background:var(--glass);border:1px solid var(--line);
- backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(92,225,255,.06) inset,0 20px 70px rgba(0,0,0,.55),0 0 40px rgba(92,225,255,.12);animation:in .45s ease-out}
+ box-shadow:0 0 0 1px rgba(92,225,255,.06) inset,0 20px 70px rgba(0,0,0,.55),0 0 40px rgba(92,225,255,.12);animation:in .45s ease-out}
 @keyframes in{from{opacity:0;transform:scale(.96)}}
 .card::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(140deg,rgba(92,225,255,.7),transparent 35%,transparent 65%,rgba(76,125,255,.6));
  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}

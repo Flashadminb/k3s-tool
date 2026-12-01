@@ -8,6 +8,14 @@ export const SYNC_KEYS = ["profiles", "banned", "std", "flash", "wifi", "fieldLo
 export let me = { role: "local", name: "" };
 export const ACT_LABEL = { delete: "ลบข้อมูล", unlock: "ปลดล็อกแอป", reset: "รีเซ็ตเครื่อง (Factory Reset)", recovery: "เข้าเมนู Recovery", uninstall: "ถอนแอป", autodelete: "เปิดลบอัตโนมัติ", settings: "เปลี่ยนค่าหลังบ้าน", adbkey: "นำเข้ากุญแจ ADB" };
 
+/**
+ * A confirm word (RESET, YES) typed with the Thai keyboard layout still on comes out as Thai letters
+ * (RESET -> พำหำะ). Read it back as the keys that were pressed, so it is accepted either way.
+ */
+const TH_KEYS = { "ๆ": "q", "ไ": "w", "ำ": "e", "พ": "r", "ะ": "t", "ั": "y", "ี": "u", "ร": "i", "น": "o", "ย": "p", "ฟ": "a", "ห": "s", "ก": "d", "ด": "f", "เ": "g", "้": "h", "่": "j", "า": "k", "ส": "l", "ผ": "z", "ป": "x", "แ": "c", "อ": "v", "ิ": "b", "ื": "n", "ท": "m",
+  "๐": "q", "ฎ": "e", "ฑ": "r", "ธ": "t", "ํ": "y", "๊": "u", "ณ": "i", "ฯ": "o", "ญ": "p", "ฤ": "a", "ฆ": "s", "ฏ": "d", "โ": "f", "ฌ": "g", "็": "h", "๋": "j", "ษ": "k", "ศ": "l", "ฉ": "c", "ฮ": "v", "ฺ": "b", "์": "n" };
+export const confirmWord = (typed) => [...String(typed || "").trim()].map((ch) => TH_KEYS[ch] || ch).join("").toUpperCase();
+
 /** fetch JSON; 401 = the session is gone -> login page */
 async function raw(method, path, body, headers = {}) {
   const r = await fetch(path, { method, credentials: "same-origin", headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
@@ -111,7 +119,7 @@ function verifyDialog({ action, detail, text }) {
     const state = (s, m, good) => { sh.className = "shield " + (s || ""); err.textContent = m || ""; err.className = good ? "good" : ""; };
     const close = (v) => { box.classList.add("out"); setTimeout(() => { box.hidden = true; }, 220); okB.onclick = $("vfyNo").onclick = box.onkeydown = null; resolve(v); };
     const submit = async () => {
-      if (isReset && rs.value.trim().toUpperCase() !== "RESET") { state("bad", "พิมพ์ RESET ให้ถูกก่อน"); rs.focus(); return; }
+      if (isReset && confirmWord(rs.value) !== "RESET") { state("bad", "ช่องบนให้พิมพ์คำว่า RESET (ภาษาอังกฤษ) ไม่ใช่รหัสผ่าน"); rs.focus(); return; }
       if (!inWindow && !pw.value) { state("bad", "ใส่รหัสผ่าน"); pw.focus(); return; }
       okB.disabled = true; state("busy", "กำลังตรวจสอบตัวตน...");
       const t0 = Date.now();

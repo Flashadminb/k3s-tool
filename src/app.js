@@ -289,7 +289,15 @@ function confirmBox(text, word) {
     $("dlg").hidden = false;
     (word ? inp : $("dlgOk")).focus();
     const done = (v) => { $("dlg").hidden = true; $("dlgOk").onclick = $("dlgNo").onclick = inp.onkeydown = null; resolve(v); };
-    const ok = () => { if (word && inp.value.trim().toUpperCase() !== word) { inp.focus(); return; } done(true); };
+    const err = $("dlgErr"); err.textContent = "";
+    const ok = () => {
+      if (word && auth.confirmWord(inp.value) !== word) {
+        // most often the password was typed here, or the keyboard was still on Thai
+        err.textContent = `พิมพ์คำว่า ${word} (ภาษาอังกฤษ ตัวพิมพ์ใหญ่หรือเล็กก็ได้) ไม่ใช่รหัสผ่าน · รหัสผ่านจะถามในขั้นถัดไป`;
+        inp.focus(); inp.select(); return;
+      }
+      done(true);
+    };
     $("dlgNo").onclick = () => done(false);
     $("dlgOk").onclick = ok;
     inp.onkeydown = (e) => { if (e.key === "Enter") ok(); };

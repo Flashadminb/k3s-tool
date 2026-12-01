@@ -550,6 +550,16 @@ await page.click("button[data-tab=apps]");
 await page.waitForFunction(() => document.getElementById("appCount").textContent.includes("ทั้งหมด"), null, { timeout: 30000 }); await idle();
 ok(!(await page.textContent("#lockCount")).includes("จะปิด 0 แอป"), "Android 6 lock plan has apps without cmd: " + await page.textContent("#lockCount"));
 
+console.log("factory reset confirm words");
+await page.click("button[data-tab=device]");
+await click("reset");
+await page.waitForSelector("#dlg:not([hidden])");
+await page.fill("#dlgInput", "my-password-1"); await page.click("#dlgOk");
+ok(await page.isVisible("#dlg") && (await page.textContent("#dlgErr")).includes("ไม่ใช่รหัสผ่าน"), "wrong word: the box stays and says to type RESET, not the password");
+await page.fill("#dlgInput", "พำหำะ"); await page.click("#dlgOk");
+ok((await page.textContent("#dlgText")).includes("ยืนยันอีกครั้ง") && (await page.textContent("#dlgErr")) === "", "RESET typed with the Thai layout still on is accepted");
+await page.click("#dlgNo"); await idle();
+
 console.log("keyboard: only voice typing shows");
 await page.click("button[data-tab=device]");
 await click("keyboard"); await idle();

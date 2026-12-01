@@ -130,8 +130,8 @@ case "$gs" in
 esac
 printf '<?xml version="1.0"?><hierarchy rotation="0">%s</hierarchy>' "$n" > "$2"`);
 stub("service", `P="${join(ROOT, "p-")}$SERIAL"; [ "$*" = "call statusbar 1" ] && [ "$(cat "$P" 2>/dev/null)" = need ] && echo shade > "$P"; true`);
-stub("ime", `F="${join(ROOT, "ime-")}$SERIAL"; case "$1" in list) echo "com.google.android.googlequicksearchbox/com.google.android.voicesearch.ime.VoiceInputMethodService"; echo "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME";; set) echo "$2" > "$F"; echo "Input method $2 selected for user #0";; enable) echo "Input method $2: already enabled";; esac`);
-stub("settings", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; F="${join(ROOT, "settings-")}$SERIAL"; touch "$F"; case "$1" in put) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F"; echo "$2 $3 $4" >> "$F";; get) grep "^$2 $3 " "$F" | cut -d" " -f3;; esac`);
+stub("ime", `F="${join(ROOT, "ime-")}$SERIAL"; case "$1" in list) echo "com.google.android.googlequicksearchbox/com.google.android.voicesearch.ime.VoiceInputMethodService"; echo "com.idata.payment/.PasswordPaymentIME"; echo "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME";; set) echo "$2" > "$F"; echo "Input method $2 selected for user #0";; enable) echo "Input method $2: already enabled";; esac`);
+stub("settings", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; F="${join(ROOT, "settings-")}$SERIAL"; touch "$F"; case "$1" in put) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F"; echo "$2 $3 $4" >> "$F";; get) v=$(grep "^$2 $3 " "$F" | cut -d" " -f3); [ -z "$v" ] && [ "$3" = autofill_service ] && v=com.google.android.gms/com.google.android.gms.autofill.service.AutofillService; echo "$v";; esac`);
 stub("content", `echo "Row: 0 _id=42"`);
 stub("logcat", `echo "11-27 10:00:00.000 I/Test: hello"`);
 // 1x1 png
@@ -554,7 +554,12 @@ console.log("keyboard: only voice typing shows");
 await page.click("button[data-tab=device]");
 await click("keyboard"); await idle();
 ok(readFileSync(join(ROOT, "settings-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("secure show_ime_with_hard_keyboard 1"), "on-screen keyboard switched on next to the keypad");
-ok(readFileSync(join(ROOT, "ime-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("inputmethod.latin/"), "a real keyboard (not voice typing) made the default");
+ok(readFileSync(join(ROOT, "ime-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("inputmethod.latin/"), "a real keyboard (not voice typing, not a password/payment pad) made the default");
+ok((await page.textContent("#kbBox")).includes("PasswordPaymentIME") && (await page.$$("#kbBox button")).length >= 2, "every keyboard on the device listed, each can be picked");
+await page.click('#kbBox .item:has-text("PasswordPaymentIME") button'); await idle();
+ok(readFileSync(join(ROOT, "ime-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("com.idata.payment/"), "picked keyboard made the default");
+await page.click('#kbBox .item:has-text("Autofill") button'); await idle();
+ok(readFileSync(join(ROOT, "settings-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("secure autofill_service null"), "Autofill with Google switched off");
 
 console.log("cable pulled: the device and its info card go at once");
 const cardSerial = await page.textContent("#dcSerial");

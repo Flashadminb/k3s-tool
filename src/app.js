@@ -2030,23 +2030,57 @@ function renderPortal() {
  * app is switched on, enabled and the default (not voice typing). Done by a button, by one-click setup and by the lock.
  */
 const IME_VOICE = /voice|googlequicksearchbox|speech|\.vs\b|handwrit/i;
+// special-purpose input (password / payment / PIN pads) is never picked as the everyday keyboard
+const IME_SPECIAL = /pass|pay|secure|pin\b|pinpad|safe/i;
 const IME_PREF = [/com\.google\.android\.inputmethod\.latin\//, /com\.android\.inputmethod\.latin\//, /latin|keyboard|inputmethod/i];
+const imeList = async (d) => (await d.sh("ime list -a -s 2>/dev/null")).out.split("\n").map((l) => l.trim()).filter((l) => l.includes("/"));
 async function fixKeyboard(d, quiet) {
   await d.sh("settings put secure show_ime_with_hard_keyboard 1");
-  const list = async (all) => (await d.sh(`ime list ${all ? "-a " : ""}-s 2>/dev/null`)).out.split("\n").map((l) => l.trim()).filter((l) => l.includes("/"));
-  let ids = (await list(true)).filter((id) => !IME_VOICE.test(id));
-  if (!ids.length) {
+  let all = await imeList(d);
+  const usable = () => all.filter((id) => !IME_VOICE.test(id));
+  if (!usable().length) {
     // the keyboard app itself was switched off (by an old lock or by hand): switch keyboard apps back on
     const off = pkgList((await d.sh("pm list packages -d")).out).filter((p) => /inputmethod|keyboard|latin|swiftkey|gboard/i.test(p));
     for (const p of off) await d.sh(`pm enable ${q(p)}`);
-    ids = (await list(true)).filter((id) => !IME_VOICE.test(id));
+    all = await imeList(d);
   }
-  if (!ids.length) { if (!quiet) log(`${label(d)}: ไม่เจอแอปแป้นพิมพ์ในเครื่อง (มีแต่พิมพ์ด้วยเสียง) · ติดตั้งแป้นพิมพ์ เช่น Gboard ด้วยปุ่ม ติดตั้ง APK`); return false; }
-  const pick = IME_PREF.map((re) => ids.find((id) => re.test(id))).find(Boolean) || ids[0];
+  const ids = usable();
   const before = (await d.sh("settings get secure default_input_method")).out.trim();
+  // automatic runs (lock, one-click setup) leave a working keyboard alone
+  if (quiet && before && all.includes(before) && !IME_VOICE.test(before) && !IME_SPECIAL.test(before)) return true;
+  if (!ids.length) { if (!quiet) log(`${label(d)}: ไม่เจอแอปแป้นพิมพ์ในเครื่อง (มีแต่พิมพ์ด้วยเสียง) · ติดตั้งแป้นพิมพ์ เช่น Gboard ด้วยปุ่ม ติดตั้ง APK`); return false; }
+  const normal = ids.filter((id) => !IME_SPECIAL.test(id));
+  const pool = normal.length ? normal : ids;
+  const pick = IME_PREF.map((re) => pool.find((id) => re.test(id))).find(Boolean) || pool[0];
   await d.sh(`ime enable ${q(pick)} >/dev/null 2>&1; ime set ${q(pick)}`);
-  if (!quiet) log(`${label(d)}: เปิดแป้นพิมพ์บนจอแล้ว (ใช้คู่กับแป้นจริงได้) · แป้นพิมพ์หลัก: ${pick.split("/")[0]}${before && before !== pick ? " (เดิม: " + before.split("/")[0] + ")" : ""}`);
+  if (!quiet) log(`${label(d)}: เปิดแป้นพิมพ์บนจอแล้ว (ใช้คู่กับแป้นจริงได้) · แป้นพิมพ์หลัก: ${imeName(pick)}${before && before !== pick ? " (เดิม: " + imeName(before) + ")" : ""} · ถ้ายังไม่ใช่ตัวที่ต้องการ เลือกจากรายการแป้นพิมพ์ในการ์ดเครื่องมือ`);
   return true;
+}
+const imeName = (id) => { const [pkg, cls] = id.split("/"); return (appName(pkg) || pkg) + " · " + (cls || "").split(".").pop(); };
+/** every input method on the device, the current one marked, each with a button to make it the default */
+async function renderKeyboards(d) {
+  const box = $("kbBox");
+  if (!box) return;
+  const all = await imeList(d);
+  const cur = (await d.sh("settings get secure default_input_method")).out.trim();
+  const af = (await d.sh("settings get secure autofill_service")).out.trim();
+  const afOn = af && af !== "null";
+  box.hidden = false;
+  box.replaceChildren(el("b", { text: `แป้นพิมพ์ใน ${label(d)} (${all.length})` }),
+    // "Autofill with Google" pops up over a text box (passwords / payment cards) and can sit where the keyboard should be
+    el("div", { class: "item" }, el("span", { class: "nm" }, "Autofill with Google (ช่วยกรอกรหัส/บัตร)", el("small", { text: afOn ? "เปิดอยู่: " + af : "ปิดอยู่" })),
+      afOn ? el("button", { text: "ปิด Autofill", onclick: () => run("ปิด Autofill", async () => {
+        await d.sh("settings put secure autofill_service null");
+        log(`${label(d)}: ปิด Autofill with Google แล้ว · ลองแตะช่องพิมพ์ที่เครื่องใหม่`);
+        await renderKeyboards(d);
+      }) }) : el("span", { class: "tag ok", text: "ปิดแล้ว" })),
+    ...all.map((id) => el("div", { class: "item" },
+      el("span", { class: "nm" }, imeName(id), el("small", { text: id + (IME_VOICE.test(id) ? " · พิมพ์ด้วยเสียง" : IME_SPECIAL.test(id) ? " · แป้นเฉพาะ (รหัส/จ่ายเงิน)" : "") })),
+      id === cur ? el("span", { class: "tag ok", text: "ใช้อยู่" }) : el("button", { text: "ใช้อันนี้", onclick: () => run("เปลี่ยนแป้นพิมพ์", async () => {
+        await d.sh(`settings put secure show_ime_with_hard_keyboard 1; ime enable ${q(id)} >/dev/null 2>&1; ime set ${q(id)}`);
+        log(`${label(d)}: แป้นพิมพ์หลักเป็น ${imeName(id)} แล้ว · ลองแตะช่องพิมพ์ที่เครื่อง`);
+        await renderKeyboards(d);
+      }) }))));
 }
 
 async function setupAll() {
@@ -2539,7 +2573,9 @@ const actions = {
     for (const p of pk) { await d.sh(`am force-stop ${q(p)}`); await d.sh(`monkey -p ${q(p)} -c android.intent.category.LAUNCHER 1`); }
   }),
   keyboard: () => run("แก้แป้นพิมพ์ไม่ขึ้น", async () => {
-    for (const d of targets()) { await fixKeyboard(d); setStatus(d, { title: "แป้นพิมพ์", big: "⌨", done: true }); }
+    const ts = targets();
+    for (const d of ts) { await fixKeyboard(d); setStatus(d, { title: "แป้นพิมพ์", big: "⌨", done: true }); }
+    await renderKeyboards(ts[0]);
   }),
   reboot: () => run("รีสตาร์ทเครื่อง", async () => {
     const ts = targets();

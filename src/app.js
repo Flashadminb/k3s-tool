@@ -1368,6 +1368,8 @@ async function loadApps(d) {
   const sysSet = new Set(sys);
   // apps that have an icon on the home screen (Gmail, Chrome, Flash Kit...) are what people look for: list them first
   const icons = await launcherApps(d, user);
+  // keyboard apps (any input method) are never switched off by the lock: without one nothing can be typed
+  d.info.imePkgs = new Set((await d.sh("ime list -a -s 2>/dev/null")).out.split("\n").map((l) => l.trim().split("/")[0]).filter(Boolean));
   d.info.apps = {
     list: [...user.map((p) => ({ pkg: p, sys: false })), ...sys.map((p) => ({ pkg: p, sys: true }))]
       .map((a) => ({ ...a, name: appName(a.pkg), ver: ver[a.pkg] || "", prot: isProt(a.pkg), icon: icons.has(a.pkg) }))
@@ -1442,7 +1444,7 @@ function lockPlan(d) {
   const cfg = lockCfg();
   return a.list.filter((x) => x.icon || (d.info.locked || []).includes(x.pkg)).map((x) => {
     const isSettings = x.pkg === SETTINGS_PKG;
-    const forced = !isSettings && (x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
+    const forced = !isSettings && ((d.info.imePkgs && d.info.imePkgs.has(x.pkg)) || x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
     let keep;
     if (forced) keep = true;
     else if (isSettings) keep = settingsMode(cfg) !== "disable" || !!d.info.kiosk;
@@ -1540,6 +1542,7 @@ async function lockDevice(d) {
       } else log(`${label(d)}: เครื่องนี้ไม่ยอมให้พัก Settings: ${(r.out + r.err).trim().slice(0, 120)}`);
     }
   }
+  await fixKeyboard(d, true).catch(() => {});
   if (all.length || d.info.settingsSuspended) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
   await loadApps(d);
   setStatus(d, { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
@@ -2021,6 +2024,31 @@ function renderPortal() {
  * One click for a device that was reset (or is new): Flash Kit, standard settings, the first saved Wi-Fi, field lock.
  * Flash Kit goes first on its own (it needs the download); the rest runs on every device side by side.
  */
+/*
+ * "Only voice typing comes up, no keyboard": the iData keypad counts as a hardware keyboard, and with Android's
+ * "use on-screen keyboard" switched off only the voice input shows. This switches it on, makes sure a real keyboard
+ * app is switched on, enabled and the default (not voice typing). Done by a button, by one-click setup and by the lock.
+ */
+const IME_VOICE = /voice|googlequicksearchbox|speech|\.vs\b|handwrit/i;
+const IME_PREF = [/com\.google\.android\.inputmethod\.latin\//, /com\.android\.inputmethod\.latin\//, /latin|keyboard|inputmethod/i];
+async function fixKeyboard(d, quiet) {
+  await d.sh("settings put secure show_ime_with_hard_keyboard 1");
+  const list = async (all) => (await d.sh(`ime list ${all ? "-a " : ""}-s 2>/dev/null`)).out.split("\n").map((l) => l.trim()).filter((l) => l.includes("/"));
+  let ids = (await list(true)).filter((id) => !IME_VOICE.test(id));
+  if (!ids.length) {
+    // the keyboard app itself was switched off (by an old lock or by hand): switch keyboard apps back on
+    const off = pkgList((await d.sh("pm list packages -d")).out).filter((p) => /inputmethod|keyboard|latin|swiftkey|gboard/i.test(p));
+    for (const p of off) await d.sh(`pm enable ${q(p)}`);
+    ids = (await list(true)).filter((id) => !IME_VOICE.test(id));
+  }
+  if (!ids.length) { if (!quiet) log(`${label(d)}: ไม่เจอแอปแป้นพิมพ์ในเครื่อง (มีแต่พิมพ์ด้วยเสียง) · ติดตั้งแป้นพิมพ์ เช่น Gboard ด้วยปุ่ม ติดตั้ง APK`); return false; }
+  const pick = IME_PREF.map((re) => ids.find((id) => re.test(id))).find(Boolean) || ids[0];
+  const before = (await d.sh("settings get secure default_input_method")).out.trim();
+  await d.sh(`ime enable ${q(pick)} >/dev/null 2>&1; ime set ${q(pick)}`);
+  if (!quiet) log(`${label(d)}: เปิดแป้นพิมพ์บนจอแล้ว (ใช้คู่กับแป้นจริงได้) · แป้นพิมพ์หลัก: ${pick.split("/")[0]}${before && before !== pick ? " (เดิม: " + before.split("/")[0] + ")" : ""}`);
+  return true;
+}
+
 async function setupAll() {
   const ts = targets();
   const w = st.wifiList()[0];
@@ -2039,6 +2067,7 @@ async function setupAll() {
       try {
         setStatus(d, { title: "ตั้งค่ามาตรฐาน", big: "2/4", ring: 50 });
         const f = await applyStd(d, s);
+        await fixKeyboard(d, true).catch(() => {});
         if (f.length) fails.push(`${label(d)} ตั้งค่า: ${f.join(", ")}`);
         if (w) {
           setStatus(d, { title: "ต่อ Wi-Fi", big: "3/4", ring: 75 });
@@ -2508,6 +2537,9 @@ const actions = {
     if (!(await confirmBox(`ปิดแล้วเปิดแอป Flash ใหม่ที่ ${label(d)}?\nงานที่พิมพ์ค้างไว้แต่ยังไม่กดบันทึกอาจหาย`))) return false;
     if (!(await kioskOk([d], "การเปิดแอป Flash"))) return false;
     for (const p of pk) { await d.sh(`am force-stop ${q(p)}`); await d.sh(`monkey -p ${q(p)} -c android.intent.category.LAUNCHER 1`); }
+  }),
+  keyboard: () => run("แก้แป้นพิมพ์ไม่ขึ้น", async () => {
+    for (const d of targets()) { await fixKeyboard(d); setStatus(d, { title: "แป้นพิมพ์", big: "⌨", done: true }); }
   }),
   reboot: () => run("รีสตาร์ทเครื่อง", async () => {
     const ts = targets();

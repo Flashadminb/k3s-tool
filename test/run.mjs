@@ -130,6 +130,8 @@ case "$gs" in
 esac
 printf '<?xml version="1.0"?><hierarchy rotation="0">%s</hierarchy>' "$n" > "$2"`);
 stub("service", `P="${join(ROOT, "p-")}$SERIAL"; [ "$*" = "call statusbar 1" ] && [ "$(cat "$P" 2>/dev/null)" = need ] && echo shade > "$P"; true`);
+stub("ime", `F="${join(ROOT, "ime-")}$SERIAL"; case "$1" in list) echo "com.google.android.googlequicksearchbox/com.google.android.voicesearch.ime.VoiceInputMethodService"; echo "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME";; set) echo "$2" > "$F"; echo "Input method $2 selected for user #0";; enable) echo "Input method $2: already enabled";; esac`);
+stub("settings", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; F="${join(ROOT, "settings-")}$SERIAL"; touch "$F"; case "$1" in put) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F"; echo "$2 $3 $4" >> "$F";; get) grep "^$2 $3 " "$F" | cut -d" " -f3;; esac`);
 stub("content", `echo "Row: 0 _id=42"`);
 stub("logcat", `echo "11-27 10:00:00.000 I/Test: hello"`);
 // 1x1 png
@@ -547,6 +549,12 @@ ok(!(await page.isVisible("#help:not(.info)")), "no error on Android 6 delete");
 await page.click("button[data-tab=apps]");
 await page.waitForFunction(() => document.getElementById("appCount").textContent.includes("ทั้งหมด"), null, { timeout: 30000 }); await idle();
 ok(!(await page.textContent("#lockCount")).includes("จะปิด 0 แอป"), "Android 6 lock plan has apps without cmd: " + await page.textContent("#lockCount"));
+
+console.log("keyboard: only voice typing shows");
+await page.click("button[data-tab=device]");
+await click("keyboard"); await idle();
+ok(readFileSync(join(ROOT, "settings-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("secure show_ime_with_hard_keyboard 1"), "on-screen keyboard switched on next to the keypad");
+ok(readFileSync(join(ROOT, "ime-" + (await page.textContent("#dcSerial")).trim()), "utf8").includes("inputmethod.latin/"), "a real keyboard (not voice typing) made the default");
 
 console.log("cable pulled: the device and its info card go at once");
 const cardSerial = await page.textContent("#dcSerial");

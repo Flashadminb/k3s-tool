@@ -92,11 +92,11 @@ export async function logout() { try { await apiPost("/api/logout"); } catch (e)
  */
 export async function guard(action, detail) {
   if (me.role === "local") return true;
-  if (action !== "reset") {
-    const r = await raw("POST", "/api/authorize", { action, detail });
-    if (r.ok) return true;
-    if (!r.j.verify) throw new Error(r.j.error || "ไม่อนุญาต");
-  }
+  // factory reset: the word RESET was already typed in the page's own confirm box, so it is not asked again here
+  const confirm = action === "reset" ? "RESET" : undefined;
+  const r = await raw("POST", "/api/authorize", { action, detail, confirm });
+  if (r.ok) return true;
+  if (!r.j.verify) throw new Error(r.j.error || "ไม่อนุญาต");
   return !!(await verifyDialog({ action, detail }));
 }
 
@@ -105,21 +105,19 @@ const $ = (id) => document.getElementById(id);
 function verifyDialog({ action, detail, text }) {
   return new Promise(async (resolve) => {
     const isReset = action === "reset";
-    let inWindow = false;
-    if (isReset) { try { const m = await apiGet("/api/me"); inWindow = m.verifiedUntil > Date.now(); } catch (e) {} }
+    let inWindow = false;    // guard() only opens this window when the password is needed
     const box = $("vfy"), sh = $("vfyShield"), err = $("vfyErr"), pw = $("vfyPw"), rs = $("vfyReset"), okB = $("vfyOk");
     $("vfyWhat").textContent = (ACT_LABEL[action] || action) + (detail ? " · " + detail : "");
-    $("vfyText").textContent = text || (isReset ? "ขั้นสุดท้าย: พิมพ์ RESET แล้วกดยืนยัน" : "คำสั่งนี้ต้องยืนยันตัวตนด้วยรหัสผ่านของคุณ");
+    $("vfyText").textContent = text || (isReset ? "ขั้นสุดท้าย: ใส่รหัสผ่านของคุณเพื่อรีเซ็ตเครื่อง" : "คำสั่งนี้ต้องยืนยันตัวตนด้วยรหัสผ่านของคุณ");
     $("vfyPwRow").hidden = inWindow; $("vfyModes").hidden = inWindow;
-    rs.parentElement.hidden = !isReset;
+    rs.parentElement.hidden = true;
     pw.value = ""; rs.value = ""; err.textContent = ""; err.className = "";
     $("vfyOnce").checked = true;
     sh.className = "shield"; box.hidden = false; box.classList.remove("out");
-    (inWindow ? rs : pw).focus();
+    pw.focus();
     const state = (s, m, good) => { sh.className = "shield " + (s || ""); err.textContent = m || ""; err.className = good ? "good" : ""; };
     const close = (v) => { box.classList.add("out"); setTimeout(() => { box.hidden = true; }, 220); okB.onclick = $("vfyNo").onclick = box.onkeydown = null; resolve(v); };
     const submit = async () => {
-      if (isReset && confirmWord(rs.value) !== "RESET") { state("bad", "ช่องบนให้พิมพ์คำว่า RESET (ภาษาอังกฤษ) ไม่ใช่รหัสผ่าน"); rs.focus(); return; }
       if (!inWindow && !pw.value) { state("bad", "ใส่รหัสผ่าน"); pw.focus(); return; }
       okB.disabled = true; state("busy", "กำลังตรวจสอบตัวตน...");
       const t0 = Date.now();

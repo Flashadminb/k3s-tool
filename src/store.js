@@ -60,6 +60,11 @@ export const DEFAULT_BANNED = [
   "com.roblox.client"                                        // Roblox
 ];
 export function banned() { return load("banned", DEFAULT_BANNED); }
+/* Apps installed later that Flash work needs (scanner, keyboard, company apps): never removed by "repair".
+   A word here keeps every app whose technical name or name contains it. */
+export const DEFAULT_APP_KEEP = ["flash", "scan", "barcode", "wedge", "idata", "urovo", "honeywell", "launcher", "mdm", "inputmethod", "keyboard", "gboard"];
+export function appKeep() { return load("appKeep", DEFAULT_APP_KEEP); }
+export function saveAppKeep(list) { save("appKeep", list); }
 export function saveBanned(list) { save("banned", list); }
 
 /* ---------- Standard device settings ---------- */

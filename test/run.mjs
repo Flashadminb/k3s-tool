@@ -43,7 +43,7 @@ esac`);
 stub("svc", `echo "svc $*" >> "${join(ROOT, "calls.log")}"`);
 stub("pm", `S="$PMSTATE"; touch "$S"
 case "$1" in
- list) all="com.flashexpress.kit com.zhiliaoapp.musically com.mdm.agent jp.naver.line.android"; sys="com.android.settings com.android.chrome com.oem.bloat"
+ list) all="com.flashexpress.kit com.zhiliaoapp.musically com.mdm.agent jp.naver.line.android com.idata.iscan"; sys="com.android.settings com.android.chrome com.oem.bloat"
    case "$*" in *" -d"*) [ -f "$S.dis" ] && sed 's/^/package:/' "$S.dis"; exit 0;; *"-3"*) l="$all";; *"-s -u"*) l="$sys";; *"-s"*) l="$sys";; *) l="$all $sys";; esac
    for p in $l; do grep -qx "$p" "$S" && [ "$*" != "list packages -s -u" ] && continue; echo "package:$p"; done;;
  uninstall) p=$(eval echo \\$$#); [ "$p" = com.mdm.agent ] && { echo "Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]"; exit 1; }; echo "$p" >> "$S"; echo Success;;
@@ -363,7 +363,7 @@ ok((await page.textContent("#bannedFound")).includes("TikTok"), "banned TikTok d
 await page.waitForFunction(() => document.getElementById("appCount").textContent.includes("ทั้งหมด"), null, { timeout: 30000 }); await idle();
 const list = await page.textContent("#appList");
 ok(list.includes("LINE") && list.includes("com.android.settings"), "opening Apps loads every app, system apps included");
-ok((await page.textContent("#appCount")).includes("ทั้งหมด 7 แอป"), "app count shown: " + await page.textContent("#appCount"));
+ok((await page.textContent("#appCount")).includes("ทั้งหมด 8 แอป"), "app count shown: " + await page.textContent("#appCount"));
 ok(await page.$$eval("#appList .item", (els) => els.some((e) => e.textContent.includes("com.mdm.agent") && e.textContent.includes("ห้ามถอน") && !e.querySelector("button.red"))), "MDM app protected (no uninstall button)");
 ok(await page.$$eval("#appList .item", (els) => els.some((e) => e.textContent.includes("com.flashexpress.kit") && !e.querySelector("button.red"))), "Flash app protected");
 await page.click("#bannedFound button.red"); await accept(); await idle();
@@ -560,6 +560,15 @@ ok(/วันนี้ \d+ ครั้ง · ตั้งแต่ \d\d:\d\d/.t
 await page.click("#ptList details summary");
 ok((await page.textContent("#ptList")).includes("ไม่ผ่าน 1") || (await page.textContent("#ptList")).includes("ไม่ผ่าน 2"), "day view lists refused tries");
 for (const sr of ["TESTSERIAL001", "TESTSERIAL002"]) for (const x of ["", ".lastuser"]) rmSync(join(ROOT, "p-" + sr + x), { force: true });
+
+console.log("repair: apps installed later are removed, Flash Kit, scanner and company apps stay");
+await page.click("button[data-tab=apps]"); await click("apps"); await idle();
+const xf = await page.textContent("#extraFound");
+ok(xf.includes("LINE") && !xf.includes("iscan") && !xf.includes("Flash") && !xf.includes("mdm"), "extra apps found: LINE only (scanner, Flash Kit, MDM kept): " + xf);
+await click("repair"); await accept(); await idle();
+const pmState = readFileSync(join(ROOT, "pm-TESTSERIAL001"), "utf8");
+ok(pmState.includes("jp.naver.line.android") && !pmState.includes("com.idata.iscan") && !pmState.includes("flashexpress"), "repair removed LINE, kept the scanner and Flash Kit");
+ok((await page.textContent("#log")).includes("ถอนแอปที่ลงเพิ่ม 1 แอป"), "repair logged what it removed");
 
 console.log("one-click setup after a reset");
 await page.evaluate(() => { document.getElementById("help").hidden = true; });

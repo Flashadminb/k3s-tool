@@ -1733,10 +1733,55 @@ function renderApps(d) {
     }) }))) : [el("div", { class: "item mut", text: "ไม่มี" })]));
 }
 
+/*
+ * "Repair": apps someone installed after the phone was set up (user apps, not part of the phone), except Flash Kit,
+ * the scanner and anything in the shared keep list, protected company apps, keyboards and the home screen.
+ */
+function extraApps(d) {
+  if (!d.info.apps) return null;
+  const keep = st.appKeep().map((k) => String(k).trim().toLowerCase()).filter(Boolean);
+  const ime = d.info.imePkgs || new Set();
+  return d.info.apps.list.filter((a) => !a.sys && !a.prot && !ime.has(a.pkg) && a.pkg !== d.info.home && !(d.info.homes && d.info.homes.has(a.pkg)) &&
+    !CRITICAL.includes(a.pkg) && !keep.some((k) => a.pkg.toLowerCase().includes(k) || String(a.name || "").toLowerCase().includes(k)));
+}
+async function removeExtras(d, quiet) {
+  if (!d.info.apps) await loadApps(d);
+  const list = extraApps(d) || [];
+  const done = [], fails = [];
+  for (const a of list) {
+    try { await uninstall(d, a.pkg, false); done.push(a.name || a.pkg); } catch (e) { fails.push(`${a.name || a.pkg}: ${e.message}`); }
+  }
+  if (done.length || !quiet) log(`${label(d)}: ถอนแอปที่ลงเพิ่ม ${done.length} แอป${done.length ? " (" + done.join(", ") + ")" : ""}${fails.length ? " · ถอนไม่ได้: " + fails.join(", ") : ""}`);
+  if (list.length) await loadApps(d);
+  return { done, fails };
+}
+async function repairDevices(ts) {
+  for (const d of ts) if (!d.info.apps) await loadApps(d);
+  const per = ts.map((d) => [d, extraApps(d) || []]);
+  const n = per.reduce((s2, [, l]) => s2 + l.length, 0);
+  const lines = per.map(([d, l]) => `• ${label(d)}: ${l.length ? l.map((a) => a.name || a.pkg).join(", ") : "ไม่มีแอปที่ลงเพิ่ม"}`).join("\n");
+  if (!(await confirmBox(`ซ่อมแซม ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}:\n1. ถอนแอปที่ลงเพิ่ม ${n} แอป (เก็บ Flash Kit แอปสแกน และแอปในรายการใช้ร่วม)\n${lines}\n2. แก้แป้นพิมพ์ให้ขึ้นบนจอ\n3. ล็อกออกงานใหม่ ถ้าเครื่องเคยล็อกไว้\n\nข้อมูลในแอปที่ถอนจะหายด้วย`))) return false;
+  if (n && !(await auth.guard("uninstall", `ซ่อมแซม · ${n} แอป · ` + ts.map(label).join(", ")))) return false;
+  await Promise.all(ts.map(async (d) => {
+    setStatus(d, { title: "ซ่อมแซม", big: "1/3", ring: 30 });
+    await removeExtras(d, false);
+    setStatus(d, { title: "ซ่อมแซม", big: "2/3", ring: 60 });
+    await fixKeyboard(d, true).catch(() => {});
+    const wasLocked = (d.info.locked || []).length || d.info.settingsLocked || (st.registry()[d.serial] || {}).fieldLock === "ล็อก";
+    if (wasLocked) { setStatus(d, { title: "ซ่อมแซม", big: "3/3", ring: 90 }); await lockDevice(d); }
+    const fs = flashState(d);
+    if (fs === "missing" || fs === "old") log(`${label(d)}: Flash Kit ${fs === "missing" ? "ไม่มีในเครื่อง" : "เก่า"} กด อัปเดต Flash Kit ต่อได้เลย`);
+    setStatus(d, { title: "ซ่อมแซมแล้ว", big: "✓", ring: 100, done: true });
+  }));
+  renderAll();
+}
+
 function renderBannedFound(d) {
   const box = $("bannedFound");
   if (!d) { box.textContent = "-"; return; }
   const f = d.info.bannedFound;
+  const xb = $("extraFound");
+  if (xb) { const x = extraApps(d); xb.textContent = !x ? "กด โหลดรายชื่อแอป ด้านล่างเพื่อตรวจ" : x.length ? `แอปที่ลงเพิ่มใน ${label(d)} (${x.length}): ` + x.map((a) => a.name || a.pkg).join(", ") : `✅ ${label(d)} ไม่มีแอปที่ลงเพิ่ม`; }
   if (!f) { box.textContent = "กด โหลดรายชื่อแอป ด้านล่างเพื่อตรวจ"; return; }
   if (!f.length) { box.replaceChildren(el("span", { text: "✅ ไม่เจอแอปต้องห้ามใน " + label(d) })); return; }
   const others = all().filter((x) => x !== d && x.info.bannedFound && x.info.bannedFound.length);
@@ -2176,7 +2221,7 @@ async function setupAll() {
   const need = ts.filter((d) => ["missing", "old"].includes(flashState(d)));
   const steps = [
     need.length ? `1. ลง/อัปเดต Flash Kit (${need.length} เครื่อง)` : "1. Flash Kit ล่าสุดแล้ว ข้าม",
-    "2. ตั้งค่ามาตรฐาน (ตามแท็บ ตั้งค่า)",
+    "2. ถอนแอปที่ลงเพิ่ม (เก็บ Flash Kit แอปสแกน และแอปในรายการใช้ร่วม) + ตั้งค่ามาตรฐาน (ตามแท็บ ตั้งค่า)",
     w ? `3. ต่อ Wi-Fi ${w.ssid}` : "3. ข้าม Wi-Fi (ยังไม่ได้บันทึก Wi-Fi ในแท็บ Wi-Fi)",
     "4. ล็อกออกงาน (ตามที่ติ๊กไว้ในแท็บ แอป)"
   ];
@@ -2184,9 +2229,14 @@ async function setupAll() {
   if (need.length) await flashInstall(need, true);
   await run("ตั้งเครื่องใหม่", async () => {
     const s = readStdForm(), fails = [], manual = [];
+    // apps installed later: asked once for the whole run (uninstalling needs the password like any uninstall)
+    for (const d of ts) if (!d.info.apps) await loadApps(d).catch(() => {});
+    const extraN = ts.reduce((n, d) => n + (extraApps(d) || []).length, 0);
+    const dropExtras = !extraN || (await auth.guard("uninstall", `ตั้งเครื่องใหม่ · ถอนแอปที่ลงเพิ่ม ${extraN} แอป · ` + ts.map(label).join(", ")));
     await Promise.all(ts.map(async (d) => {
       try {
         setStatus(d, { title: "ตั้งค่ามาตรฐาน", big: "2/4", ring: 50 });
+        if (dropExtras) await removeExtras(d, true).catch((e) => fails.push(`${label(d)} ถอนแอป: ${e.message}`));
         const f = await applyStd(d, s);
         await fixKeyboard(d, true).catch(() => {});
         if (f.length) fails.push(`${label(d)} ตั้งค่า: ${f.join(", ")}`);
@@ -2343,7 +2393,7 @@ function renderFlashSeen() {
   const L = latestFlash();
   $("flSeen").textContent = `เวอร์ชันล่าสุดที่ใช้เช็กตอนนี้: ${L.ver} (จาก ${L.from}) · ติดตั้งเวอร์ชันใหม่ให้เครื่องไหนสักเครื่อง เว็บจะจำเลขใหม่เอง`;
 }
-function loadBannedText() { $("bannedText").value = st.banned().join("\n"); }
+function loadBannedText() { $("bannedText").value = st.banned().join("\n"); if ($("keepText")) $("keepText").value = st.appKeep().join("\n"); }
 
 /* =====================================================================
    Standard settings + model profiles
@@ -2703,6 +2753,12 @@ const actions = {
   }, "RESET"),
 
   apps: () => run("โหลดรายชื่อแอป", async () => { const d = cur(); await loadApps(d); renderAll(); }),
+  repair: () => run("ซ่อมแซมเครื่อง", () => repairDevices(targets())),
+  keepSave: () => {
+    st.saveAppKeep([...new Set($("keepText").value.split(/\s+/).map((x) => x.trim()).filter(Boolean))]);
+    $("keepText").value = st.appKeep().join("\n"); renderAll(); log("บันทึกรายการแอปที่ใช้ร่วมกับ Flash แล้ว");
+  },
+  keepReset: () => { st.saveAppKeep(st.DEFAULT_APP_KEEP); $("keepText").value = st.appKeep().join("\n"); renderAll(); },
   bannedSave: () => {
     st.saveBanned([...new Set($("bannedText").value.split(/\s+/).map((s) => s.trim()).filter(Boolean))]);
     all().forEach((d) => { if (d.info.apps) d.info.bannedFound = bannedIn(d); });
@@ -2928,10 +2984,13 @@ async function flashInstall(list, quiet) {
   if (!list.length) return;
   const c = await cachedFlash();
   const who = list.map((d) => "• " + label(d) + (flashState(d) === "missing" ? " (ยังไม่มี)" : flashState(d) === "old" ? " (เก่า " + ((flashMain(d) || {}).ver || "") + ")" : "")).join("\n");
-  let how = c ? "cache" : "new";
+  const lat = latestFlash();
+  const stale = c && c.ver && verLess(c.ver, lat.ver);
+  let how = c && !stale ? "cache" : "new";
   if (!quiet) {
     how = c
-      ? await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}\n\n${cacheText(c)}`, [["cache", "ใช้ไฟล์ที่เก็บไว้"], ["new", "โหลดใหม่จากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"]])
+      ? await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}\n\n${cacheText(c)}${stale ? `\n⚠️ ไฟล์ที่เก็บไว้ (${c.ver}) เก่ากว่าเวอร์ชัน ${lat.ver} ที่เห็นใน ${lat.from} ติดตั้งแล้วจะยังขึ้นว่าเก่า: ควรโหลดใหม่` : ""}`,
+        stale ? [["new", "โหลดใหม่จากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"], ["cache", `ใช้ไฟล์ที่เก็บไว้ (${c.ver})`]] : [["cache", "ใช้ไฟล์ที่เก็บไว้"], ["new", "โหลดใหม่จากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"]])
       : await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}\n\nยังไม่มีไฟล์เก็บไว้ในเว็บ: โหลดครั้งเดียว ครั้งต่อไปใช้ไฟล์เดิมได้เลย`, [["new", "โหลดจากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"]]);
     if (!how) return;
   }
@@ -2950,6 +3009,13 @@ async function flashInstall(list, quiet) {
   const v = list.map((d) => (flashMain(d) || {}).ver).filter(Boolean).sort((a, b) => (verLess(a, b) ? 1 : -1))[0];
   const now = await cachedFlash();
   if (v && now && now.size === file.size) { now.ver = v; await kvSet("flashApk", now); renderFlashCache(); }
+  // installed, yet still older than a version seen elsewhere: the file itself is the old one
+  const lat2 = latestFlash();
+  const still = list.filter((d) => !d.closed && flashState(d) === "old");
+  if (still.length) {
+    log(`⚠️ ติดตั้งแล้ว แต่ ${still.map(label).join(", ")} ยังเป็น ${(flashMain(still[0]) || {}).ver || "-"} เก่ากว่า ${lat2.ver} ที่เห็นใน ${lat2.from}: ไฟล์ที่ใช้ติดตั้งเป็นเวอร์ชันเก่า กด อัปเดต Flash Kit แล้วเลือก โหลดใหม่จากลิงก์ หรือเลือกไฟล์ .apk ใหม่`);
+    showHelp("UNKNOWN", `ไฟล์ Flash Kit ที่ใช้ติดตั้งเป็นเวอร์ชัน ${(flashMain(still[0]) || {}).ver || "-"} แต่มีเครื่องใช้ ${lat2.ver} แล้ว (${lat2.from}) · โหลดไฟล์ใหม่จากลิงก์ หรือเลือกไฟล์ .apk ที่ใหม่กว่า แล้วติดตั้งอีกครั้ง`);
+  }
 }
 
 async function installApk(file) {

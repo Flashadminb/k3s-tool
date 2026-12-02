@@ -634,6 +634,12 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <div class="mut" id="lockCount" style="margin:8px 0 6px"></div>
         <div class="list" id="lockList"></div>
       </div>
+      <div class="card" id="repairCard">
+        <h2>ซ่อมแซมเครื่อง</h2>
+        <div class="mut">ใช้เมื่อพนักงานลงแอปอื่นเพิ่ม: ถอนแอปที่ไม่ใช่ของเครื่อง (เก็บ Flash Kit แอปสแกน และแอปในรายการใช้ร่วมด้านล่าง) · แก้แป้นพิมพ์ · ล็อกออกงานใหม่ถ้าเคยล็อก · ทำกับเครื่องที่เลือกหรือทั้งกลุ่ม</div>
+        <div id="extraFound" class="mut" style="margin:8px 0">กด โหลดรายชื่อแอป ด้านล่างเพื่อตรวจ</div>
+        <button class="blue" data-act="repair">ซ่อมแซมเครื่อง</button>
+      </div>
       <div class="card" id="bannedCard">
         <h2>แอปต้องห้ามที่เจอในเครื่อง</h2>
         <div id="bannedFound" class="mut">กด โหลดรายชื่อแอป ด้านล่างเพื่อตรวจ</div>
@@ -653,6 +659,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="mut">ใส่ชื่อเทคนิคบรรทัดละ 1 แอป ระบบจะเตือนเมื่อเจอในเครื่อง กดปุ่ม ข้างแอปในรายการด้านบนเพื่อเพิ่มได้เลย</div>
       <textarea id="bannedText"></textarea>
       <div class="row end admin-only"><button data-act="bannedReset">คืนค่าเริ่มต้น</button><button class="blue" data-act="bannedSave">บันทึกรายการ</button></div>
+      <h2 style="margin-top:18px">แอปที่ใช้ร่วมกับ Flash (ซ่อมแซมไม่ถอน)</h2>
+      <div class="mut">คำละบรรทัด แอปที่ชื่อเทคนิคหรือชื่อแอปมีคำนี้จะไม่ถูกถอนตอนซ่อมแซมหรือตั้งเครื่องใหม่ เช่น scan จะเก็บ iScan ไว้</div>
+      <textarea id="keepText"></textarea>
+      <div class="row end admin-only"><button data-act="keepReset">คืนค่าเริ่มต้น</button><button class="blue" data-act="keepSave">บันทึกรายการ</button></div>
     </div>
   </section>
 <section class="tab" id="tab-files" hidden>

@@ -261,6 +261,28 @@ ok(await page.evaluate(() => window.__stops >= 1) && (await page.textContent(".s
 await click("findDev"); await idle();
 ok((await page.textContent("#log")).includes("เปิดจอแล้ว") || (await page.textContent("#log")).includes("ส่งสัญญาณ"), "device works normally after a stop");
 
+console.log("queue: a second job on a working device waits its turn; looking runs alongside");
+for (let i = 0; i < 6; i++) put(join(SD, "imagePath/success", `q${i}.jpg`), 10);
+await page.evaluate(() => { window.__lineDelay = 2500; });
+await click("refresh").catch(() => {}); await idle();
+await click("success"); await accept();
+await page.waitForSelector("#busy .busy-row", { timeout: 10000 });
+await click("trash");
+await page.waitForSelector("#busy .busy-row.queued", { timeout: 5000 });
+ok((await page.textContent("#busy")).includes("รอคิว: ลบขยะ") && await page.isHidden("#help"), "second job queued and shown, no error popup");
+await page.click("#busy .busy-row.queued .busy-stop");
+ok(!(await page.$("#busy .busy-row.queued")) && (await page.textContent("#log")).includes("ยกเลิกคิว"), "a queued job can be cancelled");
+await click("cache");
+await page.waitForSelector("#busy .busy-row.queued", { timeout: 5000 });
+await page.click("button[data-tab=apps]"); await click("apps");
+await page.waitForFunction(() => document.getElementById("log").textContent.includes("โหลดรายชื่อแอป เสร็จแล้ว"), null, { timeout: 15000 });
+ok(!!(await page.$("#busy .busy-row.queued")), "looking at the app list ran alongside the delete while the cache job waits");
+await page.evaluate(() => { window.__lineDelay = 0; });
+await page.waitForFunction(() => document.getElementById("log").textContent.includes("เริ่มงานในคิว: ล้างแคชแอป"), null, { timeout: 30000 });
+await idle();
+ok((await page.textContent("#log")).includes("ล้างแคชแอป เสร็จแล้ว") && count("imagePath/success") === "0", "queued job started by itself after the delete finished");
+await page.click("button[data-tab=data]");
+
 console.log("cancel does nothing");
 await click("trash"); await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgNo"); await idle();
 ok(trashCount() === "3", "trash kept after cancel");
@@ -288,7 +310,7 @@ ok(!(await page.isVisible("#help")), "missing folders are not an error");
 console.log("history");
 await page.click("button[data-tab=records]");
 const rows = await page.$$eval("#histTable tr", (t) => t.length);
-ok(rows === 3, "3 history rows: " + rows);
+ok(rows === 5, "5 history rows (3 deletes + queue test delete + cache): " + rows);
 ok((await page.textContent("#regList")).includes("TESTSERIAL001"), "device registry has the device");
 const [csv] = await Promise.all([page.waitForEvent("download"), click("histCsv")]);
 ok(readFileSync(await csv.path(), "utf8").startsWith("﻿เวลา"), "history CSV has BOM + Thai header");

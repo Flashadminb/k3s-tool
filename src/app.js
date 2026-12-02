@@ -102,6 +102,7 @@ function paintBusy() {
         row = el("div", { class: "busy-row", "data-k": k }, el("span"));
         const job = jobs.get(k);
         if (job && job.devs.length) row.append(el("button", { class: "busy-stop", text: "หยุด", title: "หยุดคำสั่งนี้ (ส่วนที่ทำไปแล้วจะไม่ย้อนกลับ)", onclick: () => stopJob(k) }));
+        if (k.startsWith("q")) { row.classList.add("queued"); row.append(el("button", { class: "busy-stop", text: "ยกเลิก", title: "เอาออกจากคิว", onclick: () => cancelQueued(k) })); }
         b.append(row);
       }
       const sec = Math.round((Date.now() - j.start) / 1000);
@@ -174,26 +175,72 @@ async function stopJob(key) {
   await Promise.all(job.devs.map((d) => (d.stop ? d.stop() : null)).filter(Boolean).map((p) => p.catch(() => {})));
 }
 const anyBusy = () => toast.lines.size > 0;
-async function run(name, fn, helpCode, opts = {}) {
-  let devs = [];
-  if (!opts.free) { try { devs = targets(); } catch (e) {} }
-  const clash = devs.find((d) => d.busy);
-  if (clash) {
-    log(`${label(clash)} กำลัง${clash.busy}อยู่ รอให้เสร็จก่อน หรือเลือกเครื่องอื่น`);
-    showHelp("DEV_BUSY", `${label(clash)}: ${clash.busy}`);
-    return;
+/*
+ * Jobs on a device that is already working: looking and reading (screenshot, files, app list, Wi-Fi scan ...) run
+ * at the same time; anything that changes the device waits in a queue and starts by itself when the device is free,
+ * in the order it was asked. The queue shows as small "รอคิว" rows in the job bar, each with a cancel button.
+ */
+const LIGHT_JOBS = ["เปิดไฟล์ในเครื่อง", "เปิดโฟลเดอร์", "ย้อนกลับ", "หาไฟล์ใหญ่", "หารูปอื่นในเครื่อง", "โหลดรายชื่อแอป", "อ่านข้อมูลเครื่อง",
+  "อัปเดตตัวเลข", "จับภาพหน้าจอ", "อัดวิดีโอหน้าจอ", "หาเครื่อง", "เปิดหน้าจอ", "เช็ก Wi-Fi", "ค้นหา Wi-Fi", "บันทึก log", "แก้แป้นพิมพ์ไม่ขึ้น", "เปลี่ยนแป้นพิมพ์", "ปิด Autofill"];
+const isLight = (name) => LIGHT_JOBS.some((n) => name.startsWith(n));
+const queue = [];
+let queueSeq = 0;
+function queueLine(q) {
+  const who = q.devs.length === 1 ? label(q.devs[0]) : `${q.devs.length} เครื่อง`;
+  const wait = q.devs.find((d) => d.busy);
+  busyMsg(`รอคิว: ${q.name} · ${who}${wait ? ` (หลัง${wait.busy})` : ""}`, q.key);
+}
+function drainQueue() {
+  for (const q of [...queue]) {
+    q.devs = q.devs.filter((d) => !d.closed);
+    if (!q.devs.length) { queue.splice(queue.indexOf(q), 1); busyMsg("", q.key); log(`ยกเลิกคิว ${q.name}: เครื่องถูกถอดออกแล้ว`); q.resolve(); continue; }
+    const earlier = queue.slice(0, queue.indexOf(q));
+    if (q.devs.some((d) => d.busy || earlier.some((e) => e.devs.includes(d)))) { queueLine(q); continue; }
+    queue.splice(queue.indexOf(q), 1);
+    busyMsg("", q.key);
+    log(`เริ่มงานในคิว: ${q.name}`);
+    runNow(q.name, q.fn, q.helpCode, q.opts, q.devs, q.one && !q.one.closed ? q.one : null).then(q.resolve, q.resolve);
   }
+}
+function cancelQueued(key) {
+  const i = queue.findIndex((q) => q.key === key);
+  if (i < 0) return;
+  const [q] = queue.splice(i, 1);
+  busyMsg("", key); log(`ยกเลิกคิว: ${q.name}`); q.resolve(false);
+  drainQueue();
+}
+async function run(name, fn, helpCode, opts = {}) {
+  let devs = [], one = null;
+  if (!opts.free) { try { devs = targets(); } catch (e) {} try { one = cur(); } catch (e) {} }
+  const light = isLight(name);
+  if (!light && devs.length && (devs.some((d) => d.busy) || queue.some((q) => q.devs.some((d) => devs.includes(d))))) {
+    return new Promise((resolve) => {
+      const q = { key: "q" + ++queueSeq, name, fn, helpCode, opts, devs, one, resolve };
+      queue.push(q); queueLine(q);
+      log(`${name}: ${devs.length === 1 ? label(devs[0]) : devs.length + " เครื่อง"} กำลังทำงานอื่นอยู่ เข้าคิวไว้แล้ว จะเริ่มเองเมื่อเครื่องว่าง`);
+    });
+  }
+  return runNow(name, fn, helpCode, opts, devs, one);
+}
+async function runNow(name, fn, helpCode, opts, devs, one = null) {
+  const light = isLight(name);
   const key = "job" + ++jobSeq;
   // the job record lets the Stop button reach every device it touches (fn may add more with job.devs.push)
   const job = { name, devs: [...devs], stopped: false };
   jobs.set(key, job);
-  devs.forEach((d) => { d.stopped = false; d.busy = name; if (!d.status || d.status.done) setStatus(d, { title: shortJob(name) }); });
+  if (!light) devs.forEach((d) => { d.stopped = false; d.busy = name; if (!d.status || d.status.done) setStatus(d, { title: shortJob(name) }); });
   if (devs.length) renderDevicesSoon();
   $("help").hidden = true;
   busyMsg(name + (devs.length === 1 ? " · " + label(devs[0]) : devs.length > 1 ? ` · ${devs.length} เครื่อง` : "") + " ...", key);
   log(name + " ...");
   let outcome = "ok";
-  try { const r = await fn(job); if (job.stopped) outcome = "stopped"; else if (r === false) outcome = "cancel"; else log(name + " เสร็จแล้ว"); }
+  try {
+    // a queued job reads its own devices while it sets itself up (until its first wait), then lets go
+    pinnedDevs = devs.length ? devs : null; pinnedCur = one;
+    let p;
+    try { p = fn(job); } finally { pinnedDevs = null; pinnedCur = null; }
+    const r = await p;
+    if (job.stopped) outcome = "stopped"; else if (r === false) outcome = "cancel"; else log(name + " เสร็จแล้ว"); }
   catch (e) {
     if (job.stopped) outcome = "stopped";
     else { outcome = "err"; console.error(e); log(name + " ล้มเหลว: " + (e && e.message)); showHelp(helpCode && codeOf(e) === "UNKNOWN" ? helpCode : codeOf(e), String((e && e.message) || e)); }
@@ -201,6 +248,7 @@ async function run(name, fn, helpCode, opts = {}) {
   finally {
     if (outcome === "stopped") log(`หยุด${name}แล้ว (ส่วนที่ทำไปแล้วยังอยู่ ไม่ย้อนกลับ)`);
     new Set(job.devs).forEach((d) => {
+      if (light && outcome !== "stopped") return;   // a light job never held the device
       if (d.busy === name) d.busy = null;
       d.stopped = false;
       if (outcome === "stopped") { setStatus(d, { title: "หยุดแล้ว", done: true }); return; }
@@ -210,21 +258,24 @@ async function run(name, fn, helpCode, opts = {}) {
     jobs.delete(key);
     busyMsg("", key);
     if (devs.length) renderDevicesSoon();
+    drainQueue();
   }
 }
 
 /** A dialog with several answers: choices = [[key, label], ...]; resolves to the key, or null when cancelled */
-function choiceBox(text, choices) {
+function choiceBox(text, choices) { return oneDialog(() => choiceNow(text, choices)); }
+function choiceNow(text, choices) {
   return new Promise((resolve) => {
     let pick = null;
     $("dlgList").replaceChildren(el("div", { class: "choice-list" }, ...choices.map(([k, t], i) => el("button", { class: i ? "" : "blue", text: t, onclick: () => { pick = k; $("dlgOk").click(); } }))));
     $("dlgOk").hidden = true;
-    confirmBox(text).then((ok) => { $("dlgOk").hidden = false; $("dlgList").replaceChildren(); resolve(ok ? pick : null); });
+    confirmNow(text).then((ok) => { $("dlgOk").hidden = false; $("dlgList").replaceChildren(); resolve(ok ? pick : null); });
   });
 }
 
 /** Ask for one line of text; resolves to the text (may be empty) or null when cancelled */
-function promptBox(text, value, placeholder) {
+function promptBox(text, value, placeholder) { return oneDialog(() => promptNow(text, value, placeholder)); }
+function promptNow(text, value, placeholder) {
   return new Promise((resolve) => {
     $("dlgText").textContent = text;
     const inp = $("dlgInput"); inp.hidden = false; inp.value = value || ""; inp.placeholder = placeholder || "";
@@ -282,7 +333,10 @@ async function nameDevice(d) {
   renderAll(); renderRegistry();
 }
 
-function confirmBox(text, word) {
+let dlgChain = Promise.resolve();
+const oneDialog = (open) => { const p = dlgChain.then(open); dlgChain = p.catch(() => {}); return p; };
+function confirmBox(text, word) { return oneDialog(() => confirmNow(text, word)); }
+function confirmNow(text, word) {
   return new Promise((resolve) => {
     $("dlgText").textContent = text;
     const inp = $("dlgInput"); inp.value = ""; inp.hidden = !word; inp.placeholder = word ? `พิมพ์ ${word} เพื่อยืนยัน` : "";
@@ -348,13 +402,17 @@ function download(data, name, type) {
 const devices = new Map();   // serial -> Device
 let selected = null;
 
+// While a queued job starts, the devices it was asked for (not whatever is selected by then)
+let pinnedDevs = null, pinnedCur = null;
 function cur() {
+  if (pinnedCur) return pinnedCur;
   const d = devices.get(selected);
   if (!d || d.closed) throw new Error("NOT_CONNECTED");
   return d;
 }
 const all = () => [...devices.values()].filter((d) => !d.closed);
 const targets = () => {
+  if (pinnedDevs) return pinnedDevs;
   const g = groupDevs();
   if (g.length) return g;
   const ad = $("allDev");
@@ -1046,7 +1104,6 @@ function openFilesTab() {
   const d = devices.get(selected);
   if (!d || d.closed) return;
   if (fbSerial === d.serial && fbItems.length) return;
-  if (d.busy) { if ($("fbIdle")) $("fbIdle").textContent = "เครื่องนี้กำลังทำงานอื่นอยู่ เสร็จแล้วเปิดเมนูนี้ใหม่"; return; }
   run("เปิดไฟล์ในเครื่อง", () => fbList(d, FB_ROOT));
 }
 function folderIcon() {
@@ -2435,8 +2492,9 @@ const actions = {
     }
   }, "NO_FS"),
   cache: () => run("ล้างแคชแอป", async () => {
-    if (!(await auth.guard("delete", "ล้างแคชแอป · " + targets().map(label).join(", ")))) return false;
-    for (const d of targets()) {
+    const ts = targets();   // read before the first wait: a queued job keeps the devices it was asked for
+    if (!(await auth.guard("delete", "ล้างแคชแอป · " + ts.map(label).join(", ")))) return false;
+    for (const d of ts) {
       const b = (await df(d)).used;
       const r = await d.sh("pm trim-caches 999G");
       if (r.code) throw new Error((r.err || r.out).trim());

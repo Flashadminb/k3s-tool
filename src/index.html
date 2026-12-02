@@ -124,6 +124,9 @@ body.selecting .sat{cursor:copy}
 .sat.sel::before{content:"";position:absolute;inset:-16px;border-radius:50%;border:1px solid rgba(227,180,106,.3)}
 .sat:hover .sat-body{filter:brightness(1.15)}
 .sat.off .sat-body{filter:grayscale(.75) brightness(.6)}
+.sat-pick{position:absolute;right:-4px;top:-4px;width:34px;height:34px;border-radius:50%;padding:0;background:#0a0f1c;border:2px solid var(--gold);cursor:pointer;z-index:3}
+.sat-pick.on{background:var(--gold)}
+.sat-pick.on::after{content:"";position:absolute;left:11px;top:5px;width:7px;height:14px;border:solid var(--gold-ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
 .sat-check{position:absolute;right:2px;top:2px;width:26px;height:26px;border-radius:50%;background:var(--gold);border:2px solid #0a0f1c}
 .sat-check::after{content:"";position:absolute;left:8px;top:4px;width:6px;height:11px;border:solid var(--gold-ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 .satw.in-group .sat-ring{box-shadow:0 0 0 2px rgba(227,180,106,.5)}
@@ -162,6 +165,11 @@ body.grouped #dcDetail .facts{grid-template-columns:1fr 1fr;font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{font:600 14px/1 var(--display);padding:6px 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--tx);letter-spacing:.04em}
 .chip.on{background:var(--gold);color:var(--gold-ink)}
+#dcGroupList{display:grid;gap:6px;margin-top:10px;max-height:240px;overflow:auto}
+#dcGroupList .grow{display:flex;justify-content:space-between;gap:10px;align-items:baseline;text-align:left;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--glass-2);color:var(--tx);cursor:pointer;font:400 14px/1.3 var(--body)}
+#dcGroupList .grow b{font:700 15px/1.3 var(--display);white-space:nowrap}
+#dcGroupList .grow span{color:var(--mut);text-align:right}
+#dcGroupList .grow.on{border-color:var(--gold);background:rgba(227,180,106,.14)}
 #dcGroup .hint{color:var(--mut);font-size:14px;margin-top:8px}
 
 /* waiting / empty states on stage */
@@ -441,8 +449,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div id="devCard" class="glass" hidden>
         <div id="dcGroup" hidden>
           <div class="gt"><span id="dcGroupTitle">กลุ่มที่เลือก</span><button data-act="selClear">ล้างกลุ่ม</button></div>
-          <div class="chips" id="dcGroupList"></div>
-          <div class="hint">ทุกคำสั่งจะทำกับทั้งกลุ่ม · ตัวเลขรวมอยู่แถบล่าง · ชี้ที่ดาวเพื่อดูทีละเครื่อง</div>
+          <div id="dcGroupList"></div>
+          <div class="hint">ทุกคำสั่งจะทำกับทั้งกลุ่ม · ตัวเลขรวมอยู่แถบล่าง · กดชื่อหรือกดเครื่องเพื่อดูทีละเครื่อง</div>
         </div>
         <div id="dcDetail">
         <div class="sub">เครื่องที่เลือก · ชี้ที่ดาวเพื่อดูเครื่องอื่น</div>

@@ -662,17 +662,16 @@ function renderOrbit(box) {
     const isSel = group.size ? groupPin === d.serial : d.serial === selected;
     const sat = el("button", {
       class: "sat" + (isSel ? " sel" : "") + (pct > 85 ? " full" : "") + (off ? " off" : ""),
-      title: label(d) + (selectMode ? " · กดเพื่อเลือก/เอาออก" : ""), "aria-pressed": String(selectMode ? inGroup : isSel),
-      onclick: () => {
-        if (selectMode) { inGroup ? group.delete(d.serial) : group.add(d.serial); }
-        else if (group.size) groupPin = groupPin === d.serial ? null : d.serial;
-        else selected = d.serial;
-        renderAll();
-      }
+      // tapping a device always shows it, and it stays shown after the mouse leaves; adding it to or removing it
+      // from a group is the small round button beside it while choosing a group
+      title: label(d) + " · กดเพื่อดูข้อมูลเครื่องนี้", "aria-pressed": String(isSel),
+      onclick: () => { selected = d.serial; if (group.size) groupPin = d.serial; hoverSerial = null; renderAll(); }
     },
       el("span", { class: "sat-ring" }),
       el("span", { class: "sat-body" }, ...satBody(d)),
-      inGroup ? el("span", { class: "sat-check", "aria-hidden": "true" }) : null);
+      inGroup && !selectMode ? el("span", { class: "sat-check", "aria-hidden": "true" }) : null);
+    const pick = selectMode ? el("button", { class: "sat-pick" + (inGroup ? " on" : ""), "aria-pressed": String(inGroup), "aria-label": (inGroup ? "เอาออกจากกลุ่ม: " : "ใส่ในกลุ่ม: ") + label(d), title: inGroup ? "เอาออกจากกลุ่ม" : "ใส่ในกลุ่ม",
+      onclick: (e) => { e.stopPropagation(); inGroup ? group.delete(d.serial) : group.add(d.serial); if (!group.has(groupPin)) groupPin = group.has(selected) ? selected : [...group][0] || null; renderAll(); } }) : null;
     const tags = [];
     if (off) tags.push(el("button", { class: "sat-tag wake", text: compact ? "จอดับ" : "จอดับ · แตะเพื่อเปิด", title: "แตะเพื่อเปิดหน้าจอ", onclick: () => wakeScreen(d) }));
     if (d.info.resetSuspect) tags.push(el("span", { class: "sat-tag bad", text: compact ? "หลุดล็อก" : "หลุดล็อก · อาจรีเซ็ต", title: "เคยล็อกออกงานไว้ ตอนนี้ไม่ล็อกแล้ว" }));
@@ -685,7 +684,7 @@ function renderOrbit(box) {
       class: "satw" + (inGroup ? " in-group" : "") + (drain ? " draining" : d.busy ? " working" : "") + statusClass(d), "data-serial": d.serial, title: d.busy ? "กำลัง" + d.busy : "",
       style: `left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px;--p:${ringPct(d)};--tint:${tintOf(d.serial)};--delay:${(i * -2.3).toFixed(1)}s;--dx:${(lay.cx - p.x).toFixed(0)}px;--dy:${(lay.cy - p.y).toFixed(0)}px`
     }, drain ? el("div", { class: "drops", "aria-hidden": "true" }, [0, 1, 2, 3, 4, 5].map((k) => el("i", { style: `--k:${k}` }))) : null,
-      sat, tags.length ? el("div", { class: "sat-tags" + (compact ? " compact" : "") }, tags) : null);
+      sat, pick, tags.length ? el("div", { class: "sat-tags" + (compact ? " compact" : "") }, tags) : null);
     return w;
   }), ...ghosts.map((serial, j) => {
     const p = lay.slots[ds.length + j] || { x: lay.cx, y: lay.cy + 160 };
@@ -755,7 +754,7 @@ function renderHubTools() {
   $("selTool").classList.toggle("on", selectMode);
   $("selTool").setAttribute("aria-pressed", String(selectMode));
   $("selBar").hidden = !selectMode && !g;
-  $("selInfo").textContent = selectMode ? (g ? `เลือกแล้ว ${g} เครื่อง` : "แตะดาวเพื่อเลือกเครื่อง") : `กลุ่ม ${g} เครื่อง`;
+  $("selInfo").textContent = selectMode ? (g ? `เลือกแล้ว ${g} เครื่อง` : "กดวงกลมเล็กข้างเครื่องเพื่อเลือก") : `กลุ่ม ${g} เครื่อง`;
   $("selDone").hidden = !selectMode;
   $("selAll").hidden = !selectMode;
   const need = all().filter((d) => ["missing", "old"].includes(flashState(d)));
@@ -786,7 +785,15 @@ function renderCard() {
   $("dcGroup").hidden = !gs.length;
   if (gs.length) {
     $("dcGroupTitle").textContent = `กลุ่มที่เลือก ${gs.length} เครื่อง`;
-    $("dcGroupList").replaceChildren(...gs.map((x) => el("span", { class: "chip" + (d === x ? " on" : ""), text: shortName(x) })));
+    // one short line per device in the group; tap a line to show that device
+    $("dcGroupList").replaceChildren(...gs.map((x) => {
+      const s2 = x.info.storage, b2 = x.info.battery, fs2 = flashState(x);
+      const pct2 = s2 && s2.total ? Math.round((s2.used / s2.total) * 100) + "%" : "-";
+      const bits = [`ใช้ ${pct2}`, b2 ? `แบต ${b2.level}%` : null, fs2 === "missing" ? "ไม่มี Flash Kit" : fs2 === "old" ? "Flash Kit เก่า" : null,
+        (x.info.locked || []).length || x.info.settingsLocked ? "ล็อก" : null, x.info.screenOn === false ? "จอดับ" : null].filter(Boolean);
+      return el("button", { class: "grow" + (d === x ? " on" : ""), title: "ดูข้อมูลเครื่องนี้", onclick: () => { selected = x.serial; groupPin = x.serial; hoverSerial = null; renderAll(); } },
+        el("b", { text: shortName(x) }), el("span", { text: bits.join(" · ") }));
+    }));
   }
   $("dcDetail").hidden = !d;
   cardDev = d || null;
@@ -2663,8 +2670,8 @@ const actions = {
     renderAll(); log("บันทึกรุ่นเครื่องแล้ว กด อัปเดตตัวเลข เพื่อนับใหม่");
   },
 
-  selTool: () => { selectMode = !selectMode; if (selectMode && !group.size && selected) group.add(selected); renderAll(); },
-  selAll: () => { all().forEach((d) => group.add(d.serial)); renderAll(); },
+  selTool: () => { selectMode = !selectMode; renderAll(); },
+  selAll: () => { all().forEach((d) => group.add(d.serial)); if (!groupPin) groupPin = selected; renderAll(); },
   selClear: () => { group.clear(); groupPin = null; renderAll(); log("ล้างกลุ่มแล้ว คำสั่งจะทำกับเครื่องที่เลือกเครื่องเดียว"); },
   selDone: () => { selectMode = false; renderAll(); if (group.size) log(`กลุ่ม ${group.size} เครื่อง: ทุกคำสั่งจะทำกับทั้งกลุ่ม จนกว่าจะกด ล้างกลุ่ม`); },
   flashDownload: () => run("โหลดไฟล์ Flash Kit เก็บไว้", async () => { await getFlashFile("new"); }, "FLASH_DL", { free: true }),

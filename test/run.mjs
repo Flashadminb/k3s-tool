@@ -455,8 +455,20 @@ await click("connect"); await idle();
 ok((await page.textContent("#log")).includes("เชื่อมต่ออยู่แล้ว") && (await page.$$("#devices .satw")).length === 2 && await page.isHidden("#authWait"), "already-connected device is selected, not re-authorised");
 await page.evaluate(() => { window.__authDelay = 0; });
 ok((await page.textContent("#log")).includes("เรียนรู้รุ่นใหม่: Q9") && (await page.inputValue('#profTable tr:last-child td:nth-child(3) input')).includes("/sdcard/Documents/fk/imagePath/success"), "new model learned: photo folder found and saved");
-await page.click("#selTool"); await page.click("#selAll");
+// tapping a device only shows it; a group is picked with the small round buttons or "select all"
+await page.click('#devices .satw[data-serial="TESTSERIAL002"] .sat'); await page.mouse.move(5, 5); await idle();
+ok((await page.textContent("#dcSerial")).includes("TESTSERIAL002") && await page.isHidden("#selBar"), "tapping a device shows its info and it stays after the mouse leaves, no group made");
+await page.click("#selTool");
+await page.click('#devices .satw[data-serial="TESTSERIAL001"] .sat'); await page.mouse.move(5, 5); await idle();
+ok((await page.textContent("#dcSerial")).includes("TESTSERIAL001") && !(await page.textContent("#selInfo")).includes("เลือกแล้ว"), "while choosing a group, tapping a device still only shows it");
+await page.click('#devices .satw[data-serial="TESTSERIAL001"] .sat-pick'); await idle();
+ok((await page.textContent("#selInfo")).includes("เลือกแล้ว 1"), "the small round button adds a device to the group");
+await page.click("#selAll");
 ok((await page.textContent("#status")).includes("กลุ่ม 2"), "status shows the group");
+ok((await page.$$("#dcGroupList .grow")).length === 2 && /แบต \d+%/.test(await page.textContent("#dcGroupList")), "left card lists every device in the group with short info");
+await page.click('#devices .satw[data-serial="TESTSERIAL002"] .sat'); await page.mouse.move(5, 5); await idle();
+ok((await page.textContent("#dcSerial")).includes("TESTSERIAL002") && await page.isVisible("#dcDetail"), "in a group, the tapped device stays shown");
+await page.click('#devices .satw[data-serial="TESTSERIAL001"] .sat'); await page.mouse.move(5, 5); await idle();   // back to the first device for the later steps
 ok((await page.$$("#links path")).length === 1, "gold line joins the group");
 await page.click("#selDone");
 ok((await page.textContent("#dockScope")).includes("รวม 2"), "dock shows totals for the group");

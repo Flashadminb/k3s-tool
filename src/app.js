@@ -1357,7 +1357,9 @@ async function loadInfo(d) {
     // Android 6 has no `cmd`: an installed iLauncher/kiosk app is taken as the home screen
     : ((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out.match(/package:([\w.]+)/) || ["", ""])[1] + "/";
   i.home = (home.match(/^([\w.]+)\//) || [])[1] || "";
-  i.kiosk = /ilauncher|kiosk/i.test(i.home);
+  // iLauncher only installed (not the home screen) still switches USB debugging off: a K3S locked with Settings closed
+  // could then never be reached again. Any installed iLauncher counts, so Settings is never closed on those phones.
+  i.kiosk = /ilauncher|kiosk/i.test(i.home) || /package:\S*(ilauncher|kiosk)/i.test((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out);
   // every app that can be the home screen: never switched off by the field lock (no home app = stuck on the logo)
   i.homes = await homeApps(d).catch(() => new Set());
   if (i.home) i.homes.add(i.home);

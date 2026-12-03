@@ -1600,11 +1600,12 @@ async function readLockState(d) {
     showHelp("LOCK_LOST", label(d) + (noFlash ? " · Flash Kit หายด้วย (น่าจะรีเซ็ต)" : ""));
   }
 }
-async function lockDevice(d) {
+// force: { mode: "suspend" } = pause Settings whatever the lock options say and even where iLauncher is installed
+async function lockDevice(d, force) {
   if (!d.info.apps) await loadApps(d);
-  let plan = lockPlan(d).filter((x) => x.block);
-  let mode = settingsBlocked(d) ? "off" : settingsMode();
-  if (settingsBlocked(d) && settingsMode() !== "off") log(d.info.kiosk ? `${label(d)}: ใช้ iLauncher จึงไม่ปิด Settings (ต้องใช้เปิด USB debugging)`
+  let plan = lockPlan(d).filter((x) => x.block && !(force && x.isSettings));
+  let mode = force ? force.mode : settingsBlocked(d) ? "off" : settingsMode();
+  if (!force && settingsBlocked(d) && settingsMode() !== "off") log(d.info.kiosk ? `${label(d)}: ใช้ iLauncher จึงไม่ปิด Settings (ต้องใช้เปิด USB debugging)`
     : `${label(d)}: มี iLauncher ในเครื่อง จึงไม่ปิด/พัก Settings (iLauncher อาจปิด USB debugging แล้วต่อเว็บไม่ได้) · ถ้าจะลอง ติ๊ก "ยอมให้ปิด Settings เครื่องที่มี iLauncher" ในแท็บ แอป`);
   // Settings closed means only the web can open it again (to switch USB debugging back on, or to start a phone that
   // was switched off). Only allowed when the device took a key kept on the server: otherwise just the one browser
@@ -2224,6 +2225,51 @@ async function renderKeyboards(d) {
       }) }))));
 }
 
+/*
+ * Quick setup (and "clear device", which first deletes success / fail photos and trash): Wi-Fi → Flash Kit downloaded
+ * if needed and installed → field lock with Settings paused, even on phones with iLauncher (the hub-key check still
+ * applies: a device only one browser can reach keeps Settings).
+ */
+async function quickSetup(clear) {
+  const ts = targets();
+  const w = st.wifiList()[0];
+  const steps = [
+    clear ? "• ลบรูป success, รูป fail และขยะ ทั้งหมด (ลบถาวร รูป fail อาจยังไม่ส่ง)" : null,
+    w ? `• ต่อ Wi-Fi ${w.ssid}` : "• ข้าม Wi-Fi (ยังไม่ได้บันทึก Wi-Fi ในแท็บ Wi-Fi)",
+    "• โหลด Flash Kit (ถ้าไฟล์ที่เก็บไว้เก่า) แล้วติดตั้ง/อัปเดต",
+    "• ล็อกออกงาน + พัก Settings (ไม่สน iLauncher)"
+  ].filter(Boolean);
+  if (!(await confirmBox(`${clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)"} ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}:\n${steps.join("\n")}`))) return;
+  if (clear) {
+    if (!(await auth.guard("delete", "เคลียร์เครื่อง · " + ts.map(label).join(", ")))) return;
+    progStart();
+    await Promise.allSettled(ts.map((d) => cleanup(d, ["success", "fail", "trash"], "เคลียร์เครื่อง")));
+  }
+  const manual = [];
+  if (w) await run("ต่อ Wi-Fi", async () => {
+    await Promise.all(ts.map(async (d) => {
+      setStatus(d, { title: "ต่อ Wi-Fi", big: "…" });
+      await d.sh("svc wifi enable");
+      const r = hasCap(d, "cmd") ? await d.sh(`cmd wifi connect-network ${q(w.ssid)} ${w.sec}${w.sec === "open" ? "" : " " + q(w.pass)}`) : { out: "", err: "no cmd", code: 1 };
+      if (!hasCap(d, "cmd") || /does not have access to wifi commands|checkRootPermission|not found|can't find service/i.test(r.out + r.err)) manual.push(d);
+    }));
+  });
+  const need = ts.filter((d) => ["missing", "old"].includes(flashState(d)));
+  if (need.length) await flashInstall(need, true);
+  await run(clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)", async () => {
+    await Promise.all(ts.map(async (d) => {
+      setStatus(d, { title: "ล็อก + พัก Settings", big: "…", ring: 80 });
+      await fixKeyboard(d, true).catch(() => {});
+      await lockDevice(d, { mode: "suspend" });
+      setStatus(d, { title: "เสร็จแล้ว", big: "✓", ring: 100, done: true });
+    }));
+    renderAll();
+    if (w && portalAuto()) { await sleep(4000); await portalAfterWifi(ts.filter((d) => !manual.includes(d))); }
+    if (manual.length) { for (const d of manual) await d.sh("input keyevent 224; am start -a android.settings.WIFI_SETTINGS"); showWifiManual(manual, w); }
+    log(`${clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)"} เสร็จ ${ts.length} เครื่อง`);
+  });
+}
+
 async function setupAll() {
   const ts = targets();
   const w = st.wifiList()[0];
@@ -2578,6 +2624,8 @@ const actions = {
     if (fails.length) log("บางแอปปิดไม่ได้ (ระบบบริษัทหรือระบบเครื่องกันไว้): " + fails.join(" / "));
   }),
   setupAll: () => setupAll(),
+  quickSetup: () => quickSetup(false),
+  clearSetup: () => quickSetup(true),
   googleSetup: () => googleSetup(),
   // Opens Android's "add Google account" screen on every selected device; the sign-in itself is done on the device
   // (or typed with "พิมพ์ข้อความเข้าเครื่อง"). With the account on the device, a reset from the buttons asks for it (FRP).

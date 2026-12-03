@@ -580,6 +580,12 @@ ok((await page.textContent("#log")).includes("ตั้งเครื่อง�
 ok(su.split("screen_off_timeout").length > 2 && su.includes("connect-network OldAndroid"), "setup: standard settings + first saved Wi-Fi");
 ok(await page.isVisible(".sat-tag.lock"), "setup: device field-locked");
 await page.click("button[data-tab=apps]"); await click("lockRelease"); await idle();
+console.log("quick setup: Wi-Fi, Flash Kit, lock with Settings paused");
+await page.click("button[data-tab=device]");
+await click("quickSetup"); await accept();
+await page.waitForFunction(() => document.getElementById("log").textContent.includes("ตั้งเครื่องใหม่ (ด่วน) เสร็จ"), null, { timeout: 30000 }); await idle();
+ok(readFileSync(join(ROOT, "pm-TESTSERIAL001.sus"), "utf8").includes("com.android.settings"), "quick setup paused Settings");
+await page.click("button[data-tab=apps]"); await click("lockRelease"); await idle();
 
 console.log("old Android 6 device (95W Series)");
 rmSync(join(TMP, "idata-tools-name.txt"), { force: true });

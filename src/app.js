@@ -1459,7 +1459,8 @@ async function loadApps(d) {
   // apps that have an icon on the home screen (Gmail, Chrome, Flash Kit...) are what people look for: list them first
   const icons = await launcherApps(d, user);
   // keyboard apps (any input method) are never switched off by the lock: without one nothing can be typed
-  d.info.imePkgs = new Set((await d.sh("ime list -a -s 2>/dev/null")).out.split("\n").map((l) => l.trim().split("/")[0]).filter(Boolean));
+  // (voice typing lives inside the Google app: that does not make the Google app a keyboard to keep)
+  d.info.imePkgs = new Set((await d.sh("ime list -a -s 2>/dev/null")).out.split("\n").map((l) => l.trim()).filter((l) => l.includes("/") && !IME_VOICE.test(l)).map((l) => l.split("/")[0]));
   d.info.apps = {
     list: [...user.map((p) => ({ pkg: p, sys: false })), ...sys.map((p) => ({ pkg: p, sys: true }))]
       .map((a) => ({ ...a, name: appName(a.pkg), ver: ver[a.pkg] || "", prot: isProt(a.pkg), icon: icons.has(a.pkg) }))
@@ -1536,7 +1537,7 @@ function lockPlan(d) {
   const cfg = lockCfg();
   return a.list.filter((x) => x.icon || (d.info.locked || []).includes(x.pkg)).map((x) => {
     const isSettings = x.pkg === SETTINGS_PKG;
-    const forced = !isSettings && ((d.info.imePkgs && d.info.imePkgs.has(x.pkg)) || x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
+    const forced = !isSettings && (x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
     let keep;
     if (forced) keep = true;
     else if (isSettings) keep = settingsMode(cfg) !== "disable" || settingsBlocked(d, cfg);
@@ -1636,7 +1637,6 @@ async function lockDevice(d, force) {
       } else log(`${label(d)}: เครื่องนี้ไม่ยอมให้พัก Settings: ${(r.out + r.err).trim().slice(0, 120)}`);
     }
   }
-  await fixKeyboard(d, true).catch(() => {});
   if (all.length || d.info.settingsSuspended) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
   await loadApps(d);
   setStatus(d, { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
@@ -2268,7 +2268,6 @@ async function quickSetup(clear) {
       if (dropExtras) await removeExtras(d, true).catch(() => {});
       await applyStd(d, s2).catch(() => {});
       setStatus(d, { title: "ล็อก + พัก Settings", big: "…", ring: 80 });
-      await fixKeyboard(d, true).catch(() => {});
       await lockDevice(d, { mode: "suspend" });
       setStatus(d, { title: "เสร็จแล้ว", big: "✓", ring: 100, done: true });
     }));

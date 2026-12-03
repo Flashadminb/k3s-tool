@@ -100,6 +100,12 @@ export async function guard(action, detail) {
   return !!(await verifyDialog({ action, detail }));
 }
 
+/** Always ask for the password, even inside the 8-hour window (used before wiping everything). true = confirmed */
+export async function askPassword(action, detail) {
+  if (me.role === "local") return true;
+  return !!(await verifyDialog({ action, detail, text: "ยืนยันรหัสผ่านก่อน: คำสั่งนี้ลบข้อมูลทั้งหมดในเครื่อง" }));
+}
+
 /* ---------- Energy Shield verification window (markup in index.html: #vfy) ---------- */
 const $ = (id) => document.getElementById(id);
 function verifyDialog({ action, detail, text }) {

@@ -2237,11 +2237,13 @@ async function quickSetup(clear) {
     clear ? "• ลบรูป success, รูป fail และขยะ ทั้งหมด (ลบถาวร รูป fail อาจยังไม่ส่ง)" : null,
     w ? `• ต่อ Wi-Fi ${w.ssid}` : "• ข้าม Wi-Fi (ยังไม่ได้บันทึก Wi-Fi ในแท็บ Wi-Fi)",
     "• โหลด Flash Kit (ถ้าไฟล์ที่เก็บไว้เก่า) แล้วติดตั้ง/อัปเดต",
+    "• ถอนแอปที่ลงเพิ่ม (เก็บ Flash Kit แอปสแกน และแอปในรายการใช้ร่วม) + ตั้งค่ามาตรฐาน",
     "• ล็อกออกงาน + พัก Settings (ไม่สน iLauncher)"
   ].filter(Boolean);
   if (!(await confirmBox(`${clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)"} ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}:\n${steps.join("\n")}`))) return;
   if (clear) {
-    if (!(await auth.guard("delete", "เคลียร์เครื่อง · " + ts.map(label).join(", ")))) return;
+    // wipes everything: the password is asked every time, even inside the 8-hour window
+    if (!(await auth.askPassword("delete", "เคลียร์เครื่อง · " + ts.map(label).join(", ")))) return;
     progStart();
     await Promise.allSettled(ts.map((d) => cleanup(d, ["success", "fail", "trash"], "เคลียร์เครื่อง")));
   }
@@ -2257,7 +2259,14 @@ async function quickSetup(clear) {
   const need = ts.filter((d) => ["missing", "old"].includes(flashState(d)));
   if (need.length) await flashInstall(need, true);
   await run(clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)", async () => {
+    const s2 = readStdForm();
+    for (const d of ts) if (!d.info.apps) await loadApps(d).catch(() => {});
+    const extraN = ts.reduce((n, d) => n + (extraApps(d) || []).length, 0);
+    const dropExtras = !extraN || (await auth.guard("uninstall", `ถอนแอปที่ลงเพิ่ม ${extraN} แอป · ` + ts.map(label).join(", ")));
     await Promise.all(ts.map(async (d) => {
+      setStatus(d, { title: "ถอนแอปที่ลงเพิ่ม", big: "…", ring: 60 });
+      if (dropExtras) await removeExtras(d, true).catch(() => {});
+      await applyStd(d, s2).catch(() => {});
       setStatus(d, { title: "ล็อก + พัก Settings", big: "…", ring: 80 });
       await fixKeyboard(d, true).catch(() => {});
       await lockDevice(d, { mode: "suspend" });

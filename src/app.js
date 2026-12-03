@@ -1357,9 +1357,10 @@ async function loadInfo(d) {
     // Android 6 has no `cmd`: an installed iLauncher/kiosk app is taken as the home screen
     : ((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out.match(/package:([\w.]+)/) || ["", ""])[1] + "/";
   i.home = (home.match(/^([\w.]+)\//) || [])[1] || "";
-  // iLauncher only installed (not the home screen) still switches USB debugging off: a K3S locked with Settings closed
-  // could then never be reached again. Any installed iLauncher counts, so Settings is never closed on those phones.
-  i.kiosk = /ilauncher|kiosk/i.test(i.home) || /package:\S*(ilauncher|kiosk)/i.test((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out);
+  i.kiosk = /ilauncher|kiosk/i.test(i.home);
+  // iLauncher installed but not the home screen: it can still switch USB debugging off (a K3S locked with Settings
+  // closed could then never be reached again), so the lock leaves Settings alone there unless the owner allows it
+  i.kioskApp = !i.kiosk && /package:\S*(ilauncher|kiosk)/i.test((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out);
   // every app that can be the home screen: never switched off by the field lock (no home app = stuck on the logo)
   i.homes = await homeApps(d).catch(() => new Set());
   if (i.home) i.homes.add(i.home);
@@ -1525,6 +1526,8 @@ const lockCfg = () => st.load("fieldLock", { keep: null, settings: false });
  *            unlocks it (Android needs Settings to finish starting).
  * Over ADB Android refuses switching off single Settings screens or hiding its icon (pm hide), so these are the choices.
  */
+// Settings is never closed where iLauncher is the home screen; where it is only installed, only if the owner ticked it
+const settingsBlocked = (d, cfg = lockCfg()) => !!d.info.kiosk || (!!d.info.kioskApp && !cfg.kioskSettings);
 const settingsMode = (cfg = lockCfg()) => cfg.settingsMode || (cfg.settings ? "disable" : "off");
 const SUSPEND_FILE = "/data/local/tmp/idata-tools-settings-suspended";
 function lockPlan(d) {
@@ -1536,7 +1539,7 @@ function lockPlan(d) {
     const forced = !isSettings && ((d.info.imePkgs && d.info.imePkgs.has(x.pkg)) || x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
     let keep;
     if (forced) keep = true;
-    else if (isSettings) keep = settingsMode(cfg) !== "disable" || !!d.info.kiosk;
+    else if (isSettings) keep = settingsMode(cfg) !== "disable" || settingsBlocked(d, cfg);
     else keep = cfg.keep ? cfg.keep.includes(x.pkg) : DEFAULT_KEEP.test(x.pkg);
     return { pkg: x.pkg, name: x.name || x.pkg, forced, isSettings, block: !keep };
   });
@@ -1600,8 +1603,9 @@ async function readLockState(d) {
 async function lockDevice(d) {
   if (!d.info.apps) await loadApps(d);
   let plan = lockPlan(d).filter((x) => x.block);
-  let mode = d.info.kiosk ? "off" : settingsMode();
-  if (d.info.kiosk && settingsMode() !== "off") log(`${label(d)}: ใช้ iLauncher จึงไม่ปิด Settings (ต้องใช้เปิด USB debugging)`);
+  let mode = settingsBlocked(d) ? "off" : settingsMode();
+  if (settingsBlocked(d) && settingsMode() !== "off") log(d.info.kiosk ? `${label(d)}: ใช้ iLauncher จึงไม่ปิด Settings (ต้องใช้เปิด USB debugging)`
+    : `${label(d)}: มี iLauncher ในเครื่อง จึงไม่ปิด/พัก Settings (iLauncher อาจปิด USB debugging แล้วต่อเว็บไม่ได้) · ถ้าจะลอง ติ๊ก "ยอมให้ปิด Settings เครื่องที่มี iLauncher" ในแท็บ แอป`);
   // Settings closed means only the web can open it again (to switch USB debugging back on, or to start a phone that
   // was switched off). Only allowed when the device took a key kept on the server: otherwise just the one browser
   // holding its key could ever unlock it (a K3S had to be reset).
@@ -1667,7 +1671,10 @@ function renderLock(d) {
   const cfg = lockCfg();
   const mode = settingsMode(cfg);
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.checked = r.value === mode;
-  $("lockKioskNote").hidden = !(d && d.info.kiosk);
+  $("lockKioskNote").hidden = !(d && settingsBlocked(d, cfg));
+  if (d) $("lockKioskNote").textContent = d.info.kiosk ? "เครื่องนี้ใช้ iLauncher เป็นหน้าหลัก: จะไม่ปิด Settings ให้ เพราะต้องใช้ Settings เปิด USB debugging ตอนกลับมาปลดล็อก"
+    : "เครื่องนี้มี iLauncher ติดตั้งอยู่: จะไม่ปิด/พัก Settings ให้ (iLauncher อาจปิด USB debugging แล้วต้องรีเซ็ต) · จะลองก็ติ๊กช่องด้านล่าง";
+  if ($("lockKioskOk")) $("lockKioskOk").checked = !!cfg.kioskSettings;
   const sL = !d ? "" : d.info.settingsSuspended ? " · พัก Settings อยู่" : d.info.settingsLocked ? ` · ปิดหน้า Settings ${d.info.settingsLocked} หน้า` : "";
   $("lockState").textContent = !d ? "-" : (d.info.locked || []).length || sL ? `${label(d)}: ล็อกอยู่ (${(d.info.locked || []).length} แอปถูกปิด${sL})` : `${label(d)}: ใช้งานปกติ`;
   if (!plan) { box.replaceChildren(el("div", { class: "item mut", text: d ? "กำลังโหลดรายชื่อแอป..." : "-" })); return; }
@@ -3394,6 +3401,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
   if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
   if ($("fastDelete")) { $("fastDelete").checked = !!st.load("fastDelete", false); $("fastDelete").addEventListener("change", (e) => st.save("fastDelete", e.target.checked)); }
+  if ($("lockKioskOk")) $("lockKioskOk").addEventListener("change", (e) => { st.save("fieldLock", { ...lockCfg(), kioskSettings: e.target.checked }); renderLock(devices.get(selected)); });
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
     st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });
     renderLock(devices.get(selected));

@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="th"><meta charset="utf-8"><title>ม็อกอัป ต่อผ่าน Wi-Fi</title>
+<style>
+:root{--void:#05070d;--glass:#0d1220;--line:rgba(170,190,230,.16);--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--gold:#e3b46a;--ink:#1b1306;--ok:#6fd49a;--warn:#f2c14e;--bad:#ff7a6b}
+*{box-sizing:border-box}body{margin:0;background:var(--void);color:var(--tx);font-family:"Anuphan","Noto Sans Thai",system-ui,sans-serif;padding:28px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+.row{display:flex;gap:22px;align-items:flex-start}
+.col{width:340px}.cap{font-size:13px;color:var(--gold);margin-bottom:8px;font-weight:600}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:16px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+.btn{border:1px solid var(--line);background:#161d30;color:var(--tx);border-radius:12px;padding:9px 12px;font-size:13px}
+.btn.gold{background:var(--gold);color:var(--ink);border-color:var(--gold);font-weight:700}
+.btn.hl{outline:2px solid var(--gold);outline-offset:2px}
+.dev{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}
+.dot{width:36px;height:36px;border-radius:50%;background:#1d2640;display:grid;place-items:center;font-size:12px;position:relative}
+.tag{position:absolute;right:-6px;bottom:-4px;background:var(--gold);color:var(--ink);font-size:9px;font-weight:700;border-radius:8px;padding:1px 5px}
+.nm{font-size:14px}.mt{font-size:12px;color:var(--mut)}
+.warn{background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);border-radius:12px;padding:10px;font-size:13px;color:var(--warn)}
+ol{margin:10px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.7}code{background:#161d30;padding:1px 6px;border-radius:6px;color:var(--tx)}
+.h{font-size:15px;font-weight:700;margin-bottom:10px}.spacer{flex:1}.pill{font-size:11px;border-radius:10px;padding:2px 8px;background:rgba(111,212,154,.12);color:var(--ok)}
+</style>
+<h1>ต่อเครื่องผ่าน Wi-Fi · ม็อกอัป</h1><div class="sub">3 สถานการณ์ของปุ่มใหม่ "ต่อผ่าน Wi-Fi" (สีและหน้าตาเหมือนเว็บจริง)</div>
+<div class="row">
+<div class="col"><div class="cap">1) หน้าหลัก: ปุ่มใหม่</div><div class="card">
+<div class="bar"><span class="btn gold">+ เพิ่มเครื่อง</span><span class="btn hl">📶 ต่อผ่าน Wi-Fi</span></div>
+<div class="dev"><div class="dot">K3S</div><div><div class="nm">K3S-0412</div><div class="mt">สาย USB · พร้อม</div></div></div>
+<div class="dev"><div class="dot">K3S<span class="tag">Wi-Fi</span></div><div><div class="nm">K3S-0388</div><div class="mt">ผ่าน Wi-Fi · พร้อม</div></div></div>
+</div></div>
+<div class="col"><div class="cap">2) ยังไม่ได้เปิดตัวกลางบนคอม</div><div class="card">
+<div class="h">ต่อผ่าน Wi-Fi</div>
+<div class="warn">ยังไม่เจอตัวกลาง ADB บนคอมเครื่องนี้</div>
+<ol><li>เปิดไฟล์ <code>adb-bridge.cmd</code> บนคอม</li><li>จับคู่เครื่องครั้งแรกด้วย <code>adb pair</code> แล้ว <code>adb connect</code></li><li>กด "ลองใหม่"</li></ol>
+<div class="bar" style="margin:14px 0 0"><span class="btn gold">ลองใหม่</span><span class="btn">ดูวิธีละเอียด</span></div>
+</div></div>
+<div class="col"><div class="cap">3) เจอตัวกลาง: เลือกเครื่อง</div><div class="card">
+<div class="h">เครื่องที่ต่อ Wi-Fi อยู่ <span class="pill">ตัวกลางพร้อม</span></div>
+<div class="dev"><div class="dot">K3S</div><div><div class="nm">K3S-0388</div><div class="mt">192.168.1.50:41999</div></div><div class="spacer"></div><span class="btn gold">เลือก</span></div>
+<div class="dev"><div class="dot">Q9</div><div><div class="nm">Q9-1107</div><div class="mt">192.168.1.61:38211</div></div><div class="spacer"></div><span class="btn gold">เลือก</span></div>
+<div class="dev" style="opacity:.55"><div class="dot">K3S</div><div><div class="nm">K3S-0412</div><div class="mt">ต่ออยู่แล้วทางสาย USB</div></div></div>
+</div></div>
+</div>

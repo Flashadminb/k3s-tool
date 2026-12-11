@@ -1612,7 +1612,8 @@ async function repairBoot(d) {
   // one line on every connect: is start-up finished, what is on screen, which app is the home screen
   const focus = ((await d.sh("dumpsys window 2>/dev/null | grep -m1 mCurrentFocus")).out.match(/\{[^}]*\s([\w.$]+\/[\w.$]+)\}/) || [])[1] || "-";
   log(`${label(d)}: เปิดเครื่อง${booted ? "เสร็จ" : "ยังไม่เสร็จ"} · บนจอ: ${focus} · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 100) || "-"}`);
-  if (booted) return false;
+  // the start-up screen inside Settings only exists from Android 7 (and needs `cmd` to read): older phones are left alone
+  if (booted || !hasCap(d, "cmd") || (caps(d).sdk || 0) < 24) return false;
   const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
   const noHome = !/\//.test(home) || /No activity found/i.test(home);
   if (!off && !noHome) {

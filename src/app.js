@@ -455,7 +455,7 @@ async function addDevice(d) {
   // Quick facts (battery, screen, Flash Kit) and the slower file counts load side by side
   await Promise.all([
     (async () => {
-      if (await repairBoot(d).catch(() => false)) return;
+      if (await repairBoot(d).catch((e) => { log(`${label(d)}: ตรวจการเปิดเครื่องไม่สำเร็จ: ${e.message}`); return false; })) return;
       await loadInfo(d).catch((e) => log("อ่านข้อมูลเครื่องไม่ครบ: " + e.message));
       await pollStatus(d).catch(() => {});
       renderDevices(); renderCard();
@@ -1607,9 +1607,13 @@ async function repairHome(d) {
  * back on and restart. Returns true when it restarted the device.
  */
 async function repairBoot(d) {
-  if ((await d.sh("getprop sys.boot_completed")).out.trim() === "1") return false;
-  const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
+  const booted = (await d.sh("getprop sys.boot_completed")).out.trim() === "1";
   const home = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out;
+  // one line on every connect: is start-up finished, what is on screen, which app is the home screen
+  const focus = ((await d.sh("dumpsys window 2>/dev/null | grep -m1 mCurrentFocus")).out.match(/\{[^}]*\s([\w.$]+\/[\w.$]+)\}/) || [])[1] || "-";
+  log(`${label(d)}: เปิดเครื่อง${booted ? "เสร็จ" : "ยังไม่เสร็จ"} · บนจอ: ${focus} · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 100) || "-"}`);
+  if (booted) return false;
+  const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
   const noHome = !/\//.test(home) || /No activity found/i.test(home);
   if (!off && !noHome) return false;
   // what Android says about Settings, kept in the log so a device still stuck can be read from a screenshot

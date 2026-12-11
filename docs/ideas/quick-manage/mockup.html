@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="th"><meta charset="utf-8"><title>ม็อกอัป จัดการด่วน</title>
+<style>
+:root{--void:#05070d;--glass:#0d1220;--line:rgba(170,190,230,.16);--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--gold:#e3b46a;--ink:#1b1306;--ok:#6fd49a;--warn:#f2c14e;--bad:#ff7a6b}
+*{box-sizing:border-box}body{margin:0;background:var(--void);color:var(--tx);font-family:"Anuphan","Noto Sans Thai",system-ui,sans-serif;padding:28px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+.row{display:flex;gap:22px;align-items:flex-start}.col{width:350px}.cap{font-size:13px;color:var(--gold);margin-bottom:8px;font-weight:600}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:16px}
+.btn{display:block;border:1px solid var(--line);background:#161d30;color:var(--tx);border-radius:12px;padding:11px 12px;font-size:14px;margin-top:8px}
+.btn small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.btn.gold{background:var(--gold);color:var(--ink);border-color:var(--gold);font-weight:700}.btn.gold small{color:#4a3711}
+.btn.hl{outline:2px solid var(--gold);outline-offset:2px}
+.h{font-size:15px;font-weight:700;margin-bottom:6px}ol{margin:8px 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.7}
+.warn{background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);border-radius:12px;padding:10px;font-size:13px;color:var(--warn);margin-top:10px}
+.ok{background:rgba(111,212,154,.12);border:1px solid rgba(111,212,154,.35);border-radius:12px;padding:10px;font-size:13px;color:var(--ok);margin-top:10px}
+.chk{display:flex;gap:8px;font-size:13px;margin-top:10px;align-items:flex-start}.box{width:16px;height:16px;border:1.5px solid var(--gold);border-radius:4px;flex:none;margin-top:2px;background:var(--gold)}
+.inp{border:1px solid var(--line);border-radius:10px;padding:9px;font-size:13px;color:var(--dim);margin-top:10px}
+.two{display:flex;gap:8px}.two .btn{flex:1;text-align:center}
+</style>
+<h1>จัดการด่วน · ม็อกอัป</h1><div class="sub">ปุ่มใหม่ในหน้าเคลียร์เครื่อง · ทำเหมือนเคลียร์เครื่อง แต่ซ่อน Settings ทั้งหมด (ไอคอนหาย) ไม่สน iLauncher</div>
+<div class="row">
+<div class="col"><div class="cap">1) หน้าเคลียร์เครื่อง: ปุ่มใหม่</div><div class="card">
+<div class="h">เตรียมเครื่อง</div>
+<span class="btn">เคลียร์เครื่อง<small>ลบข้อมูล · ต่อ Wi-Fi · ลง/ลบแอป · พัก Settings</small></span>
+<span class="btn gold hl">⚡ จัดการด่วน<small>เหมือนเคลียร์เครื่อง + ซ่อน Settings ทั้งหมด</small></span>
+<span class="btn">ตั้งเครื่องใหม่ (ด่วน)<small>ไม่ลบข้อมูล</small></span>
+</div></div>
+<div class="col"><div class="cap">2) กดแล้วถามยืนยัน (ต้องใส่รหัสทุกครั้ง)</div><div class="card">
+<div class="h">จัดการด่วน · K3S-0388</div>
+<ol><li>ลบข้อมูล</li><li>ต่อ Wi-Fi + ล็อกอิน</li><li>ลงแอป · ลบแอปที่ไม่ใช้</li><li>ซ่อน Settings (ไอคอนหาย)</li></ol>
+<div class="warn">ปลดได้ด้วยปุ่ม "ปลดล็อก" ในเว็บเท่านั้น ต้องเสียบสายและ USB debugging ต้องเปิดอยู่</div>
+<div class="chk"><span class="box"></span><span>ยืนยันว่าปิด "Disable USB Debugging" ใน iLauncher ของเครื่องนี้แล้ว</span></div>
+<div class="inp">รหัสผ่านของคุณ ••••••••</div>
+<div class="two"><span class="btn">ยกเลิก</span><span class="btn gold">เริ่มจัดการด่วน</span></div>
+</div></div>
+<div class="col"><div class="cap">3) เสร็จแล้ว</div><div class="card">
+<div class="h">จัดการด่วนเสร็จ · K3S-0388</div>
+<div class="ok">✓ ลบข้อมูล ✓ Wi-Fi ✓ ลงแอป ✓ ลบแอป ✓ ซ่อน Settings</div>
+<div class="warn">ถ้าต้องเปิด Settings คืน กด "ปลดล็อก" ที่เครื่องนี้ในหน้าหลัก</div>
+<span class="btn" style="margin-top:12px">ดูรายการที่ทำ (ประวัติงาน)</span>
+</div></div>
+</div>

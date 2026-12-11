@@ -455,6 +455,7 @@ async function addDevice(d) {
   // Quick facts (battery, screen, Flash Kit) and the slower file counts load side by side
   await Promise.all([
     (async () => {
+      if (await repairBoot(d).catch(() => false)) return;
       await loadInfo(d).catch((e) => log("อ่านข้อมูลเครื่องไม่ครบ: " + e.message));
       await pollStatus(d).catch(() => {});
       renderDevices(); renderCard();
@@ -1599,6 +1600,24 @@ async function repairHome(d) {
   log(`⚠️ ${label(d)}: แอปหน้าหลักถูกปิดอยู่ (${homes.join(", ")}) เปิดคืนให้แล้ว หน้าหลักควรกลับมา · ล็อกออกงานส่วนอื่นยังอยู่`);
   showHelp("HOME_FIXED", label(d), true);
 }
+/*
+ * Safety net for a device stuck on the start-up logo: Android finishes starting through a screen that lives inside
+ * Settings (FallbackHome). With Settings switched off it never finishes: the logo stays, storage reads 0 KB, Wi-Fi and
+ * the home button do nothing (a CT48 did this). On connect: start-up not finished + Settings off → switch Settings
+ * back on and restart. Returns true when it restarted the device.
+ */
+async function repairBoot(d) {
+  if ((await d.sh("getprop sys.boot_completed")).out.trim() === "1") return false;
+  const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
+  if (!off) return false;
+  await d.sh(`pm enable ${SETTINGS_PKG}; pm unsuspend --user 0 ${SETTINGS_PKG} 2>/dev/null; rm -f ${SUSPEND_FILE}`);
+  const left = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])].filter((p) => p !== SETTINGS_PKG);
+  st.save(lockedKey(d), left); await saveDeviceLockList(d, left);
+  log(`⚠️ ${label(d)}: เครื่องค้างหน้าโลโก้ตอนเปิดเครื่อง เพราะ Settings ถูกปิดอยู่ (Android ต้องใช้ Settings ตอนเปิดเครื่อง) · เปิด Settings คืนแล้ว กำลังรีสตาร์ต รอ 1-2 นาที`);
+  d.rebooting = true;
+  await d.reboot().catch(() => {});
+  return true;
+}
 async function readLockState(d) {
   await repairHome(d).catch(() => {});
   d.info.settingsSuspended = (await d.sh(`[ -f ${SUSPEND_FILE} ] && echo yes`)).out.includes("yes");
@@ -1762,7 +1781,9 @@ async function relockReboot(job) {
 }
 
 async function unlockDevice(d) {
-  if (!d.info.apps) await loadApps(d);
+  // Settings first, whatever the lists say: a device that cannot finish starting needs it (K3S / CT48 lessons)
+  await d.sh(`pm enable ${SETTINGS_PKG}`).catch(() => {});
+  if (!d.info.apps) await loadApps(d).catch((e) => log(`${label(d)}: อ่านรายชื่อแอปไม่ได้ (${e.message}) ปลดเท่าที่รู้`));
   // everything this page switched off, plus anything in today's plan that is still off
   const disabled = new Set(pkgList((await d.sh("pm list packages -d")).out));
   const plan = (lockPlan(d) || []).filter((x) => x.block && disabled.has(x.pkg)).map((x) => x.pkg);

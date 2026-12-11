@@ -1618,12 +1618,22 @@ async function repairBoot(d) {
   // every way Settings can be gone for user 0: switched off, paused, removed for the user (pm uninstall --user 0),
   // hidden, or only its start-up screen (FallbackHome) switched off
   const fix = await d.sh(`pm enable ${SETTINGS_PKG}; pm unsuspend --user 0 ${SETTINGS_PKG}; cmd package install-existing ${SETTINGS_PKG}; pm unhide ${SETTINGS_PKG}; pm enable ${SETTINGS_PKG}/.FallbackHome; rm -f ${SUSPEND_FILE}`);
-  log(`${label(d)}: คืน Settings: ${(fix.out + fix.err).replace(/\s+/g, " ").trim().slice(0, 300)}`);
+  log(`${label(d)}: คืน Settings: ${(fix.out + fix.err).replace(/\s+/g, " ").trim().slice(0, 200)}`);
+  // An older version of this page switched Settings off screen by screen (components), and its list can be lost:
+  // switch every screen of Settings back on, plus any switched-off app that can be the home screen
+  const comps = await d.sh(`dumpsys package ${SETTINGS_PKG} | awk '/disabledComponents:/{f=1;next} f && /^ +[A-Za-z0-9_.$]+$/{print $1;next} {f=0}' | sort -u`);
+  const cl = comps.out.split("\n").map((x) => x.trim()).filter((x) => /^[\w.$]+$/.test(x));
+  for (const c of cl) await d.sh(`pm enable --user 0 ${q(SETTINGS_PKG + "/" + c)}`);
+  const homesOff = await d.sh(`for p in $(pm list packages -d | cut -d: -f2); do dumpsys package "$p" 2>/dev/null | grep -q 'android.intent.category.HOME' && pm enable "$p" >/dev/null 2>&1 && echo "$p"; done`);
+  log(`${label(d)}: เปิดหน้าใน Settings คืน ${cl.length} หน้า${cl.length ? " (" + cl.slice(0, 6).map((c) => c.split(".").pop()).join(", ") + (cl.length > 6 ? " …" : "") + ")" : ""} · แอปหน้าหลักที่เปิดคืน: ${homesOff.out.trim().replace(/\s+/g, ", ") || "-"}`);
+  const after = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out.trim().split("\n").pop();
+  log(`${label(d)}: หน้าหลักหลังซ่อม: ${after.slice(0, 120)}`);
+  const fixedNow = /\//.test(after) && !/No activity found/i.test(after);
   const left = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])].filter((p) => p !== SETTINGS_PKG);
   st.save(lockedKey(d), left); await saveDeviceLockList(d, left);
   // one restart per 10 minutes at most: still stuck after that is a different problem, no restart loop
   const key = "bootFixAt:" + d.serial;
-  if (Date.now() - (st.load(key, 0) || 0) < 600000) {
+  if (!fixedNow && Date.now() - (st.load(key, 0) || 0) < 600000) {
     log(`⚠️ ${label(d)}: เพิ่งรีสตาร์ตซ่อมไปไม่ถึง 10 นาที ไม่รีสตาร์ตซ้ำ · ถ่ายรูป Log นี้ส่งผู้ดูแล`);
     return false;
   }

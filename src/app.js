@@ -335,16 +335,20 @@ async function nameDevice(d) {
 
 let dlgChain = Promise.resolve();
 const oneDialog = (open) => { const p = dlgChain.then(open); dlgChain = p.catch(() => {}); return p; };
-function confirmBox(text, word) { return oneDialog(() => confirmNow(text, word)); }
-function confirmNow(text, word) {
+// opts.check: a sentence the user must tick before OK · opts.info: only an OK button (a summary, nothing to cancel)
+function confirmBox(text, word, opts) { return oneDialog(() => confirmNow(text, word, opts)); }
+function confirmNow(text, word, opts = {}) {
   return new Promise((resolve) => {
     $("dlgText").textContent = text;
     const inp = $("dlgInput"); inp.value = ""; inp.hidden = !word; inp.placeholder = word ? `พิมพ์ ${word} เพื่อยืนยัน` : "";
+    const chk = $("dlgCheck"); chk.checked = false; $("dlgCheckRow").hidden = !opts.check; $("dlgCheckText").textContent = opts.check || "";
+    $("dlgNo").hidden = !!opts.info; $("dlgOk").textContent = opts.info ? "ตกลง" : "ยืนยัน";
     $("dlg").hidden = false;
     (word ? inp : $("dlgOk")).focus();
-    const done = (v) => { $("dlg").hidden = true; $("dlgOk").onclick = $("dlgNo").onclick = inp.onkeydown = null; resolve(v); };
+    const done = (v) => { $("dlg").hidden = true; $("dlgCheckRow").hidden = true; $("dlgNo").hidden = false; $("dlgOk").textContent = "ยืนยัน"; $("dlgOk").onclick = $("dlgNo").onclick = inp.onkeydown = null; resolve(v); };
     const err = $("dlgErr"); err.textContent = "";
     const ok = () => {
+      if (opts.check && !chk.checked) { err.textContent = "ติ๊กช่องยืนยันก่อน"; return; }
       if (word && auth.confirmWord(inp.value) !== word) {
         // most often the password was typed here, or the keyboard was still on Thai
         err.textContent = `พิมพ์คำว่า ${word} (ภาษาอังกฤษ ตัวพิมพ์ใหญ่หรือเล็กก็ได้) ไม่ใช่รหัสผ่าน · รหัสผ่านจะถามในขั้นถัดไป`;
@@ -1358,9 +1362,6 @@ async function loadInfo(d) {
     : ((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out.match(/package:([\w.]+)/) || ["", ""])[1] + "/";
   i.home = (home.match(/^([\w.]+)\//) || [])[1] || "";
   i.kiosk = /ilauncher|kiosk/i.test(i.home);
-  // iLauncher installed but not the home screen: it can still switch USB debugging off (a K3S locked with Settings
-  // closed could then never be reached again), so the lock leaves Settings alone there unless the owner allows it
-  i.kioskApp = !i.kiosk && /package:\S*(ilauncher|kiosk)/i.test((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out);
   // every app that can be the home screen: never switched off by the field lock (no home app = stuck on the logo)
   i.homes = await homeApps(d).catch(() => new Set());
   if (i.home) i.homes.add(i.home);
@@ -1527,8 +1528,8 @@ const lockCfg = () => st.load("fieldLock", { keep: null, settings: false });
  *            unlocks it (Android needs Settings to finish starting).
  * Over ADB Android refuses switching off single Settings screens or hiding its icon (pm hide), so these are the choices.
  */
-// Settings is never closed where iLauncher is the home screen; where it is only installed, only if the owner ticked it
-const settingsBlocked = (d, cfg = lockCfg()) => !!d.info.kiosk || (!!d.info.kioskApp && !cfg.kioskSettings);
+// Settings is closed on every device the options say, iLauncher or not (owner's decision 2026-12-11): the switch
+// iLauncher > Device Permission Management > Disable USB Debugging must be off first. The hub-key rule still applies.
 const settingsMode = (cfg = lockCfg()) => cfg.settingsMode || (cfg.settings ? "disable" : "off");
 const SUSPEND_FILE = "/data/local/tmp/idata-tools-settings-suspended";
 function lockPlan(d) {
@@ -1540,7 +1541,7 @@ function lockPlan(d) {
     const forced = !isSettings && (x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
     let keep;
     if (forced) keep = true;
-    else if (isSettings) keep = settingsMode(cfg) !== "disable" || settingsBlocked(d, cfg);
+    else if (isSettings) keep = settingsMode(cfg) !== "disable";
     else keep = cfg.keep ? cfg.keep.includes(x.pkg) : DEFAULT_KEEP.test(x.pkg);
     return { pkg: x.pkg, name: x.name || x.pkg, forced, isSettings, block: !keep };
   });
@@ -1601,13 +1602,13 @@ async function readLockState(d) {
     showHelp("LOCK_LOST", label(d) + (noFlash ? " · Flash Kit หายด้วย (น่าจะรีเซ็ต)" : ""));
   }
 }
-// force: { mode: "suspend" } = pause Settings whatever the lock options say and even where iLauncher is installed
+// force: { mode: "suspend" | "disable" } = Settings handled that way whatever the lock options say
 async function lockDevice(d, force) {
   if (!d.info.apps) await loadApps(d);
-  let plan = lockPlan(d).filter((x) => x.block && !(force && x.isSettings));
-  let mode = force ? force.mode : settingsBlocked(d) ? "off" : settingsMode();
-  if (!force && settingsBlocked(d) && settingsMode() !== "off") log(d.info.kiosk ? `${label(d)}: ใช้ iLauncher จึงไม่ปิด Settings (ต้องใช้เปิด USB debugging)`
-    : `${label(d)}: มี iLauncher ในเครื่อง จึงไม่ปิด/พัก Settings (iLauncher อาจปิด USB debugging แล้วต่อเว็บไม่ได้) · ถ้าจะลอง ติ๊ก "ยอมให้ปิด Settings เครื่องที่มี iLauncher" ในแท็บ แอป`);
+  const full = lockPlan(d);
+  let plan = full.filter((x) => x.block && !(force && x.isSettings));
+  let mode = force ? force.mode : settingsMode();
+  if (force && mode === "disable") plan.push(full.find((x) => x.isSettings) || { pkg: SETTINGS_PKG, name: "Settings", isSettings: true, block: true });
   // Settings closed means only the web can open it again (to switch USB debugging back on, or to start a phone that
   // was switched off). Only allowed when the device took a key kept on the server: otherwise just the one browser
   // holding its key could ever unlock it (a K3S had to be reset).
@@ -1672,10 +1673,6 @@ function renderLock(d) {
   const cfg = lockCfg();
   const mode = settingsMode(cfg);
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.checked = r.value === mode;
-  $("lockKioskNote").hidden = !(d && settingsBlocked(d, cfg));
-  if (d) $("lockKioskNote").textContent = d.info.kiosk ? "เครื่องนี้ใช้ iLauncher เป็นหน้าหลัก: จะไม่ปิด Settings ให้ เพราะต้องใช้ Settings เปิด USB debugging ตอนกลับมาปลดล็อก"
-    : "เครื่องนี้มี iLauncher ติดตั้งอยู่: จะไม่ปิด/พัก Settings ให้ (iLauncher อาจปิด USB debugging แล้วต้องรีเซ็ต) · จะลองก็ติ๊กช่องด้านล่าง";
-  if ($("lockKioskOk")) $("lockKioskOk").checked = !!cfg.kioskSettings;
   const sL = !d ? "" : d.info.settingsSuspended ? " · พัก Settings อยู่" : d.info.settingsLocked ? ` · ปิดหน้า Settings ${d.info.settingsLocked} หน้า` : "";
   $("lockState").textContent = !d ? "-" : (d.info.locked || []).length || sL ? `${label(d)}: ล็อกอยู่ (${(d.info.locked || []).length} แอปถูกปิด${sL})` : `${label(d)}: ใช้งานปกติ`;
   if (!plan) { box.replaceChildren(el("div", { class: "item mut", text: d ? "กำลังโหลดรายชื่อแอป..." : "-" })); return; }
@@ -2226,26 +2223,32 @@ async function renderKeyboards(d) {
 }
 
 /*
- * Quick setup (and "clear device", which first deletes success / fail photos and trash): Wi-Fi → Flash Kit downloaded
- * if needed and installed → field lock with Settings paused, even on phones with iLauncher (the hub-key check still
- * applies: a device only one browser can reach keeps Settings).
+ * Quick setup, "clear device" and "quick manage" (จัดการด่วน):
+ *   quick   Wi-Fi → Flash Kit downloaded if needed and installed → extras removed + standard settings → lock, Settings paused
+ *   clear   first deletes success / fail photos and trash (password every time), then as quick
+ *   manage  as clear, but Settings is switched off completely (icon gone) instead of paused
+ * None of them look at iLauncher; the hub-key check still applies (a device only one browser can reach keeps Settings).
  */
-async function quickSetup(clear) {
+const QS_NAME = { quick: "ตั้งเครื่องใหม่ (ด่วน)", clear: "เคลียร์เครื่อง", manage: "จัดการด่วน" };
+async function quickSetup(kind) {
   const ts = targets();
   const w = st.wifiList()[0];
+  const wipe = kind !== "quick", name = QS_NAME[kind], all = kind === "manage";
   const steps = [
-    clear ? "• ลบรูป success, รูป fail และขยะ ทั้งหมด (ลบถาวร รูป fail อาจยังไม่ส่ง)" : null,
+    wipe ? "• ลบรูป success, รูป fail และขยะ ทั้งหมด (ลบถาวร รูป fail อาจยังไม่ส่ง)" : null,
     w ? `• ต่อ Wi-Fi ${w.ssid}` : "• ข้าม Wi-Fi (ยังไม่ได้บันทึก Wi-Fi ในแท็บ Wi-Fi)",
     "• โหลด Flash Kit (ถ้าไฟล์ที่เก็บไว้เก่า) แล้วติดตั้ง/อัปเดต",
     "• ถอนแอปที่ลงเพิ่ม (เก็บ Flash Kit แอปสแกน และแอปในรายการใช้ร่วม) + ตั้งค่ามาตรฐาน",
-    "• ล็อกออกงาน + พัก Settings (ไม่สน iLauncher)"
+    all ? "• ล็อกออกงาน + ปิด Settings ทั้งหมด (ไอคอนหาย · ไม่สน iLauncher)" : "• ล็อกออกงาน + พัก Settings (ไม่สน iLauncher)"
   ].filter(Boolean);
-  if (!(await confirmBox(`${clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)"} ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}:\n${steps.join("\n")}`))) return;
-  if (clear) {
+  const warn = all ? "\n\n⚠️ ปลดได้ด้วยปุ่ม \"ปลดล็อก\" ในเว็บเท่านั้น ต้องเสียบสายและ USB debugging ต้องเปิดอยู่ · เครื่องดับหรือรีสตาร์ตแล้วจะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบสายกดปลดล็อก · เครื่องที่ยังไม่อนุญาตกุญแจฮับจะไม่ปิด Settings ให้\nเครื่องแรกให้ลองก่อน: ซ่อน Settings → รีสตาร์ต → ดูว่ายังต่อเว็บและปลดล็อกได้" : "";
+  const check = all ? `ยืนยันว่าปิด "Disable USB Debugging" ใน iLauncher ของ${ts.length > 1 ? "ทุกเครื่องนี้" : "เครื่องนี้"}แล้ว (iLauncher > Device Permission Management)` : null;
+  if (!(await confirmBox(`${name} ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}:\n${steps.join("\n")}${warn}`, null, { check }))) return;
+  if (wipe) {
     // wipes everything: the password is asked every time, even inside the 8-hour window
-    if (!(await auth.askPassword("delete", "เคลียร์เครื่อง · " + ts.map(label).join(", ")))) return;
+    if (!(await auth.askPassword("delete", name + " · " + ts.map(label).join(", ")))) return;
     progStart();
-    await Promise.allSettled(ts.map((d) => cleanup(d, ["success", "fail", "trash"], "เคลียร์เครื่อง")));
+    await Promise.allSettled(ts.map((d) => cleanup(d, ["success", "fail", "trash"], name)));
   }
   const manual = [];
   if (w) await run("ต่อ Wi-Fi", async () => {
@@ -2258,7 +2261,8 @@ async function quickSetup(clear) {
   });
   const need = ts.filter((d) => ["missing", "old"].includes(flashState(d)));
   if (need.length) await flashInstall(need, true);
-  await run(clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)", async () => {
+  const hidden = [], kept = [];
+  await run(name, async () => {
     const s2 = readStdForm();
     for (const d of ts) if (!d.info.apps) await loadApps(d).catch(() => {});
     const extraN = ts.reduce((n, d) => n + (extraApps(d) || []).length, 0);
@@ -2267,15 +2271,26 @@ async function quickSetup(clear) {
       setStatus(d, { title: "ถอนแอปที่ลงเพิ่ม", big: "…", ring: 60 });
       if (dropExtras) await removeExtras(d, true).catch(() => {});
       await applyStd(d, s2).catch(() => {});
-      setStatus(d, { title: "ล็อก + พัก Settings", big: "…", ring: 80 });
-      await lockDevice(d, { mode: "suspend" });
+      setStatus(d, { title: all ? "ล็อก + ปิด Settings" : "ล็อก + พัก Settings", big: "…", ring: 80 });
+      await lockDevice(d, { mode: all ? "disable" : "suspend" });
+      if (all) {
+        const off = (d.info.locked || []).includes(SETTINGS_PKG);
+        (off ? hidden : kept).push(d);
+        st.addHistory({ serial: d.serial, model: d.info.model, action: off ? "ล็อกออกงาน + ปิด Settings ทั้งหมด" : "ล็อกออกงาน (Settings ไม่ได้ปิด: ยังไม่อนุญาตกุญแจฮับ)", how: name, files: 0, freedKb: 0 });
+      }
       setStatus(d, { title: "เสร็จแล้ว", big: "✓", ring: 100, done: true });
     }));
-    renderAll();
+    renderAll(); if (all) { renderHistory(); renderToday(); }
     if (w && portalAuto()) { await sleep(4000); await portalAfterWifi(ts.filter((d) => !manual.includes(d))); }
     if (manual.length) { for (const d of manual) await d.sh("input keyevent 224; am start -a android.settings.WIFI_SETTINGS"); showWifiManual(manual, w); }
-    log(`${clear ? "เคลียร์เครื่อง" : "ตั้งเครื่องใหม่ (ด่วน)"} เสร็จ ${ts.length} เครื่อง`);
+    log(`${name} เสร็จ ${ts.length} เครื่อง`);
   });
+  if (all && (hidden.length || kept.length)) {
+    await confirmBox(`${name}เสร็จ · ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}\n✓ ลบข้อมูล ✓ Wi-Fi ✓ ลง/ลบแอป` +
+      (hidden.length ? ` ✓ ซ่อน Settings: ${hidden.map(label).join(", ")}` : "") +
+      (kept.length ? `\n⚠️ ไม่ได้ปิด Settings (ยังไม่อนุญาตกุญแจฮับ): ${kept.map(label).join(", ")}` : "") +
+      "\n\nถ้าต้องเปิด Settings คืน: เสียบสาย แล้วกด \"ปลดล็อก\" ในแท็บ แอป\nดูรายการที่ทำได้ที่ ประวัติ", null, { info: true });
+  }
 }
 
 async function setupAll() {
@@ -2623,8 +2638,8 @@ const actions = {
     const ts = targets();
     const cfg = lockCfg();
     const sm = settingsMode(cfg);
-    const warnSettings = sm === "disable" ? "\n\n⚠️ ปิด Settings ทั้งหมด: เครื่องดับหรือรีสตาร์ตแล้วจะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบเว็บกดปลดล็อก (เครื่องที่ยังไม่อนุญาตกุญแจฮับ และเครื่อง iLauncher จะไม่ปิด Settings ให้)"
-      : sm === "suspend" ? "\n\nพัก Settings: ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ เปิดเครื่องได้ปกติ (เครื่องที่ยังไม่อนุญาตกุญแจฮับ และเครื่อง iLauncher จะไม่พักให้)" : "";
+    const warnSettings = sm === "disable" ? "\n\n⚠️ ปิด Settings ทั้งหมด: เครื่องดับหรือรีสตาร์ตแล้วจะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบเว็บกดปลดล็อก (เครื่องที่ยังไม่อนุญาตกุญแจฮับจะไม่ปิด Settings ให้ · เครื่องที่มี iLauncher ต้องปิด Disable USB Debugging ใน iLauncher ก่อน ไม่งั้นอาจค้างจนต้องรีเซ็ต)"
+      : sm === "suspend" ? "\n\nพัก Settings: ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ เปิดเครื่องได้ปกติ (เครื่องที่ยังไม่อนุญาตกุญแจฮับจะไม่พักให้)" : "";
     if (!(await confirmBox(`ล็อกโหมดออกงาน ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}?\nปิดทุกแอปที่ติ๊กไว้ เหลือ Flash Kit, แอปสแกน และแอปที่เลือกไว้\nไม่ได้ถอนแอป กด ปลดล็อก แล้วกลับมาเหมือนเดิม${warnSettings}`))) return false;
     const fails = [];
     await Promise.all(ts.map(async (d) => { const f = await lockDevice(d); if (f.length) fails.push(label(d) + ": " + f.join(", ")); }));
@@ -2632,8 +2647,9 @@ const actions = {
     if (fails.length) log("บางแอปปิดไม่ได้ (ระบบบริษัทหรือระบบเครื่องกันไว้): " + fails.join(" / "));
   }),
   setupAll: () => setupAll(),
-  quickSetup: () => quickSetup(false),
-  clearSetup: () => quickSetup(true),
+  quickSetup: () => quickSetup("quick"),
+  clearSetup: () => quickSetup("clear"),
+  quickManage: () => quickSetup("manage"),
   googleSetup: () => googleSetup(),
   // Opens Android's "add Google account" screen on every selected device; the sign-in itself is done on the device
   // (or typed with "พิมพ์ข้อความเข้าเครื่อง"). With the account on the device, a reset from the buttons asks for it (FRP).
@@ -3457,7 +3473,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
   if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
   if ($("fastDelete")) { $("fastDelete").checked = !!st.load("fastDelete", false); $("fastDelete").addEventListener("change", (e) => st.save("fastDelete", e.target.checked)); }
-  if ($("lockKioskOk")) $("lockKioskOk").addEventListener("change", (e) => { st.save("fieldLock", { ...lockCfg(), kioskSettings: e.target.checked }); renderLock(devices.get(selected)); });
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
     st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });
     renderLock(devices.get(selected));

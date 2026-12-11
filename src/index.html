@@ -559,6 +559,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <div style="display:grid;gap:10px">
           <div><button class="blue" data-act="quickSetup">1. ตั้งเครื่องใหม่ (ด่วน)</button><div class="mut" style="font-size:14px;margin-top:4px">ต่อ Wi-Fi อันแรก → โหลด/ติดตั้ง Flash Kit → ถอนแอปที่ลงเพิ่ม + ค่ามาตรฐาน → ล็อกออกงาน + พัก Settings (ไม่สน iLauncher)</div></div>
           <div><button class="red" data-act="clearSetup">2. เคลียร์เครื่อง</button><div class="mut" style="font-size:14px;margin-top:4px">ถามรหัสผ่านทุกครั้ง → ลบรูป success, fail และขยะทั้งหมด → แล้วทำเหมือนข้อ 1 ทุกขั้น</div></div>
+          <div><button class="red" data-act="quickManage">⚡ จัดการด่วน</button><div class="mut" style="font-size:14px;margin-top:4px">เหมือนเคลียร์เครื่อง แต่ตอนจบ <b>ซ่อน Settings ทั้งหมด</b> (ไอคอนหาย · ไม่สน iLauncher) · ปลดได้ด้วยปุ่ม ปลดล็อก ในเว็บ · ต้องปิด Disable USB Debugging ใน iLauncher ก่อน</div></div>
           <div><button data-act="setupAll">3. ตั้งเครื่องใหม่ทั้งหมด (แบบเก่า)</button><div class="mut" style="font-size:14px;margin-top:4px">Flash Kit → ถอนแอปที่ลงเพิ่ม + ค่ามาตรฐาน → Wi-Fi → ล็อกตามตัวเลือกในแท็บ แอป</div></div>
         </div>
       </div>
@@ -632,10 +633,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
           <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="off" style="margin-top:3px"> <span><b>ไม่ปิด</b> · เข้า Settings ได้ตามปกติ</span></label>
           <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="suspend" style="margin-top:3px"> <span><b>พัก Settings (ใช้ Wi-Fi ได้)</b> <span class="tag sys">ทดลอง · Android 9+</span><br><span class="mut">ไอคอนเป็นสีเทา กดแล้วขึ้นว่าใช้ไม่ได้ · เปิดเครื่องเร็วปกติ · เปิด/ปิด Wi-Fi จากแถบแจ้งเตือนได้ (Android 12 เลือกเครือข่ายจากแถบได้ด้วย) · ลองกับเครื่องเดียวก่อน</span></span></label>
           <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="disable" style="margin-top:3px"> <span><b>ปิด Settings ทั้งหมด</b><br><span class="mut">ไอคอนหาย · ถ้าเครื่องดับหรือรีสตาร์ตระหว่างล็อก จะค้างหน้าเปิดเครื่อง จนกว่าจะเสียบสายกด ปลดล็อก</span></span></label>
-          <span class="mut" style="font-size:13px">ทั้งสองแบบที่ปิด: ทำเฉพาะเครื่องที่ ✓ อนุญาตกุญแจฮับแล้ว (ดูที่ ประวัติ > ทะเบียนเครื่อง) เครื่องอื่นจะล็อกแอปแต่ไม่แตะ Settings · ถ้า USB debugging ถูกปิดระหว่างล็อก ต้องรีเซ็ตเครื่อง</span>
+          <span class="mut" style="font-size:13px">ทั้งสองแบบที่ปิด: ทำเฉพาะเครื่องที่ ✓ อนุญาตกุญแจฮับแล้ว (ดูที่ ประวัติ > ทะเบียนเครื่อง) เครื่องอื่นจะล็อกแอปแต่ไม่แตะ Settings · ไม่สน iLauncher: เครื่องที่มี iLauncher ต้องปิด <b>Disable USB Debugging</b> (iLauncher > Device Permission Management) ก่อน · ถ้า USB debugging ถูกปิดระหว่างล็อก ต้องรีเซ็ตเครื่อง</span>
         </div>
-        <div id="lockKioskNote" class="kiosk-note" hidden>เครื่องนี้ใช้ iLauncher: จะไม่ปิด Settings ให้ เพราะต้องใช้ Settings เปิด USB debugging ตอนกลับมาปลดล็อก</div>
-        <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;margin:8px 0"><input type="checkbox" id="lockKioskOk" style="margin-top:3px"> <span><b>ยอมให้ปิด/พัก Settings เครื่องที่มี iLauncher ติดตั้งอยู่</b> <span class="tag sys">ทดลอง · เสี่ยง</span><br><span class="mut">ค่าเริ่มต้นปิด · iLauncher อาจปิด USB debugging เอง แล้วคอมหาเครื่องไม่เจอ ต้องรีเซ็ตเครื่อง (เกิดกับ K3S แล้ว) · เครื่องที่ iLauncher เป็นหน้าหลักไม่ปิด Settings เสมอ</span></span></label>
         <div class="mut" id="lockCount" style="margin:8px 0 6px"></div>
         <div class="list" id="lockList"></div>
       </div>
@@ -1005,7 +1004,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 <div id="vfyErr" role="alert"></div>
 <div class="row"><button id="vfyNo" type="button">ยกเลิก</button><button id="vfyOk" type="button">ยืนยัน</button></div>
 </div></div>
-<div id="dlg" hidden><div class="dlgbox glass"><div id="dlgText"></div><div id="dlgList"></div><input id="dlgInput" hidden autocomplete="off"><div id="dlgErr" role="alert" style="color:var(--bad);font-size:14px;min-height:0"></div><div class="row end"><button id="dlgNo">ยกเลิก</button><button id="dlgOk" class="red">ยืนยัน</button></div></div></div>
+<div id="dlg" hidden><div class="dlgbox glass"><div id="dlgText"></div><div id="dlgList"></div><input id="dlgInput" hidden autocomplete="off"><label id="dlgCheckRow" class="row" hidden style="gap:10px;align-items:flex-start;flex-wrap:nowrap;margin:8px 0"><input type="checkbox" id="dlgCheck" style="margin-top:3px"> <span id="dlgCheckText"></span></label><div id="dlgErr" role="alert" style="color:var(--bad);font-size:14px;min-height:0"></div><div class="row end"><button id="dlgNo">ยกเลิก</button><button id="dlgOk" class="red">ยืนยัน</button></div></div></div>
 
 <script>
 /* Animated galaxy: parallax starfield, slow nebula, planet limb, rare shooting star. Decorative only. */

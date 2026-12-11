@@ -2949,10 +2949,21 @@ const actions = {
     d.rebooting = true;
     const r = await d.sh("am broadcast -a android.intent.action.FACTORY_RESET -p android");
     log(r.out + r.err);
-    if (r.code || /Permission Denial|Exception|not allowed/i.test(r.out + r.err)) throw new Error("RESET");
+    const refused = r.code || /Permission Denial|Exception|not allowed/i.test(r.out + r.err);
     // If the reset really started, the device disconnects. Still connected after 10 s = it was ignored.
-    await Promise.race([d.disconnected, new Promise((res) => setTimeout(res, 10000))]);
-    if (!d.closed) throw new Error("RESET");
+    if (!refused) await Promise.race([d.disconnected, new Promise((res) => setTimeout(res, 10000))]);
+    if (d.closed) return;
+    // Ignored: open Settings' own "Erase all data" screen on the device, then show the live screen to tap it from here
+    d.rebooting = false;
+    for (const c of ["com.android.settings/.Settings\\$FactoryResetActivity", "com.android.settings/.MasterClear", "com.android.settings/.Settings\\$ResetDashboardActivity"]) {
+      const o = await d.sh(`am start -n ${c} 2>&1`);
+      if (/Starting:/.test(o.out) && !/Error|Exception|Permission Denial/i.test(o.out)) {
+        log(`${label(d)}: เปิดหน้ารีเซ็ตที่เครื่องให้แล้ว กดที่หน้าจอสด (หรือที่เครื่อง): ลบข้อมูลทั้งหมด → ยืนยัน`);
+        if (!live.on) startLive(d);
+        return;
+      }
+    }
+    throw new Error("RESET");
   }, "RESET"),
 
   apps: () => run("โหลดรายชื่อแอป", async () => { const d = cur(); await loadApps(d); renderAll(); }),

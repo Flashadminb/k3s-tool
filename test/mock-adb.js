@@ -34,7 +34,8 @@ export async function openUsb(u, onAuth) {
 }
 export async function requestAndOpen(onAuth) { return openUsb(await requestUsb(), onAuth); }
 export async function cancelWait(serial) { cancelled.add(serial); }
-export async function knownDevices() { return []; }
+// window.__known (test only): serials this browser was allowed before and that are plugged in
+export async function knownDevices() { return (window.__known || []).map((serial) => ({ serial })); }
 // shared ADB keys (login server): nothing to do in the simulation
 export const setSharedKeys = () => {};
 export async function localKeys() { return []; }

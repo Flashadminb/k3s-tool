@@ -654,6 +654,13 @@ await page.evaluate((sn) => { const e = new Event("disconnect"); e.device = { se
 await page.waitForTimeout(300);
 ok(!(await page.$(`.satw[data-serial="${cardSerial.trim()}"]`)) && (await page.textContent("#dcSerial")).trim() !== cardSerial.trim() || await page.isHidden("#dcDetail"), "unplugged device and its card cleared");
 ok((await page.textContent("#log")).includes("ถอดสาย"), "unplug logged");
+console.log("connect every device allowed before (button under the hub)");
+await page.evaluate((sn) => { window.__known = [sn]; }, cardSerial.trim());
+await page.waitForSelector("#knownAll:not([hidden])", { timeout: 5000 });
+ok((await page.textContent("#knownAllN")).trim() === "1", "button counts 1 device waiting");
+await click("knownAll");
+await page.waitForSelector(`.satw[data-serial="${cardSerial.trim()}"]`, { timeout: 10000 }); await idle();
+ok(await page.isHidden("#knownAll"), "device back on screen, button gone");
 
 console.log("mobile width");
 await page.setViewportSize({ width: 375, height: 800 });

@@ -548,36 +548,52 @@ async function connectNew() {
   await addDevice(d);
 }
 
-// Reconnect devices this browser was already allowed to use (no popup). Called on page load and on plug-in.
-let autoConnecting = false;
-async function autoConnect() {
-  if (autoConnecting) return;
+// Reconnect devices this browser was already allowed to use (no popup). Called on page load, on plug-in and by the
+// button "ต่อทุกเครื่องที่เคยอนุญาต". All devices connect side by side (one slow device no longer holds up the rest), and
+// a call made while a round is running starts one more round afterwards (a device plugged in meanwhile is not missed).
+let autoConnecting = false, autoAgain = false;
+const needsAllow = new Set();   // took no key without a prompt: only "+ เพิ่มเครื่อง" (Allow on the device) helps
+async function autoConnect(manual) {
+  if (autoConnecting) { autoAgain = true; return; }
   autoConnecting = true;
   try {
-    await Promise.race([keysReady, sleep(8000)]);   // shared hub keys first, or the device is asked with this computer's own key
-    for (const usb of await adb.knownDevices()) {
-      if (devices.has(usb.serial) && !devices.get(usb.serial).closed) continue;
-      if (pending.has(usb.serial)) continue;
-      // Right after plug-in or reboot the device may not be ready yet: try a few times
-      for (let tryNo = 1; tryNo <= 5; tryNo++) {
-        try {
-          log("พบเครื่องที่เคยอนุญาต " + usb.serial.slice(-6) + " กำลังเชื่อมต่อ ...");
-          Object.assign(adb.authTrace, { local: 0, shared: 0, prompted: false });
-          const d0 = await adb.openUsb(usb, () => authWait(true, usb.serial), { noPrompt: auth.me.role !== "local" });
-          authWait(false, usb.serial);   // in: no longer waiting for "Allow" while the device info loads
-          d0.hubKey = keyNote(usb.serial);
-          await addDevice(d0);
-          break;
-        } catch (e) {
-          if (e.message === "BUSY") { showHelp("BUSY"); break; }
-          if (e.message === "CANCELLED") { log(`ยกเลิกการรอเครื่องรหัส ${usb.serial.slice(-6)}`); break; }
-          if (e.message === "NEEDS_ALLOW") { log(`เครื่องใหม่รหัส ${usb.serial.slice(-6)} ยังไม่เคยกด Allow: กด + เพิ่มเครื่อง แล้วกด Allow ที่เครื่อง (ครั้งเดียว ใช้ได้ทุกคอม)`); break; }
-          if (tryNo === 5) { log("เชื่อมต่ออัตโนมัติไม่สำเร็จ (" + (e.message || e) + ") กด + เชื่อมต่อเครื่อง เอง"); break; }
-          await new Promise((r) => setTimeout(r, 3000));
-        } finally { authWait(false, usb.serial); }
-      }
-    }
-  } finally { autoConnecting = false; }
+    do {
+      autoAgain = false;
+      await Promise.race([keysReady, sleep(8000)]);   // shared hub keys first, or the device is asked with this computer's own key
+      const list = (await adb.knownDevices()).filter((u) => !(devices.has(u.serial) && !devices.get(u.serial).closed) && !pending.has(u.serial));
+      if (manual && !list.length) log("ไม่มีเครื่องที่เคยอนุญาตรอต่ออยู่ · เครื่องที่ยังไม่ขึ้น: เสียบสายใหม่ หรือกด + เพิ่มเครื่อง");
+      await Promise.all(list.map((usb) => autoOne(usb)));
+    } while (autoAgain);
+  } finally { autoConnecting = false; renderKnown(); }
+}
+async function autoOne(usb) {
+  // Right after plug-in or reboot the device may not be ready yet: try a few times
+  for (let tryNo = 1; tryNo <= 5; tryNo++) {
+    try {
+      log("พบเครื่องที่เคยอนุญาต " + usb.serial.slice(-6) + " กำลังเชื่อมต่อ ...");
+      Object.assign(adb.authTrace, { local: 0, shared: 0, prompted: false });
+      const d0 = await adb.openUsb(usb, () => authWait(true, usb.serial), { noPrompt: auth.me.role !== "local" });
+      authWait(false, usb.serial);   // in: no longer waiting for "Allow" while the device info loads
+      d0.hubKey = keyNote(usb.serial);
+      needsAllow.delete(usb.serial);
+      await addDevice(d0);
+      return;
+    } catch (e) {
+      if (e.message === "BUSY") { showHelp("BUSY"); return; }
+      if (e.message === "CANCELLED") { log(`ยกเลิกการรอเครื่องรหัส ${usb.serial.slice(-6)}`); return; }
+      if (e.message === "NEEDS_ALLOW") { needsAllow.add(usb.serial); log(`เครื่องใหม่รหัส ${usb.serial.slice(-6)} ยังไม่เคยกด Allow: กด + เพิ่มเครื่อง แล้วกด Allow ที่เครื่อง (ครั้งเดียว ใช้ได้ทุกคอม)`); return; }
+      if (tryNo === 5) { log(`เครื่องรหัส ${usb.serial.slice(-6)} เชื่อมต่ออัตโนมัติไม่สำเร็จ (${e.message || e}) กด ต่อทุกเครื่องที่เคยอนุญาต อีกครั้ง หรือ + เพิ่มเครื่อง`); return; }
+      await sleep(3000);
+    } finally { authWait(false, usb.serial); }
+  }
+}
+/** "ต่อทุกเครื่องที่เคยอนุญาต (N)" under the hub: shown while devices this browser knows are plugged in but not on screen */
+async function renderKnown() {
+  const b = $("knownAll");
+  if (!b) return;
+  const list = (await adb.knownDevices()).filter((u) => !(devices.has(u.serial) && !devices.get(u.serial).closed) && !pending.has(u.serial) && !needsAllow.has(u.serial));
+  b.hidden = !list.length || autoConnecting;
+  $("knownAllN").textContent = list.length;
 }
 
 /* ---------- Group selection: actions apply to every linked device until the group is cleared ---------- */
@@ -830,6 +846,7 @@ function dropDevice(d) {
   if (d.dropped) return;
   d.dropped = true;
   if (devices.get(d.serial) === d) devices.delete(d.serial);
+  setTimeout(renderKnown, 1500);
   group.delete(d.serial);
   if (selected === d.serial) selected = devices.keys().next().value || null;
   if (hoverSerial === d.serial) hoverSerial = null;
@@ -2602,6 +2619,7 @@ function renderHistory() {
 const actions = {
   // connecting a new device never locks or marks the devices already on the stage
   connect: () => run("เชื่อมต่อเครื่องใหม่", connectNew, null, { free: true }),
+  knownAll: () => { $("knownAll").hidden = true; return autoConnect(true); },
   cancelAuth: () => { [...pending].forEach((s) => adb.cancelWait(s)); },
   refresh: () => run("อัปเดตตัวเลข", async () => { for (const d of targets()) await refreshStorage(d); }),
 
@@ -3494,7 +3512,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (s !== hoverSerial) { hoverSerial = s; renderCard(); }
   });
   if (!adb.hasWebUsb()) { showHelp("NO_WEBUSB"); return; }
-  navigator.usb.addEventListener("connect", () => setTimeout(autoConnect, 800));
+  navigator.usb.addEventListener("connect", () => { renderKnown(); setTimeout(autoConnect, 800); });
   // cable pulled: take the device off the screen at once (otherwise it waits for the connection to time out)
   navigator.usb.addEventListener("disconnect", (e) => {
     const sn = e.device && e.device.serialNumber;
@@ -3506,6 +3524,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     d.close();
     // the info card and the device list are cleared now, even if the old connection never reports that it ended
     dropDevice(d);
+    renderKnown();
   });
   autoConnect();
 });

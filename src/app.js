@@ -1615,7 +1615,11 @@ async function repairBoot(d) {
   if (booted) return false;
   const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
   const noHome = !/\//.test(home) || /No activity found/i.test(home);
-  if (!off && !noHome) return false;
+  if (!off && !noHome) {
+    // start-up not finished but the start-up screen exists again (fixed after Android last tried it): ask for it now
+    if (focus === "-") { await d.sh("am start -a android.intent.action.MAIN -c android.intent.category.HOME"); log(`${label(d)}: จอว่างระหว่างเปิดเครื่อง สั่งเปิดหน้าหลักให้แล้ว รอ 1-2 นาที`); }
+    return false;
+  }
   // what Android says about Settings, kept in the log so a device still stuck can be read from a screenshot
   const st0 = (await d.sh(`dumpsys package ${SETTINGS_PKG} 2>/dev/null | grep -m3 -E "User 0:|enabled=|suspended="`)).out.replace(/\s+/g, " ").trim().slice(0, 300);
   log(`${label(d)}: ตรวจตอนค้างหน้าโลโก้ · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 120) || "-"} · Settings: ${st0 || "ไม่พบในเครื่อง"}`);

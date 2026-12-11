@@ -1609,11 +1609,26 @@ async function repairHome(d) {
 async function repairBoot(d) {
   if ((await d.sh("getprop sys.boot_completed")).out.trim() === "1") return false;
   const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
-  if (!off) return false;
-  await d.sh(`pm enable ${SETTINGS_PKG}; pm unsuspend --user 0 ${SETTINGS_PKG} 2>/dev/null; rm -f ${SUSPEND_FILE}`);
+  const home = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out;
+  const noHome = !/\//.test(home) || /No activity found/i.test(home);
+  if (!off && !noHome) return false;
+  // what Android says about Settings, kept in the log so a device still stuck can be read from a screenshot
+  const st0 = (await d.sh(`dumpsys package ${SETTINGS_PKG} 2>/dev/null | grep -m3 -E "User 0:|enabled=|suspended="`)).out.replace(/\s+/g, " ").trim().slice(0, 300);
+  log(`${label(d)}: ตรวจตอนค้างหน้าโลโก้ · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 120) || "-"} · Settings: ${st0 || "ไม่พบในเครื่อง"}`);
+  // every way Settings can be gone for user 0: switched off, paused, removed for the user (pm uninstall --user 0),
+  // hidden, or only its start-up screen (FallbackHome) switched off
+  const fix = await d.sh(`pm enable ${SETTINGS_PKG}; pm unsuspend --user 0 ${SETTINGS_PKG}; cmd package install-existing ${SETTINGS_PKG}; pm unhide ${SETTINGS_PKG}; pm enable ${SETTINGS_PKG}/.FallbackHome; rm -f ${SUSPEND_FILE}`);
+  log(`${label(d)}: คืน Settings: ${(fix.out + fix.err).replace(/\s+/g, " ").trim().slice(0, 300)}`);
   const left = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])].filter((p) => p !== SETTINGS_PKG);
   st.save(lockedKey(d), left); await saveDeviceLockList(d, left);
-  log(`⚠️ ${label(d)}: เครื่องค้างหน้าโลโก้ตอนเปิดเครื่อง เพราะ Settings ถูกปิดอยู่ (Android ต้องใช้ Settings ตอนเปิดเครื่อง) · เปิด Settings คืนแล้ว กำลังรีสตาร์ต รอ 1-2 นาที`);
+  // one restart per 10 minutes at most: still stuck after that is a different problem, no restart loop
+  const key = "bootFixAt:" + d.serial;
+  if (Date.now() - (st.load(key, 0) || 0) < 600000) {
+    log(`⚠️ ${label(d)}: เพิ่งรีสตาร์ตซ่อมไปไม่ถึง 10 นาที ไม่รีสตาร์ตซ้ำ · ถ่ายรูป Log นี้ส่งผู้ดูแล`);
+    return false;
+  }
+  st.save(key, Date.now());
+  log(`⚠️ ${label(d)}: เครื่องค้างหน้าโลโก้ตอนเปิดเครื่อง เพราะ Settings ใช้ไม่ได้ (Android ต้องใช้ Settings ตอนเปิดเครื่อง) · คืน Settings แล้ว กำลังรีสตาร์ต รอ 1-2 นาที`);
   d.rebooting = true;
   await d.reboot().catch(() => {});
   return true;

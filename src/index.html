@@ -629,6 +629,14 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <h2>โหมดออกงาน (ล็อกเครื่อง)</h2>
         <div class="mut">ปิดแอปทุกตัวที่มีไอคอน เหลือ Flash Kit กับแอปสแกน: เข้า Chrome, Google, Play Store ไม่ได้ · ไม่ได้ถอนแอป กด ปลดล็อก แล้วกลับมาเหมือนเดิม · ทำกับเครื่องที่เลือกหรือทั้งกลุ่ม</div>
         <div class="row" style="margin:10px 0;justify-content:space-between"><b id="lockState">-</b><div class="row"><button class="blue" data-act="lockApply">ล็อกออกงาน</button><button data-act="lockRelease">ปลดล็อก</button></div></div>
+        <div class="lockquick" style="display:grid;gap:8px;margin:0 0 12px">
+          <span class="mut" style="font-size:13px">1) แก้เครื่องค้าง / เริ่มใหม่สะอาด</span>
+          <div><button class="blue" data-act="unlockReboot">🔓 ปลดล็อก + รีสตาร์ต</button> <span class="mut" style="font-size:13px">ปลดทุกอย่าง แล้วรีสตาร์ตให้ในปุ่มเดียว · กลับมาใช้ปกติ ไม่ล็อก</span></div>
+          <span class="mut" style="font-size:13px">2) ทดสอบ "พัก Settings" อย่างเดียว (ไม่ปิดแอปอื่น)</span>
+          <div class="row"><button data-act="suspendReboot">⏸ พัก Settings + รีสตาร์ต</button><button data-act="suspendOnly">⏸ พัก Settings (ไม่รีสตาร์ต)</button></div>
+          <span class="mut" style="font-size:13px">3) ปลดล็อก → รีสตาร์ต → ล็อกกลับเหมือนเดิม</span>
+          <div><button class="blue" data-act="relockReboot">🔁 รีสตาร์ต แล้วล็อกกลับ</button> <span class="mut" style="font-size:13px">จำค่าล็อกเดิม · รอเครื่องเปิดเสร็จ (ไม่เกิน 3 นาที) · ล็อกกลับให้เอง · ไม่กลับมา = ไม่ล็อก</span></div>
+        </div>
         <div class="warnbox" role="radiogroup" aria-label="Settings ตอนล็อก" style="display:grid;gap:8px">
           <b>Settings ตอนล็อก</b>
           <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="lockSet" value="off" style="margin-top:3px"> <span><b>ไม่ปิด</b> · เข้า Settings ได้ตามปกติ</span></label>

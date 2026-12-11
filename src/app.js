@@ -1643,24 +1643,124 @@ async function lockDevice(d, force) {
   const all = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d)), ...done])];
   st.save(lockedKey(d), all); d.info.locked = all;
   await saveDeviceLockList(d, all);
-  if (mode === "suspend") {
-    if ((parseInt(d.info.sdk, 10) || caps(d).sdk || 0) < 28) log(`${label(d)}: พัก Settings ใช้ได้กับ Android 9 ขึ้นไป เครื่องนี้ไม่ได้พัก Settings`);
-    else {
-      const r = await d.sh(`pm suspend --user 0 ${SETTINGS_PKG} 2>&1`);
-      if (/suspended state: true/i.test(r.out + r.err)) {
-        await d.sh(`touch ${SUSPEND_FILE}`);
-        if (!d.info.settingsSuspended) d.info.settingsLocked = (d.info.settingsLocked || 0) + 1;
-        d.info.settingsSuspended = true;
-        log(`${label(d)}: พัก Settings แล้ว (ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ · เปิด/ปิด Wi-Fi จากแถบแจ้งเตือนได้)`);
-      } else log(`${label(d)}: เครื่องนี้ไม่ยอมให้พัก Settings: ${(r.out + r.err).trim().slice(0, 120)}`);
-    }
-  }
+  if (mode === "suspend") await suspendSettings(d);
   if (all.length || d.info.settingsSuspended) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
   await loadApps(d);
   setStatus(d, { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
   log(`${label(d)}: โหมดออกงาน ปิด ${done.length} แอป${fails.length ? " (ปิดไม่ได้: " + fails.join(", ") + ")" : ""}`);
   return fails;
 }
+/** pm suspend Settings (Android 9+): grey icon, the phone still starts. Returns true when paused */
+async function suspendSettings(d) {
+  if ((parseInt(d.info.sdk, 10) || caps(d).sdk || 0) < 28) { log(`${label(d)}: พัก Settings ใช้ได้กับ Android 9 ขึ้นไป เครื่องนี้ไม่ได้พัก Settings`); return false; }
+  const r = await d.sh(`pm suspend --user 0 ${SETTINGS_PKG} 2>&1`);
+  if (!/suspended state: true/i.test(r.out + r.err)) { log(`${label(d)}: เครื่องนี้ไม่ยอมให้พัก Settings: ${(r.out + r.err).trim().slice(0, 120)}`); return false; }
+  await d.sh(`touch ${SUSPEND_FILE}`);
+  if (!d.info.settingsSuspended) d.info.settingsLocked = (d.info.settingsLocked || 0) + 1;
+  d.info.settingsSuspended = true;
+  log(`${label(d)}: พัก Settings แล้ว (ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ · เปิด/ปิด Wi-Fi จากแถบแจ้งเตือนได้)`);
+  return true;
+}
+// Settings may only be closed / paused on a device that took the hub's key (or this page runs without the login system)
+function hubKeyOk(d) {
+  if (auth.me.role === "local" || d.hubKey === true) return true;
+  log(`⚠️ ${label(d)}: ไม่แตะ Settings เพราะเครื่องนี้ยังไม่ได้อนุญาตกุญแจของฮับ · แก้: กด แชร์กุญแจ ADB (ตั้งค่า > บัญชีของฉัน) ที่คอมที่เครื่องนี้ต่อได้ แล้วถอด-เสียบใหม่ หรือกด Allow กับเว็บนี้ใหม่`);
+  return false;
+}
+
+/*
+ * Shortcuts in the lock card (docs/ideas/unlock-reboot.md). Safety rule from the K3S lesson: whatever restarts the
+ * device unlocks it first, so it never stops on the start-up screen with Settings off.
+ *   unlockReboot   unlock everything, then restart (no lock again)
+ *   suspendOnly    pause Settings only (other apps untouched), with or without a restart: to see if a paused phone starts
+ *   relockReboot   remember the lock → unlock → restart → wait up to 3 min for the device to come back → lock the same
+ *                  apps and Settings mode again. Not back in time, or the job stopped: nothing is locked again.
+ */
+const RELOCK_WAIT = 180000;
+const devWord = (ts) => (ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0]));
+function rebootNow(d) { d.rebooting = true; return d.reboot().catch(() => {}); }
+async function unlockReboot() {
+  const ts = targets();
+  if (!(await confirmBox(`ปลดล็อก + รีสตาร์ต ${devWord(ts)}?\n• ปลดล็อกทุกอย่าง (แอปที่ปิด + Settings)\n• แล้วรีสตาร์ตทันที · เครื่องกลับมาใช้งานปกติ ไม่ล็อก`))) return false;
+  if (!(await auth.guard("unlock", ts.map(label).join(", ")))) return false;
+  await Promise.all(ts.map(async (d) => {
+    await unlockDevice(d);
+    st.addHistory({ serial: d.serial, model: d.info.model, action: "ปลดล็อก + รีสตาร์ต", how: "กดเอง", files: 0, freedKb: 0 });
+    await rebootNow(d);
+  }));
+  renderHistory(); renderToday();
+  log("ปลดล็อกแล้วสั่งรีสตาร์ต รอเครื่องเปิดเสร็จ (1-2 นาที) เว็บจะเชื่อมต่อให้เอง");
+}
+async function suspendOnly(reboot) {
+  const ts = targets();
+  if (!(await confirmBox(`พัก Settings อย่างเดียว ${devWord(ts)}${reboot ? " แล้วรีสตาร์ต" : ""}?\n• Settings ไอคอนเป็นสีเทา กดแล้วเข้าไม่ได้ (Android 9 ขึ้นไป)\n• ไม่ปิดแอปอื่น${reboot ? "\n• รีสตาร์ตทันที ดูว่าเครื่องเปิดติดไหม" : ""}\n\nถ้าเครื่องเปิดไม่ติดหรือค้าง: เสียบสาย แล้วกด ปลดล็อก (หรือ ปลดล็อก + รีสตาร์ต)`))) return false;
+  await Promise.all(ts.map(async (d) => {
+    if (!hubKeyOk(d)) return;
+    if (!(await suspendSettings(d))) return;
+    st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() });
+    st.addHistory({ serial: d.serial, model: d.info.model, action: "พัก Settings อย่างเดียว" + (reboot ? " + รีสตาร์ต" : ""), how: "กดเอง", files: 0, freedKb: 0 });
+    setStatus(d, { title: "พัก Settings แล้ว", big: "⏸", done: true });
+    if (reboot) await rebootNow(d);
+  }));
+  renderAll(); renderHistory(); renderToday();
+  if (reboot) log("สั่งรีสตาร์ตแล้ว ดูที่เครื่องว่าเปิดติดไหม · ถ้าค้าง: เสียบสายกด ปลดล็อก");
+}
+async function relockReboot(job) {
+  const ts = targets();
+  for (const d of ts) await readLockState(d).catch(() => {});
+  const snap = new Map(ts.map((d) => [d.serial, {
+    apps: (d.info.locked || []).filter((p) => p !== SETTINGS_PKG),
+    off: (d.info.locked || []).includes(SETTINGS_PKG),
+    sus: !!d.info.settingsSuspended
+  }]));
+  const none = ts.filter((d) => { const x = snap.get(d.serial); return !x.apps.length && !x.off && !x.sus; });
+  const offN = ts.filter((d) => snap.get(d.serial).off);
+  if (!(await confirmBox(`รีสตาร์ต แล้วล็อกกลับ ${devWord(ts)}?\n① ปลดล็อก ② รีสตาร์ต ③ รอเครื่องกลับมา (ไม่เกิน 3 นาที) ④ ล็อกกลับเหมือนเดิม` +
+    (none.length ? `\n\nไม่ได้ล็อกอยู่ (รีสตาร์ตอย่างเดียว): ${none.map(label).join(", ")}` : "") +
+    (offN.length ? `\n\n⚠️ ${offN.map(label).join(", ")} ล็อกแบบ ปิด Settings ทั้งหมด: จะล็อกกลับแบบเดิม ถ้ารีสตาร์ตครั้งหน้าจะค้างหน้าเปิดเครื่องอีก (ใช้โหมด พัก จะไม่ค้าง)` : "") +
+    "\n\nถ้าเครื่องไม่กลับมาใน 3 นาที หรือกดหยุด: ไม่ล็อกกลับ (เครื่องอยู่สถานะปลดล็อก ปลอดภัย) ต้องกดล็อกเองอีกครั้ง"))) return false;
+  if (!(await auth.guard("unlock", ts.map(label).join(", ")))) return false;
+  const res = await Promise.all(ts.map(async (d) => {
+    const x = snap.get(d.serial), serial = d.serial, name = label(d);
+    setStatus(d, { title: "① ปลดล็อก", big: "1/4", ring: 10 });
+    await unlockDevice(d);
+    setStatus(d, { title: "② รีสตาร์ต", big: "2/4", ring: 30 });
+    await rebootNow(d);
+    log(`${name}: ③ รอเครื่องกลับมา (ไม่เกิน 3 นาที · ถ้าเครื่องถามปลดล็อกหน้าจอ ให้ปลดล็อกที่เครื่อง)`);
+    const until = Date.now() + RELOCK_WAIT;
+    let d2 = null;
+    while (Date.now() < until && !job.stopped) {
+      const n = devices.get(serial);
+      if (n && n !== d && !n.closed && (await n.sh("getprop sys.boot_completed").catch(() => ({ out: "" }))).out.trim() === "1") { d2 = n; break; }
+      await sleep(2000);
+    }
+    if (job.stopped) return `${name}: หยุดแล้ว ไม่ล็อกกลับ`;
+    if (!d2) { st.addHistory({ serial, model: d.info.model, action: "รีสตาร์ต แล้วล็อกกลับ: เครื่องไม่กลับมา ไม่ได้ล็อก", how: "กดเอง", files: 0, freedKb: 0 }); return `⚠️ ${name}: เครื่องไม่กลับมาใน 3 นาที ไม่ได้ล็อกกลับ ไปดูที่เครื่อง แล้วกดล็อกเอง`; }
+    job.devs.push(d2);
+    if (!x.apps.length && !x.off && !x.sus) { setStatus(d2, { title: "รีสตาร์ตแล้ว", big: "✓", ring: 100, done: true }); return `${name}: รีสตาร์ตแล้ว (ไม่ได้ล็อกอยู่)`; }
+    await sleep(3000);   // package manager settles after boot
+    setStatus(d2, { title: "④ ล็อกกลับ", big: "4/4", ring: 80 });
+    const done = [], fails = [];
+    for (const p of x.apps) { const r = await d2.sh(`pm disable-user --user 0 ${q(p)}`); (/disabled/i.test(r.out + r.err) ? done : fails).push(p); }
+    let sNote = "";
+    if ((x.off || x.sus) && hubKeyOk(d2)) {
+      if (x.off) { const r = await d2.sh(`pm disable-user --user 0 ${SETTINGS_PKG}`); if (/disabled/i.test(r.out + r.err)) { done.push(SETTINGS_PKG); sNote = " + ปิด Settings ทั้งหมด"; } else fails.push("Settings"); }
+      if (x.sus && (await suspendSettings(d2))) sNote += " + พัก Settings";
+    } else if (x.off || x.sus) sNote = " (Settings ไม่ได้ล็อก: ยังไม่อนุญาตกุญแจฮับ)";
+    st.save(lockedKey(d2), done); d2.info.locked = done;
+    await saveDeviceLockList(d2, done);
+    st.updateRegistry(serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d2.info.resetSuspect = false;
+    await loadApps(d2).catch(() => {});
+    setStatus(d2, { title: "ล็อกกลับแล้ว", big: "✓", ring: 100, done: true });
+    st.addHistory({ serial, model: d2.info.model, action: `รีสตาร์ต แล้วล็อกกลับ (${done.filter((p) => p !== SETTINGS_PKG).length} แอป${sNote})`, how: "กดเอง", files: 0, freedKb: 0 });
+    return `${name}: ล็อกกลับแล้ว ${done.filter((p) => p !== SETTINGS_PKG).length} แอป${sNote}${fails.length ? " · ปิดไม่ได้: " + fails.join(", ") : ""}`;
+  }));
+  res.forEach((t) => log(t));
+  // the restart moved the selection to another device: put it back on the one that was restarted
+  if (ts.length === 1 && devices.get(ts[0].serial) && !devices.get(ts[0].serial).closed) selected = ts[0].serial;
+  renderAll(); renderHistory(); renderToday();
+}
+
 async function unlockDevice(d) {
   if (!d.info.apps) await loadApps(d);
   // everything this page switched off, plus anything in today's plan that is still off
@@ -2724,6 +2824,10 @@ const actions = {
     await Promise.all(ts.map((d) => unlockDevice(d)));
     renderAll();
   }),
+  unlockReboot: () => run("ปลดล็อก + รีสตาร์ต", unlockReboot),
+  suspendReboot: () => run("พัก Settings + รีสตาร์ต", () => suspendOnly(true)),
+  suspendOnly: () => run("พัก Settings อย่างเดียว", () => suspendOnly(false)),
+  relockReboot: () => run("รีสตาร์ต แล้วล็อกกลับ", relockReboot),
   nameDev: () => { const d = cardDev && !cardDev.closed ? cardDev : devices.get(selected); if (d) nameDevice(d); },
   findDev: () => run("หาเครื่อง", async (job) => {
     const d = cardDev && !cardDev.closed ? cardDev : cur();

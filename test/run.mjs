@@ -26,7 +26,7 @@ mkdirSync(BIN, { recursive: true }); mkdirSync(TMP, { recursive: true });
 
 const stub = (name, body) => { writeFileSync(join(BIN, name), "#!/bin/sh\n" + body + "\n"); chmodSync(join(BIN, name), 0o755); };
 stub("getprop", `OLD=; [ "$SERIAL" = TESTSERIAL003 ] && OLD=1
-case "$1" in ro.product.model) [ "$SERIAL" = TESTSERIAL002 ] && echo Q9 || { [ -n "$OLD" ] && echo "95W Series" || echo K3S; };; ro.product.manufacturer) echo Urovo;; ro.build.version.release) [ -n "$OLD" ] && echo 6.0 || echo 11;; ro.build.version.sdk) [ -n "$OLD" ] && echo 23 || echo 30;; esac`);
+case "$1" in sys.boot_completed) echo 1;; ro.product.model) [ "$SERIAL" = TESTSERIAL002 ] && echo Q9 || { [ -n "$OLD" ] && echo "95W Series" || echo K3S; };; ro.product.manufacturer) echo Urovo;; ro.build.version.release) [ -n "$OLD" ] && echo 6.0 || echo 11;; ro.build.version.sdk) [ -n "$OLD" ] && echo 23 || echo 30;; esac`);
 // TESTSERIAL003 plays an Android 6 device: no cmd, no find, no xargs, toolbox df ("11.6G 2.1G ..." and no -k)
 stub("find", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: find: not found" >&2; exit 127; }; exec /usr/bin/find "$@"`);
 stub("xargs", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: xargs: not found" >&2; exit 127; }; exec /usr/bin/xargs "$@"`);
@@ -607,6 +607,36 @@ await click("quickManage"); await page.waitForSelector("#dlg:not([hidden])");
 ok(await page.isVisible("#dlgNo"), "next confirm box has Cancel again");
 await page.click("#dlgNo"); await idle();
 ok(!(await page.isVisible("#dlgCheckRow")), "tick row hidden after the box closes");
+
+console.log("lock card shortcuts: restart then lock again, unlock + restart, pause Settings only");
+const disNow = () => readFileSync(join(ROOT, "pm-TESTSERIAL001.dis"), "utf8");
+const susNow = () => (existsSync(join(ROOT, "pm-TESTSERIAL001.sus")) ? readFileSync(join(ROOT, "pm-TESTSERIAL001.sus"), "utf8") : "");
+const onStage = () => page.evaluate(() => [...document.querySelectorAll("#devices .satw")].map((e) => e.dataset.serial));
+const replug = async (serials) => { await page.evaluate((ss) => { window.__known = ss; setTimeout(() => navigator.usb.dispatchEvent(new Event("connect")), 1500); }, serials); };
+await page.click("button[data-tab=apps]");
+await page.check('input[name=lockSet][value=suspend]');
+await click("lockApply"); await accept(); await idle();
+ok(disNow().includes("com.android.chrome") && susNow().includes("com.android.settings"), "locked (apps off, Settings paused) before restart-and-relock");
+const staged = await onStage();
+await click("relockReboot"); await accept();
+await replug(staged);
+await page.waitForFunction(() => document.getElementById("log").textContent.includes("ล็อกกลับแล้ว"), null, { timeout: 40000 }); await idle();
+ok(disNow().includes("com.android.chrome") && susNow().includes("com.android.settings"), "after restart: same apps off and Settings paused again");
+ok((await page.textContent("#log")).includes("③ รอเครื่องกลับมา"), "log shows the waiting step");
+ok((await page.textContent("#lockState")).includes("IAL001"), "the device restarted alone is selected again");
+await click("unlockReboot"); await accept();
+await page.waitForFunction(() => document.getElementById("log").textContent.includes("ปลดล็อกแล้วสั่งรีสตาร์ต"), null, { timeout: 20000 });
+ok(!disNow().includes("com.android.chrome") && !susNow().includes("com.android.settings"), "unlock + restart: everything back on before the restart");
+await replug(staged);
+await page.waitForFunction((n) => document.querySelectorAll("#devices .satw").length >= n, staged.length, { timeout: 30000 }); await idle();
+await page.click("button[data-tab=apps]");
+await page.click('#devices .satw[data-serial="TESTSERIAL001"]');
+await click("suspendOnly"); await accept(); await idle();
+ok(susNow().includes("com.android.settings") && !disNow().includes("com.android.chrome"), "pause Settings only: Settings paused, other apps untouched");
+await click("lockRelease"); await idle();
+ok(!susNow().includes("com.android.settings"), "unlock clears the pause");
+await page.check('input[name=lockSet][value=off]');
+await page.evaluate(() => { window.__known = []; });
 
 console.log("old Android 6 device (95W Series)");
 rmSync(join(TMP, "idata-tools-name.txt"), { force: true });

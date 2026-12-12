@@ -455,7 +455,7 @@ async function addDevice(d) {
   // Quick facts (battery, screen, Flash Kit) and the slower file counts load side by side
   await Promise.all([
     (async () => {
-      if (await repairBoot(d).catch((e) => { log(`${label(d)}: ตรวจการเปิดเครื่องไม่สำเร็จ: ${e.message}`); return false; })) return;
+      await checkBoot(d).catch((e) => log(`${label(d)}: ตรวจการเปิดเครื่องไม่สำเร็จ: ${e.message}`));
       await loadInfo(d).catch((e) => log("อ่านข้อมูลเครื่องไม่ครบ: " + e.message));
       await pollStatus(d).catch(() => {});
       renderDevices(); renderCard();
@@ -1601,56 +1601,48 @@ async function repairHome(d) {
   showHelp("HOME_FIXED", label(d), true);
 }
 /*
- * Safety net for a device stuck on the start-up logo: Android finishes starting through a screen that lives inside
- * Settings (FallbackHome). With Settings switched off it never finishes: the logo stays, storage reads 0 KB, Wi-Fi and
- * the home button do nothing (a CT48 did this). On connect: start-up not finished + Settings off → switch Settings
- * back on and restart. Returns true when it restarted the device.
+ * Device stuck on the start-up logo (a CT48 did this): Android finishes starting through a screen inside Settings
+ * (FallbackHome). With Settings, or only that screen, switched off it never finishes: the logo stays, storage reads
+ * 0 KB, Wi-Fi and the home button do nothing. On connect the page only looks and says so in the log (the owner chose
+ * no automatic fix); the button "🛠 ซ่อมเครื่องค้างโลโก้" in the lock card does the fix.
  */
-async function repairBoot(d) {
+async function checkBoot(d) {
   const booted = (await d.sh("getprop sys.boot_completed")).out.trim() === "1";
   const home = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out;
-  // one line on every connect: is start-up finished, what is on screen, which app is the home screen
   const focus = ((await d.sh("dumpsys window 2>/dev/null | grep -m1 mCurrentFocus")).out.match(/\{[^}]*\s([\w.$]+\/[\w.$]+)\}/) || [])[1] || "-";
   log(`${label(d)}: เปิดเครื่อง${booted ? "เสร็จ" : "ยังไม่เสร็จ"} · บนจอ: ${focus} · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 100) || "-"}`);
   // the start-up screen inside Settings only exists from Android 7 (and needs `cmd` to read): older phones are left alone
-  if (booted || !hasCap(d, "cmd") || (caps(d).sdk || 0) < 24) return false;
+  if (booted || !hasCap(d, "cmd") || (caps(d).sdk || 0) < 24) return;
   const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
   const noHome = !/\//.test(home) || /No activity found/i.test(home);
-  if (!off && !noHome) {
-    // start-up not finished but the start-up screen exists again (fixed after Android last tried it): ask for it now
-    if (focus === "-") { await d.sh("am start -a android.intent.action.MAIN -c android.intent.category.HOME"); log(`${label(d)}: จอว่างระหว่างเปิดเครื่อง สั่งเปิดหน้าหลักให้แล้ว รอ 1-2 นาที`); }
-    return false;
-  }
-  // what Android says about Settings, kept in the log so a device still stuck can be read from a screenshot
-  const st0 = (await d.sh(`dumpsys package ${SETTINGS_PKG} 2>/dev/null | grep -m3 -E "User 0:|enabled=|suspended="`)).out.replace(/\s+/g, " ").trim().slice(0, 300);
-  log(`${label(d)}: ตรวจตอนค้างหน้าโลโก้ · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 120) || "-"} · Settings: ${st0 || "ไม่พบในเครื่อง"}`);
-  // every way Settings can be gone for user 0: switched off, paused, removed for the user (pm uninstall --user 0),
-  // hidden, or only its start-up screen (FallbackHome) switched off
+  if (off || noHome || focus === "-") log(`⚠️ ${label(d)}: เครื่องอาจค้างหน้าโลโก้${off ? " (Settings ถูกปิด)" : noHome ? " (หาหน้าเริ่มเครื่องไม่เจอ)" : ""} · ถ้าจอค้างโลโก้นานเกิน 3 นาที กด 🛠 ซ่อมเครื่องค้างโลโก้ (แท็บ เครื่อง > การ์ดล็อก)`);
+}
+/** Switch Settings back on every way, every Settings screen, and any switched-off home app; the caller restarts */
+async function fixBootDevice(d) {
+  // switched off, paused, removed for the user (pm uninstall --user 0), hidden, or only FallbackHome switched off
   const fix = await d.sh(`pm enable ${SETTINGS_PKG}; pm unsuspend --user 0 ${SETTINGS_PKG}; cmd package install-existing ${SETTINGS_PKG}; pm unhide ${SETTINGS_PKG}; pm enable ${SETTINGS_PKG}/.FallbackHome; rm -f ${SUSPEND_FILE}`);
   log(`${label(d)}: คืน Settings: ${(fix.out + fix.err).replace(/\s+/g, " ").trim().slice(0, 200)}`);
-  // An older version of this page switched Settings off screen by screen (components), and its list can be lost:
-  // switch every screen of Settings back on, plus any switched-off app that can be the home screen
+  // an older version of this page switched Settings off screen by screen (components), and its list can be lost
   const comps = await d.sh(`dumpsys package ${SETTINGS_PKG} | awk '/disabledComponents:/{f=1;next} f && /^ +[A-Za-z0-9_.$]+$/{print $1;next} {f=0}' | sort -u`);
   const cl = comps.out.split("\n").map((x) => x.trim()).filter((x) => /^[\w.$]+$/.test(x));
   for (const c of cl) await d.sh(`pm enable --user 0 ${q(SETTINGS_PKG + "/" + c)}`);
   const homesOff = await d.sh(`for p in $(pm list packages -d | cut -d: -f2); do dumpsys package "$p" 2>/dev/null | grep -q 'android.intent.category.HOME' && pm enable "$p" >/dev/null 2>&1 && echo "$p"; done`);
   log(`${label(d)}: เปิดหน้าใน Settings คืน ${cl.length} หน้า${cl.length ? " (" + cl.slice(0, 6).map((c) => c.split(".").pop()).join(", ") + (cl.length > 6 ? " …" : "") + ")" : ""} · แอปหน้าหลักที่เปิดคืน: ${homesOff.out.trim().replace(/\s+/g, ", ") || "-"}`);
-  const after = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out.trim().split("\n").pop();
-  log(`${label(d)}: หน้าหลักหลังซ่อม: ${after.slice(0, 120)}`);
-  const fixedNow = /\//.test(after) && !/No activity found/i.test(after);
   const left = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])].filter((p) => p !== SETTINGS_PKG);
   st.save(lockedKey(d), left); await saveDeviceLockList(d, left);
-  // one restart per 10 minutes at most: still stuck after that is a different problem, no restart loop
-  const key = "bootFixAt:" + d.serial;
-  if (!fixedNow && Date.now() - (st.load(key, 0) || 0) < 600000) {
-    log(`⚠️ ${label(d)}: เพิ่งรีสตาร์ตซ่อมไปไม่ถึง 10 นาที ไม่รีสตาร์ตซ้ำ · ถ่ายรูป Log นี้ส่งผู้ดูแล`);
-    return false;
-  }
-  st.save(key, Date.now());
-  log(`⚠️ ${label(d)}: เครื่องค้างหน้าโลโก้ตอนเปิดเครื่อง เพราะ Settings ใช้ไม่ได้ (Android ต้องใช้ Settings ตอนเปิดเครื่อง) · คืน Settings แล้ว กำลังรีสตาร์ต รอ 1-2 นาที`);
-  d.rebooting = true;
-  await d.reboot().catch(() => {});
-  return true;
+  d.info.settingsSuspended = false;
+}
+async function bootFix() {
+  const ts = targets();
+  if (!(await confirmBox(`ซ่อมเครื่องค้างโลโก้ ${devWord(ts)}?\n• เปิด Settings และหน้าที่ Android ใช้ตอนเปิดเครื่องคืน (รวมหน้าใน Settings ที่ถูกปิดไว้)\n• แล้วรีสตาร์ต · ไม่ลบข้อมูล · แอปอื่นยังล็อกอยู่ (Settings ไม่ถูกปิดแล้ว)`))) return false;
+  if (!(await auth.guard("unlock", ts.map(label).join(", ")))) return false;
+  await Promise.all(ts.map(async (d) => {
+    await fixBootDevice(d);
+    st.addHistory({ serial: d.serial, model: d.info.model, action: "ซ่อมเครื่องค้างโลโก้", how: "กดเอง", files: 0, freedKb: 0 });
+    await rebootNow(d);
+  }));
+  renderHistory(); renderToday();
+  log("ซ่อมแล้วสั่งรีสตาร์ต รอเครื่องเปิดเสร็จ (1-2 นาที) เว็บจะเชื่อมต่อให้เอง");
 }
 async function readLockState(d) {
   await repairHome(d).catch(() => {});
@@ -2883,6 +2875,7 @@ const actions = {
   suspendReboot: () => run("พัก Settings + รีสตาร์ต", () => suspendOnly(true)),
   suspendOnly: () => run("พัก Settings อย่างเดียว", () => suspendOnly(false)),
   relockReboot: () => run("รีสตาร์ต แล้วล็อกกลับ", relockReboot),
+  bootFix: () => run("ซ่อมเครื่องค้างโลโก้", bootFix),
   nameDev: () => { const d = cardDev && !cardDev.closed ? cardDev : devices.get(selected); if (d) nameDevice(d); },
   findDev: () => run("หาเครื่อง", async (job) => {
     const d = cardDev && !cardDev.closed ? cardDev : cur();

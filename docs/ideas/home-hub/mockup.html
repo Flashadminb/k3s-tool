@@ -1,0 +1,107 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ม็อกอัป หน้าแรก (IDATA TOOLS)</title>
+<style>
+:root{--void:#05070d;--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--gold:#e3b46a;--gold-hi:#f3cd8c;--gold-ink:#1b1306;--line:rgba(170,190,230,.16);--ok:#6fd49a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 700px at 80% -10%,#1a1440 0,transparent 60%),radial-gradient(900px 600px at -10% 40%,#0c2540 0,transparent 55%),var(--void);color:var(--tx);font:17px/1.55 "Anuphan","Noto Sans Thai","Leelawadee UI",system-ui,sans-serif;min-height:100vh}
+#sky{position:fixed;inset:0;z-index:0}
+.app{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:0 24px 40px}
+.top{display:flex;align-items:center;gap:18px;padding:16px 0;flex-wrap:wrap}
+.brand{font:700 22px "Chakra Petch",system-ui;letter-spacing:.06em}.brand b{color:var(--gold)}
+.tabs{display:flex;gap:4px;flex:1;justify-content:center;flex-wrap:wrap}
+.tabs span{padding:10px 15px;border-radius:999px;color:var(--mut);font-weight:600;font-size:16px}
+.tabs .on{background:var(--gold);color:var(--gold-ink)}
+.who{color:var(--dim);font-size:14px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:8px 0 6px}
+h1{margin:0;font:700 30px "Chakra Petch","Anuphan",sans-serif}
+.sub{color:var(--mut);margin:2px 0 0}
+.status{display:flex;align-items:center;gap:10px;background:rgba(13,18,32,.74);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.sec{margin:26px 0 12px;display:flex;align-items:baseline;gap:12px}
+.sec h2{margin:0;font:700 21px "Chakra Petch","Anuphan",sans-serif;color:var(--gold-hi)}
+.sec span{color:var(--dim);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tile{display:flex;gap:16px;align-items:center;background:rgba(13,18,32,.74);border:1px solid var(--line);border-radius:20px;padding:16px 18px;backdrop-filter:blur(6px);transition:.2s;cursor:pointer;min-height:112px}
+.tile:hover{border-color:rgba(227,180,106,.5);transform:translateY(-2px);background:rgba(22,29,48,.86)}
+.tile svg.ic{width:76px;height:76px;flex:0 0 76px;filter:drop-shadow(0 0 12px var(--glow))}
+.tile .t{font-weight:700;font-size:18px;line-height:1.3}
+.tile .d{color:var(--mut);font-size:14.5px;line-height:1.45;margin-top:3px}
+.tile .go{margin-top:6px;font-size:13px;color:var(--gold);display:flex;gap:6px;align-items:center}
+.prob .tile{border-left:3px solid var(--bar)}
+.foot{margin-top:28px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--dim);font-size:14.5px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--mut);background:rgba(13,18,32,.6)}
+.search{margin:14px 0 0;display:flex;align-items:center;gap:10px;background:rgba(13,18,32,.74);border:1px solid var(--line);border-radius:14px;padding:12px 16px;color:var(--dim)}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.grid{grid-template-columns:1fr}.tabs{order:3;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}.tabs span{white-space:nowrap}.app{padding:0 14px 30px}h1{font-size:25px}.tile svg.ic{width:64px;height:64px;flex-basis:64px}}
+</style></head><body>
+<canvas id="sky"></canvas>
+<div class="app">
+ <div class="top"><div class="brand">IDATA <b>TOOLS</b></div>
+  <nav class="tabs"><span class="on">🏠 หน้าแรก</span><span>ลบข้อมูล</span><span>เครื่อง</span><span>แอป</span><span>ไฟล์</span><span>Wi-Fi</span><span>ตั้งค่า</span><span>ประวัติ</span><span>คู่มือ</span></nav>
+  <div class="who">สวัสดี Best</div></div>
+
+ <div class="hero"><div><h1>วันนี้อยากทำอะไร?</h1><p class="sub">เลือกเรื่องที่จะทำ หรือเรื่องที่เจอ แล้วกดเข้าไปใช้ได้เลย ไม่ต้องหาเมนู</p></div>
+  <div class="status"><span class="dot"></span>เครื่องที่ต่ออยู่ 3 เครื่อง · กลุ่มที่เลือก 2</div></div>
+ <div class="search">🔍 พิมพ์ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"</div>
+
+ <div class="sec"><h2>🚀 อยากทำอะไร</h2><span>งานที่ทำบ่อย</span></div>
+ <div class="grid" id="todo"></div>
+
+ <div class="sec prob"><h2>🛟 เมื่อเกิดเรื่องนี้</h2><span>เจอปัญหาแล้วมาที่นี่ ปุ่มแก้อยู่ในนี้เลย</span></div>
+ <div class="grid prob" id="prob"></div>
+
+ <div class="foot">ทำล่าสุด: <span class="chip">ลบรูป success · NW10-016314 · 14:20</span><span class="chip">ล็อกออกงาน · 5 เครื่อง · เมื่อวาน</span><span class="chip">ลงแอป Flash Kit · 3 เครื่อง</span></div>
+</div>
+<script>
+// พื้นหลังดาว
+const c=document.getElementById('sky'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
+for(let i=0;i<220;i++){x.fillStyle=`rgba(255,255,255,${Math.random()*.7+.1})`;x.beginPath();x.arc(Math.random()*c.width,Math.random()*c.height,Math.random()*1.3+.2,0,7);x.fill()}
+// ไอคอนกาแลคซี่: ดาวเคราะห์ + วงแหวน + ดาวเล็ก + สัญลักษณ์ตรงกลาง
+const G={
+ trash:'<path d="M-9-8h18M-6-8l1 14h10l1-14M-3-11h6"/>',
+ phone:'<rect x="-6" y="-11" width="12" height="22" rx="3"/><path d="M-1 8h2"/>',
+ lock:'<rect x="-7" y="-2" width="14" height="11" rx="2"/><path d="M-4-2v-4a4 4 0 018 0v4"/>',
+ apps:'<path d="M0-10v12M-5-3l5 5 5-5M-9 8h18"/>',
+ wifi:'<path d="M-10-3a14 14 0 0120 0M-6 1a8 8 0 0112 0M-2.5 5a3 3 0 015 0"/><circle cx="0" cy="8" r="1"/>',
+ bolt:'<path d="M3-11L-6 2h6l-3 9 9-13H0z"/>',
+ wrench:'<path d="M8-9a5 5 0 00-6 6L-9 8l2 2 11-11a5 5 0 006-6l-3 3-2-1-1-2z"/>',
+ kb:'<rect x="-11" y="-6" width="22" height="13" rx="2"/><path d="M-7-2h1M-3-2h1M1-2h1M5-2h1M-6 3h12"/>',
+ usb:'<path d="M0 10V-8M0-8l-3 3M0-8l3 3M0 2l-6-4v-3M0 5l6-4v-3"/><circle cx="-6" cy="-6" r="1.5"/><rect x="4" y="-8" width="4" height="3"/>',
+ net:'<circle cx="0" cy="0" r="9"/><path d="M-9 0h18M0-9c-5 5-5 13 0 18M0-9c5 5 5 13 0 18"/>',
+ shield:'<path d="M0-11l9 3v6c0 6-4 9-9 11-5-2-9-5-9-11v-6z"/>',
+ image:'<rect x="-10" y="-8" width="20" height="16" rx="2"/><circle cx="-4" cy="-3" r="2"/><path d="M-10 6l6-6 5 5 3-3 6 6"/>',
+ user:'<circle cx="0" cy="-4" r="5"/><path d="M-9 10c0-6 4-8 9-8s9 2 9 8"/>',
+ pin:'<path d="M0 11c-7-8-8-11-8-15a8 8 0 0116 0c0 4-1 7-8 15z"/><circle cx="0" cy="-4" r="3"/>',
+ power:'<path d="M0-11v10M-7-7a10 10 0 1014 0"/>',
+ book:'<path d="M-10-8h8a3 3 0 013 3v13a3 3 0 00-3-3h-8zM10-8h-8a3 3 0 00-3 3v13a3 3 0 013-3h8z"/>'
+};
+const hues={g:['#f3cd8c','#b97a1c','#e3b46a'],b:['#8fd0ff','#1f5fa8','#5aa8f0'],p:['#d6a8ff','#5b2ea0','#a56cf0'],t:['#8ff0d8','#12806a','#4fd6b4'],r:['#ffb0a0','#a8352a','#ff7a6b'],o:['#ffd08a','#a8501c','#ff9a4d']};
+function icon(g,h,id){const [a,b,glow]=hues[h];return `<svg class="ic" viewBox="-40 -40 80 80" style="--glow:${glow}66"><defs><radialGradient id="r${id}" cx=".35" cy=".3"><stop offset="0" stop-color="${a}"/><stop offset=".6" stop-color="${b}"/><stop offset="1" stop-color="#05070d"/></radialGradient></defs>
+<ellipse cx="0" cy="3" rx="37" ry="11" fill="none" stroke="${glow}" stroke-opacity=".45" stroke-width="1.2" transform="rotate(-18)"/>
+<circle r="25" fill="url(#r${id})"/><circle r="25" fill="none" stroke="${a}" stroke-opacity=".5"/>
+<g fill="${a}"><circle cx="-33" cy="-22" r="1.2"/><circle cx="32" cy="24" r="1.6"/><circle cx="30" cy="-28" r=".9"/><circle cx="-28" cy="30" r="1"/></g>
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="scale(1.05)">${G[g]}</g>
+<path d="M-37 -2a37 11 0 0 0 74 6" fill="none" stroke="${glow}" stroke-width="1.6" transform="rotate(-18)" opacity=".8"/></svg>`}
+const todo=[
+ ['trash','b','ลบรูป / เครื่องเต็ม','ลบรูป success · fail · ถังขยะ · ล้างแคช ดูพื้นที่ก่อนหลัง','ไปหน้า ลบข้อมูล'],
+ ['bolt','g','เตรียมเครื่องใหม่ / เคลียร์เครื่อง','ตั้งเครื่องใหม่ทั้งหมด · เคลียร์เครื่อง · ⚡ จัดการด่วน','ไปหน้า ตั้งค่า'],
+ ['lock','p','ล็อกออกงาน / ปลดล็อก','ล็อกเครื่องก่อนแจก · ปลดล็อก+รีสตาร์ต · พัก Settings','ไปหน้า แอป › ล็อก'],
+ ['apps','t','ลง / อัปเดตแอป','Flash Kit · ลง APK · อัปเดตให้ทั้งกลุ่ม','ไปหน้า แอป'],
+ ['wifi','b','ต่อ Wi-Fi + ล็อกอิน Wi-Fi','ต่อทั้งกลุ่ม · ใส่ User/Password หน้าล็อกอินให้เอง','ไปหน้า Wi-Fi'],
+ ['phone','o','ดู / ตั้งชื่อ / หาเครื่องนี้','รุ่น แบต พื้นที่ · ตั้งชื่อเครื่อง · กระพริบหาเครื่อง · ดูหน้าจอสด','ไปหน้า เครื่อง'],
+ ['user','p','ใส่บัญชี Google','ใส่ให้อัตโนมัติ (ไม่เก็บรหัส) หรือเพิ่มเองทีละเครื่อง','ไปหน้า เครื่อง › บัญชี'],
+ ['image','t','ส่งรูปเป็นภาพพื้นหลัง','ตั้ง wallpaper ให้หลายเครื่องพร้อมกัน','ไปหน้า เครื่อง'],
+ ['book','g','ดูประวัติ / ทะเบียนเครื่อง','ใครทำอะไรเมื่อไร · เครื่องไหนล็อกอยู่ · ดาวน์โหลด CSV','ไปหน้า ประวัติ']];
+const prob=[
+ ['wrench','r','เครื่องค้างโลโก้ Flash / ดำค้าง','หลังล็อกแล้วเปิดไม่ติด · ปุ่ม 🛠 ซ่อมเครื่องค้างโลโก้','--bar:#ff7a6b','ซ่อมเลย'],
+ ['usb','r','เสียบสายแล้วเว็บไม่เจอเครื่อง','เช็กสาย · Allow บนเครื่อง · ต่อทุกเครื่องที่เคยอนุญาต','--bar:#ff7a6b','ดูวิธีแก้'],
+ ['kb','o','แป้นพิมพ์ไม่ขึ้น (มีแต่ไมค์)','เปิดแป้นพิมพ์บนจอให้','--bar:#ff9a4d','แก้เลย'],
+ ['net','o','ต่อ Wi-Fi แล้วแต่ไม่มีเน็ต','เช็กสถานะ · ล็อกอินหน้า Wi-Fi อีกครั้ง','--bar:#ff9a4d','เช็กเลย'],
+ ['shield','o','เครื่องหลุดล็อก / เจอแอปห้ามใช้','ล็อกใหม่ · ถอนแอปห้ามใช้จากทุกเครื่อง','--bar:#ff9a4d','ดูเครื่อง'],
+ ['power','b','เครื่องไม่ตอบสนอง / ต้องรีสตาร์ต','รีสตาร์ต · รีสตาร์ตแอป Flash · เข้า Recovery · รีเซ็ต','--bar:#5aa8f0','ไปหน้า เครื่อง'],
+ ['pin','b','หาเครื่องไม่เจอ','สั่งให้จอกระพริบ + สั่น + แจ้งเตือน','--bar:#5aa8f0','หาเลย'],
+ ['image','b','หน้าโฮมหาย เหลือแต่ภาพพื้นหลัง','ซ่อมหน้าโฮมให้','--bar:#5aa8f0','ซ่อมเลย'],
+ ['book','t','เจอข้อความแปลก / ส่งไอที','คู่มือแก้ error ภาษาไทย · บันทึก log ส่งไอที','--bar:#4fd6b4','เปิดคู่มือ']];
+let n=0;
+document.getElementById('todo').innerHTML=todo.map(([g,h,t,d,go])=>`<div class="tile">${icon(g,h,n++)}<div><div class="t">${t}</div><div class="d">${d}</div><div class="go">${go} →</div></div></div>`).join('');
+document.getElementById('prob').innerHTML=prob.map(([g,h,t,d,bar,go])=>`<div class="tile" style="${bar}">${icon(g,h,n++)}<div><div class="t">${t}</div><div class="d">${d}</div><div class="go">${go} →</div></div></div>`).join('');
+</script></body></html>

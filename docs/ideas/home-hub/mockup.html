@@ -4,7 +4,7 @@
 :root{--void:#05070d;--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--gold:#e3b46a;--gold-hi:#f3cd8c;--gold-ink:#1b1306;--line:rgba(170,190,230,.16);--ok:#6fd49a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 700px at 80% -10%,#1a1440 0,transparent 60%),radial-gradient(900px 600px at -10% 40%,#0c2540 0,transparent 55%),var(--void);color:var(--tx);font:17px/1.55 "Anuphan","Noto Sans Thai","Leelawadee UI",system-ui,sans-serif;min-height:100vh}
 #sky{position:fixed;inset:0;z-index:0}
-.app{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:0 24px 40px}
+.app{position:relative;z-index:1;max-width:1500px;margin:0 auto;padding:0 24px 40px}
 .top{display:flex;align-items:center;gap:18px;padding:16px 0;flex-wrap:wrap}
 .brand{font:700 22px "Chakra Petch",system-ui;letter-spacing:.06em}.brand b{color:var(--gold)}
 .tabs{display:flex;gap:4px;flex:1;justify-content:center;flex-wrap:wrap}
@@ -30,8 +30,23 @@ h1{margin:0;font:700 30px "Chakra Petch","Anuphan",sans-serif}
 .foot{margin-top:28px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--dim);font-size:14.5px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--mut);background:rgba(13,18,32,.6)}
 .search{margin:14px 0 0;display:flex;align-items:center;gap:10px;background:rgba(13,18,32,.74);border:1px solid var(--line);border-radius:14px;padding:12px 16px;color:var(--dim)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:22px;align-items:start;margin-top:10px}
+.stage{position:sticky;top:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:700px;text-align:center}
+.stage h1{font-size:28px}
+.orb{position:relative;width:560px;height:560px;max-width:100%;margin:6px auto 0}
+.orb svg{width:100%;height:100%}
+.pill{display:inline-flex;gap:10px;align-items:center;background:rgba(13,18,32,.74);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px;margin-top:6px}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.btns span{border:1px solid var(--line-2,rgba(227,180,106,.4));border-radius:999px;padding:8px 16px;font-size:15px;color:var(--gold-hi);background:rgba(13,18,32,.6)}
+.side{display:flex;flex-direction:column;gap:6px}
+.side .grid{grid-template-columns:1fr;gap:10px}
+.side .tile{min-height:0;padding:10px 14px;gap:12px}
+.side .tile svg.ic{width:54px;height:54px;flex-basis:54px}
+.side .tile .t{font-size:16.5px}.side .tile .d{font-size:13.5px;margin-top:1px}.side .tile .go{margin-top:3px;font-size:12.5px}
+.side .sec{margin:14px 0 6px}.side .sec:first-child{margin-top:0}.side .sec h2{font-size:19px}
+@media(max-width:1100px){.main{grid-template-columns:1fr}.stage{position:static;min-height:0}}
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:640px){.grid{grid-template-columns:1fr}.tabs{order:3;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}.tabs span{white-space:nowrap}.app{padding:0 14px 30px}h1{font-size:25px}.tile svg.ic{width:64px;height:64px;flex-basis:64px}}
+@media(max-width:640px){.grid,.side .grid{grid-template-columns:1fr}.tabs{order:3;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}.tabs span{white-space:nowrap}.app{padding:0 14px 30px}h1{font-size:25px}.tile svg.ic{width:64px;height:64px;flex-basis:64px}}
 </style></head><body>
 <canvas id="sky"></canvas>
 <div class="app">
@@ -39,16 +54,22 @@ h1{margin:0;font:700 30px "Chakra Petch","Anuphan",sans-serif}
   <nav class="tabs"><span class="on">🏠 หน้าแรก</span><span>ลบข้อมูล</span><span>เครื่อง</span><span>แอป</span><span>ไฟล์</span><span>Wi-Fi</span><span>ตั้งค่า</span><span>ประวัติ</span><span>คู่มือ</span></nav>
   <div class="who">สวัสดี Best</div></div>
 
- <div class="hero"><div><h1>วันนี้อยากทำอะไร?</h1><p class="sub">เลือกเรื่องที่จะทำ หรือเรื่องที่เจอ แล้วกดเข้าไปใช้ได้เลย ไม่ต้องหาเมนู</p></div>
-  <div class="status"><span class="dot"></span>เครื่องที่ต่ออยู่ 3 เครื่อง · กลุ่มที่เลือก 2</div></div>
- <div class="search">🔍 พิมพ์ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"</div>
-
- <div class="sec"><h2>🚀 อยากทำอะไร</h2><span>งานที่ทำบ่อย</span></div>
- <div class="grid" id="todo"></div>
-
- <div class="sec prob"><h2>🛟 เมื่อเกิดเรื่องนี้</h2><span>เจอปัญหาแล้วมาที่นี่ ปุ่มแก้อยู่ในนี้เลย</span></div>
- <div class="grid prob" id="prob"></div>
-
+ <div class="main">
+  <section class="stage">
+   <h1>วันนี้อยากทำอะไร?</h1>
+   <p class="sub">เลือกเรื่องที่ทำ หรือเรื่องที่เจอ ทางขวามือ · ตรงกลางคือเครื่อง iData ที่ต่ออยู่</p>
+   <div class="orb" id="orb"></div>
+   <div class="pill"><span class="dot"></span>ต่ออยู่ 3 เครื่อง · เลือกเป็นกลุ่ม 2 เครื่อง</div>
+   <div class="btns"><span>＋ เพิ่มเครื่อง</span><span>ต่อทุกเครื่องที่เคยอนุญาต (2)</span><span>เลือกทั้งหมด</span></div>
+  </section>
+  <aside class="side">
+   <div class="search" style="margin:0 0 8px">🔍 ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"</div>
+   <div class="sec"><h2>🚀 อยากทำอะไร</h2><span>งานที่ทำบ่อย</span></div>
+   <div class="grid" id="todo"></div>
+   <div class="sec prob"><h2>🛟 เมื่อเกิดเรื่องนี้</h2><span>ปุ่มแก้อยู่ในนี้</span></div>
+   <div class="grid prob" id="prob"></div>
+  </aside>
+ </div>
  <div class="foot">ทำล่าสุด: <span class="chip">ลบรูป success · NW10-016314 · 14:20</span><span class="chip">ล็อกออกงาน · 5 เครื่อง · เมื่อวาน</span><span class="chip">ลงแอป Flash Kit · 3 เครื่อง</span></div>
 </div>
 <script>
@@ -102,6 +123,25 @@ const prob=[
  ['image','b','หน้าโฮมหาย เหลือแต่ภาพพื้นหลัง','ซ่อมหน้าโฮมให้','--bar:#5aa8f0','ซ่อมเลย'],
  ['book','t','เจอข้อความแปลก / ส่งไอที','คู่มือแก้ error ภาษาไทย · บันทึก log ส่งไอที','--bar:#4fd6b4','เปิดคู่มือ']];
 let n=0;
+(function(){const dev=(cx,cy,name,sel)=>`<g transform="translate(${cx} ${cy})"><circle r="34" fill="rgba(13,18,32,.9)" stroke="${sel?'#e3b46a':'#6fa8e0'}" stroke-width="${sel?3:1.5}"/><rect x="-9" y="-17" width="18" height="30" rx="3.5" fill="none" stroke="${sel?'#f3cd8c':'#9ab8e0'}" stroke-width="2"/><rect x="-6" y="-13" width="12" height="13" rx="1" fill="${sel?'#e3b46a':'#4a6a9a'}" opacity=".5"/><text y="52" text-anchor="middle" fill="#eef1f7" font-size="13" font-weight="600">${name}</text></g>`;
+const lines=[[420,120],[110,360],[430,410]].map(([x,y])=>`<line x1="280" y1="280" x2="${x}" y2="${y}" stroke="#e3b46a" stroke-opacity=".5" stroke-dasharray="4 5"/>`).join('');
+document.getElementById('orb').innerHTML=`<svg viewBox="0 0 560 560"><defs><radialGradient id="glow"><stop offset="0" stop-color="#e3b46a" stop-opacity=".35"/><stop offset="1" stop-color="#e3b46a" stop-opacity="0"/></radialGradient><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3350"/><stop offset="1" stop-color="#0e1424"/></linearGradient><linearGradient id="scr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2a6a"/><stop offset=".5" stop-color="#16407a"/><stop offset="1" stop-color="#0b1a33"/></linearGradient></defs>
+<circle cx="280" cy="280" r="270" fill="url(#glow)"/>
+<ellipse cx="280" cy="280" rx="235" ry="235" fill="none" stroke="rgba(170,190,230,.18)"/><ellipse cx="280" cy="280" rx="170" ry="170" fill="none" stroke="rgba(170,190,230,.12)" stroke-dasharray="2 6"/>
+${lines}
+<g transform="translate(280 280)">
+ <rect x="-66" y="-128" width="132" height="256" rx="22" fill="url(#body)" stroke="#e3b46a" stroke-width="2.5"/>
+ <rect x="-34" y="-142" width="68" height="18" rx="6" fill="#1b2238" stroke="#e3b46a" stroke-width="1.5"/><rect x="-24" y="-138" width="48" height="6" rx="3" fill="#ff5a4a" opacity=".85"/>
+ <rect x="-54" y="-108" width="108" height="118" rx="8" fill="url(#scr)" stroke="rgba(255,255,255,.25)"/>
+ <text y="-62" text-anchor="middle" fill="#f3cd8c" font-size="13" font-weight="700" font-family="Chakra Petch,sans-serif">NW10-016314</text>
+ <text y="-42" text-anchor="middle" fill="#cfe0ff" font-size="11">K3S · Android 10</text>
+ <rect x="-38" y="-28" width="76" height="8" rx="4" fill="rgba(255,255,255,.15)"/><rect x="-38" y="-28" width="52" height="8" rx="4" fill="#6fd49a"/>
+ <text y="-6" text-anchor="middle" fill="#6fd49a" font-size="11">แบต 68% · ว่าง 12 GB</text>
+ <g fill="#2f3a5c" stroke="rgba(227,180,106,.5)"><circle cx="-28" cy="40" r="9"/><circle cx="28" cy="40" r="9"/><rect x="-10" y="30" width="20" height="20" rx="5"/></g>
+ <g fill="#1b2238" stroke="rgba(170,190,230,.3)"><rect x="-48" y="64" width="26" height="16" rx="4"/><rect x="-13" y="64" width="26" height="16" rx="4"/><rect x="22" y="64" width="26" height="16" rx="4"/><rect x="-48" y="86" width="26" height="16" rx="4"/><rect x="-13" y="86" width="26" height="16" rx="4"/><rect x="22" y="86" width="26" height="16" rx="4"/></g>
+</g>
+${dev(420,120,'NW10-016322',true)}${dev(110,360,'NW10-016401',true)}${dev(430,410,'Q9-00231',false)}
+</svg>`})();
 document.getElementById('todo').innerHTML=todo.map(([g,h,t,d,go])=>`<div class="tile">${icon(g,h,n++)}<div><div class="t">${t}</div><div class="d">${d}</div><div class="go">${go} →</div></div></div>`).join('');
 document.getElementById('prob').innerHTML=prob.map(([g,h,t,d,bar,go])=>`<div class="tile" style="${bar}">${icon(g,h,n++)}<div><div class="t">${t}</div><div class="d">${d}</div><div class="go">${go} →</div></div></div>`).join('');
 </script></body></html>

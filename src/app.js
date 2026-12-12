@@ -2,6 +2,7 @@ import * as adb from "./adb.js";
 import * as st from "./store.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
+import * as home from "./home.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -240,7 +241,7 @@ async function runNow(name, fn, helpCode, opts, devs, one = null) {
     let p;
     try { p = fn(job); } finally { pinnedDevs = null; pinnedCur = null; }
     const r = await p;
-    if (job.stopped) outcome = "stopped"; else if (r === false) outcome = "cancel"; else log(name + " เสร็จแล้ว"); }
+    if (job.stopped) outcome = "stopped"; else if (r === false) outcome = "cancel"; else { log(name + " เสร็จแล้ว"); noteRecent(name, devs.length); } }
   catch (e) {
     if (job.stopped) outcome = "stopped";
     else { outcome = "err"; console.error(e); log(name + " ล้มเหลว: " + (e && e.message)); showHelp(helpCode && codeOf(e) === "UNKNOWN" ? helpCode : codeOf(e), String((e && e.message) || e)); }
@@ -450,7 +451,7 @@ async function addDevice(d) {
   });
   try { st.save("everConnected", true); } catch (e) {}
   // First visit opens the guide; once a device is connected, jump to the main delete tab
-  if (document.querySelector(".tabs .on").dataset.tab === "guide") showTab("data");
+  if (document.querySelector(".tabs .on").dataset.tab === "guide") showTab($("tab-home") ? "home" : "data");
   renderAll();
   // Quick facts (battery, screen, Flash Kit) and the slower file counts load side by side
   await Promise.all([
@@ -639,7 +640,7 @@ function renderDevices() {
   document.querySelectorAll(".need-dev").forEach((e) => (e.hidden = !n));
   const tab = document.querySelector(".tabs .on").dataset.tab;
   // In the space layout the empty-state note lives on the stage, so it shows on every tab
-  $("nodev").hidden = !!n || (!box.classList.contains("orbit") && !["data", "device", "apps", "setup"].includes(tab));
+  $("nodev").hidden = !!n || (!box.classList.contains("orbit") && !["home", "data", "device", "apps", "setup"].includes(tab));
   renderWifiSaved(); renderPortal();
 }
 
@@ -3447,6 +3448,35 @@ function guidePage(g) {
   const t = $("tab-guide");
   if (t && !t.hidden) t.scrollIntoView({ block: "start" });
 }
+/* ---------- Home tab: shortcuts that take you to the existing tab and make the button glow ---------- */
+const recentJobs = [];   // finished jobs of this visit only (not saved anywhere)
+const tabNow = () => { const b = document.querySelector(".tabs .on"); return b ? b.dataset.tab : "home"; };
+function noteRecent(name, n) {
+  if (/^(เชื่อมต่อ|อ่าน|โหลด|นับ)/.test(name)) return;
+  recentJobs.unshift({ time: Date.now(), name, n, tab: tabNow() === "home" ? "device" : tabNow() });
+  recentJobs.length = Math.min(recentJobs.length, 20);
+  if (tabNow() === "home") renderRecent();
+}
+function renderRecent() {
+  const box = $("homeRecent");
+  if (!box) return;
+  const hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+  const items = [
+    ...recentJobs.map((j) => ({ time: j.time, text: `${j.name}${j.n > 1 ? " · " + j.n + " เครื่อง" : ""} · ${hm(j.time)}`, tab: j.tab })),
+    ...st.history().slice(0, 20).map((x) => ({ time: x.time, text: `${x.action}${x.files ? " " + x.files + " ไฟล์" : ""} · ${new Date(x.time).toDateString() === new Date().toDateString() ? hm(x.time) : fmtTime(x.time)}`, tab: "data" })),
+  ].sort((a, b) => b.time - a.time).slice(0, 6);
+  box.replaceChildren(...(items.length ? items.map((x) => el("button", { type: "button", text: x.text, onclick: () => showTab(x.tab) })) : [el("span", { class: "mut", text: "ยังไม่มีงานที่ทำ" })]));
+}
+function homeGo(tab, target) {
+  showTab(tab);
+  if (target && target.startsWith("g:")) { guidePage(target.slice(2)); return; }
+  const node = target ? document.querySelector(target) : $("tab-" + tab);
+  if (!node || !node.offsetParent) { const t = $("tab-" + tab); if (t) t.scrollIntoView({ block: "start" }); return; }
+  node.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (!target) return;
+  node.classList.remove("hflash"); void node.offsetWidth; node.classList.add("hflash");
+  setTimeout(() => node.classList.remove("hflash"), 2400);
+}
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
@@ -3455,6 +3485,7 @@ function showTab(name) {
   if (name === "apps") renderApps(devices.get(selected));
   if (name === "files") openFilesTab();
   if (name === "records") renderRegistry();
+  if (name === "home") renderRecent();
 }
 
 /* ---------- Login roles, my account, and the owner's member management (only when served by the login server) ---------- */
@@ -3614,6 +3645,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   keyMigration();
   document.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => actions[b.dataset.act]()));
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  if ($("tab-home")) {   // the older plain layout (classic.html) has no home tab
+    home.renderTiles(homeGo);
+    $("homeSearch").addEventListener("input", (e) => home.filterTiles(e.target.value));
+    renderRecent();
+  }
   document.querySelectorAll("[data-goto]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); showTab(a.dataset.goto); if (a.dataset.gOpen) guidePage(a.dataset.gOpen); }));
   // guide: one topic at a time, picked from the menu at the top (remembers the last one)
   document.querySelectorAll(".gmenu button").forEach((b) => b.addEventListener("click", () => guidePage(b.dataset.g)));

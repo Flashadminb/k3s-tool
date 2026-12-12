@@ -188,6 +188,26 @@ await page.waitForFunction(() => !document.getElementById("cSuccess").textConten
 ok((await page.textContent("#cSuccess")).startsWith("60 ไฟล์"), "success count = 60: " + await page.textContent("#cSuccess"));
 ok((await page.textContent("#cFail")).startsWith("5 ไฟล์"), "fail count = 5");
 ok((await page.textContent("#cTrash")).startsWith("3 ไฟล์"), "trash count = 3");
+
+console.log("home tab (shortcuts)");
+await page.click("button[data-tab=home]");
+ok(await page.isVisible("#tab-home") && (await page.$$("#tab-home .htile")).length === 18, "home shows 18 shortcut tiles");
+ok((await page.textContent("button[data-tab]")).includes("หน้าแรก"), "home is the first tab");
+await page.fill("#homeSearch", "ค้างโลโก้");
+ok((await page.$$eval("#tab-home .htile", (b) => b.filter((x) => !x.hidden).length)) === 1, "search 'ค้างโลโก้' leaves one tile");
+await page.fill("#homeSearch", "wifi");
+ok((await page.$$eval("#tab-home .htile", (b) => b.filter((x) => !x.hidden).length)) >= 2, "search 'wifi' finds the Wi-Fi tiles");
+await page.fill("#homeSearch", "zzzz");
+ok(await page.isVisible("#homeNone"), "no match says so");
+await page.fill("#homeSearch", "ค้างโลโก้");
+await page.click("#tab-home .htile:not([hidden])");
+ok(await page.isVisible("#tab-apps") && await page.$eval("button[data-act=bootFix]", (b) => b.classList.contains("hflash")), "tile goes to the apps tab and makes the boot fix button glow");
+ok(!(await page.isVisible("#dlg:not([hidden])")) && await page.isHidden("#busy"), "tile only navigates, starts no job");
+await page.click("button[data-tab=home]"); await page.fill("#homeSearch", "ไม่เจอเครื่อง");
+await page.click("#tab-home .htile:not([hidden])");
+ok(await page.isVisible('.gpage[data-g="fix"]'), "'web cannot find device' opens the guide's connect topic");
+await page.click("button[data-tab=home]"); await page.fill("#homeSearch", "");
+await page.click("button[data-tab=data]");
 ok((await page.$$("#devices .satw")).length === 1, "device appears as a satellite");
 ok((await page.textContent("#devCard")).includes("K3S"), "device card shows the model");
 

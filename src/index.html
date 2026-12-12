@@ -395,6 +395,22 @@ body.eco .shield .ring,body.eco .shield .sh{animation:none}body.eco .vfybox{back
 details.fold{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 0}
 .wifi-row .pw{display:flex;gap:6px;width:100%;margin-top:6px}.wifi-row .pw input{flex:1;min-width:0}
+/* Home tab: shortcut tiles (only navigate, never touch a device) */
+.hsearch{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:4px 14px;background:rgba(5,7,13,.5)}
+.hsearch input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--tx);font:16px/1.4 var(--body);padding:8px 0}
+.hsearch:focus-within{border-color:var(--line-2)}
+.hsec{display:flex;align-items:baseline;gap:10px;margin:16px 0 8px}.hsec h2{margin:0!important;color:var(--gold-hi,#f3cd8c);font-size:19px!important}.hsec span{color:var(--dim,#7f8aa3);font-size:13.5px}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:9px}
+.panel button.htile{display:flex;justify-content:flex-start;gap:11px;align-items:center;text-align:left;background:rgba(22,29,48,.6);border:1px solid var(--line);border-radius:16px;padding:9px 11px;min-height:0;font:inherit;color:var(--tx);width:100%}
+.panel button.htile:hover,.panel button.htile:focus-visible{border-color:rgba(227,180,106,.5);background:rgba(227,180,106,.07)}
+.hgrid.prob .htile{border-left:3px solid var(--bar)!important}
+.htile svg.hic{width:50px;height:50px;flex:0 0 50px;filter:drop-shadow(0 0 8px var(--glow))}
+.htile .ht{font-weight:700;font-size:15px;line-height:1.25}.htile .hd{color:var(--mut);font-size:12.5px;line-height:1.35;margin-top:2px;font-weight:400}.htile .hgo{margin-top:3px;font-size:12px;color:var(--gold);font-weight:600}
+.hrecent{display:flex;gap:8px;flex-wrap:wrap}
+.panel .hrecent button{min-height:0;padding:7px 14px;border-radius:999px;font-size:14px;font-weight:500;color:var(--mut)}
+@keyframes hflash{0%,100%{box-shadow:0 0 0 0 rgba(227,180,106,0)}50%{box-shadow:0 0 0 4px rgba(227,180,106,.85),0 0 22px rgba(227,180,106,.6)}}
+.hflash{animation:hflash .7s ease-in-out 3;border-radius:12px}
+@media (max-width:980px){.hgrid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -422,6 +438,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11 16.7 7"/><path d="m7.3 13 9.4 4"/><path d="M19 8.5v7"/></symbol>
   <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/><path d="m14 9 2 2"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></symbol>
 </svg>
@@ -430,7 +447,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   <header class="top">
     <div class="brand"><svg><use href="#i-logo"/></svg><div>IDATA TOOLS<small>BPL HUB · FLASH KIT</small></div></div>
     <nav class="tabs" id="tabs" aria-label="เมนูหลัก">
-      <button data-tab="data" class="on"><svg class="i"><use href="#i-broom"/></svg>ลบข้อมูล</button>
+      <button data-tab="home" class="on"><svg class="i"><use href="#i-home"/></svg>หน้าแรก</button>
+      <button data-tab="data"><svg class="i"><use href="#i-broom"/></svg>ลบข้อมูล</button>
       <button data-tab="device"><svg class="i"><use href="#i-phone"/></svg>เครื่อง</button>
       <button data-tab="apps"><svg class="i"><use href="#i-apps"/></svg>แอป</button>
       <button data-tab="files"><svg class="i"><use href="#i-folder"/></svg>ไฟล์</button>
@@ -513,7 +531,18 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     <aside class="panel glass" aria-label="รายละเอียดเมนู">
       <div id="help" hidden></div>
 
-      <section class="tab" id="tab-data">
+      <section class="tab" id="tab-home">
+        <label class="hsearch"><span aria-hidden="true">🔍</span><input id="homeSearch" type="search" placeholder='ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"' autocomplete="off" aria-label="ค้นหางาน"></label>
+        <div class="hsec"><h2>🚀 อยากทำอะไร</h2><span>งานที่ทำบ่อย</span></div>
+        <div class="hgrid" id="homeTodo"></div>
+        <div class="hsec"><h2>🛟 เมื่อเกิดเรื่องนี้</h2><span>ปุ่มแก้อยู่ในนี้</span></div>
+        <div class="hgrid prob" id="homeProb"></div>
+        <div class="mut" id="homeNone" hidden style="padding:10px 2px">ไม่เจอเรื่องที่ค้นหา ลองคำอื่น หรือเปิดเมนู คู่มือ</div>
+        <div class="hsec"><h2>🕘 ทำล่าสุด</h2></div>
+        <div class="hrecent" id="homeRecent"></div>
+      </section>
+
+      <section class="tab" id="tab-data" hidden>
         <div class="ptitle"><svg class="i"><use href="#i-broom"/></svg>ลบข้อมูล</div>
         <div class="need-dev">
           <p class="mut" style="margin-top:0">ปุ่มลบหลักอยู่แถบล่างสุดของจอ · ทำหลายเครื่องพร้อมกัน: กด <b>เลือกเครื่อง</b> ใต้วงกลมกลางจอ<br><span id="todayFreed"></span></p>

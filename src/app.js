@@ -918,11 +918,11 @@ function renderDock() {
   const gs = groupDevs();
   const ds = gs.length ? gs : [devices.get(selected)].filter(Boolean);
   $("dockScope").textContent = gs.length ? `รวม ${gs.length} เครื่อง` : ds[0] ? label(ds[0]) : "";
-  if (!ds.length || ds.some((d) => !d.info.storage)) { ["cSuccess", "cTrash", "cFail"].forEach((k) => ($(k).textContent = ds.length ? "กำลังนับ..." : "-")); return; }
+  if (!ds.length || ds.some((d) => !d.info.storage)) { ["cSuccess", "cMedia", "cTrash", "cFail"].forEach((k) => ($(k).textContent = ds.length ? "กำลังนับ..." : "-")); return; }
   const counting = ds.some((d) => d.info.storage.counting);
   const sum = (k) => ds.reduce((a, d) => [a[0] + (d.info.storage[k] || [0])[0], a[1] + (d.info.storage[k] || [0, 0])[1]], [0, 0]);
   const f = (x) => (counting ? "กำลังนับ..." : x[0].toLocaleString() + " ไฟล์ · " + human(x[1]));
-  $("cSuccess").textContent = f(sum("success")); $("cTrash").textContent = f(sum("trash")); $("cFail").textContent = f(sum("fail"));
+  $("cSuccess").textContent = f(sum("success")); $("cMedia").textContent = f(sum("media")); $("cTrash").textContent = f(sum("trash")); $("cFail").textContent = f(sum("fail"));
 }
 
 /* ---------- Screen off: wake it, then ask (every time) whether to keep it on while on USB ---------- */
@@ -1002,6 +1002,8 @@ const BATCH_DEL = `xargs -0 -n 300 $P sh -c 'rm -f "$@"; echo $#' _`;
 const MEDIA = "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.heic' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.3gp' \\)";
 const OTHER_MEDIA = (d) => `${findIn(d, "/sdcard")} -type f ${MEDIA} -not -path '/sdcard/Android/*' -not -path '*/imagePath/*' -not -name '.trashed-*'`;
 
+// Count of "normal" photos/videos (camera, screenshots, other apps) outside Flash Kit's folders
+const mediaStatCmd = (d) => hasCap(d, "find") ? `${OTHER_MEDIA(d)} -exec du -k {} + 2>/dev/null | awk '{s+=$1;n++} END {print n+0, s+0}'` : "echo 0 0";
 /*
  * Storage size. Newer phones: `df -k` gives plain KB numbers. Android 6 toolbox df has no -k and prints sizes like
  * "11.6G 2.1G 9.5G"; long filesystem names can also push the numbers onto their own line. Every line is tried.
@@ -1038,8 +1040,8 @@ async function refreshStorage(d) {
   if (d.serial === selected) renderStorage(d);
   // the three counts run side by side over separate ADB streams
   const num = (r) => { const v = r.out.trim().split(/\s+/).map((x) => parseInt(x, 10) || 0); return [v[0] || 0, v[1] || 0]; };
-  const [sc, fc, tc] = await Promise.all([d.sh(statCmd(d, p.success)), d.sh(statCmd(d, p.fail)), d.sh(trashStatCmd(d))]);
-  d.info.storage = { ...s, success: num(sc), fail: num(fc), trash: num(tc), at: Date.now() };
+  const [sc, fc, tc, mc] = await Promise.all([d.sh(statCmd(d, p.success)), d.sh(statCmd(d, p.fail)), d.sh(trashStatCmd(d)), d.sh(mediaStatCmd(d))]);
+  d.info.storage = { ...s, success: num(sc), fail: num(fc), trash: num(tc), media: num(mc), at: Date.now() };
   if (counting && d.status && d.status.title === "กำลังนับไฟล์") setStatus(d, null);
   st.updateRegistry(d.serial, { model: d.info.model, storage: `${human(s.used)} / ${human(s.total)}` });
   renderStorage(devices.get(selected)); renderDevices();
@@ -1049,13 +1051,13 @@ function renderStorage(d) {
   if ($("devCard")) { renderCard(); renderDock(); return; }
   const s = d && d.info.storage;
   $("model").textContent = d ? label(d) : "-";
-  if (!s) { ["used", "total", "cSuccess", "cTrash", "cFail"].forEach((k) => ($(k).textContent = "-")); $("bar").style.width = 0; return; }
+  if (!s) { ["used", "total", "cSuccess", "cMedia", "cTrash", "cFail"].forEach((k) => ($(k).textContent = "-")); $("bar").style.width = 0; return; }
   const pct = s.total ? Math.round((s.used / s.total) * 100) : 0;
   $("used").textContent = human(s.used) + " (" + pct + "%)";
   $("total").textContent = "เหลือว่าง " + human(s.total - s.used) + " จาก " + human(s.total);
   $("bar").style.width = pct + "%"; $("bar").className = pct > 85 ? "bar bad" : pct > 70 ? "bar warn" : "bar";
   const f = (x) => (s.counting ? "กำลังนับ..." : x[0].toLocaleString() + " ไฟล์ · " + human(x[1]));
-  $("cSuccess").textContent = f(s.success); $("cTrash").textContent = f(s.trash); $("cFail").textContent = f(s.fail);
+  $("cSuccess").textContent = f(s.success); if ($("cMedia")) $("cMedia").textContent = f(s.media || [0, 0]); $("cTrash").textContent = f(s.trash); $("cFail").textContent = f(s.fail);
 }
 
 function renderToday() {
@@ -1082,6 +1084,7 @@ const folderDel = (d, dir) => (fastDelOn(d) ? fastDelCmd(d, dir) : "") + delCmd(
 const KIND = {
   success: { label: "รูป success", short: "ลบ success", cmd: (p, d) => folderDel(d, p.success) },
   fail: { label: "รูป fail", short: "ลบ fail", cmd: (p, d) => folderDel(d, p.fail) },
+  media: { label: "รูปปกติ", short: "ลบรูปปกติ", cmd: (p, d) => !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${PAR_CHECK} ${OTHER_MEDIA(d)} -print0 2>/dev/null | ${BATCH_DEL}` : `${OTHER_MEDIA(d)} 2>/dev/null | ${LOOP_DEL("rm -f")}` },
   trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${PAR_CHECK} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
 };
 // Files go through find -print0 | xargs (never `rm -rf dir/*`, which fails with "argument list too long").
@@ -1251,6 +1254,12 @@ async function cleanup(d, kinds, how = "กดเอง") {
   return freed;
 }
 
+const withMedia = () => !!($("withMedia") && $("withMedia").checked);
+function mediaSize() {
+  const ds = targets();
+  const n = ds.reduce((x, d) => [x[0] + ((d.info.storage || {}).media || [0, 0])[0], x[1] + ((d.info.storage || {}).media || [0, 0])[1]], [0, 0]);
+  return ` (${n[0].toLocaleString()} ไฟล์ · ${human(n[1])})`;
+}
 async function cleanupAction(kinds, text) {
   const ts = targets();
   const who = ts.length > 1 ? `\n\nจะทำกับทุกเครื่อง ${ts.length} เครื่อง พร้อมกัน` : `\n\nเครื่อง: ${label(ts[0])}`;
@@ -2778,9 +2787,12 @@ const actions = {
   cancelAuth: () => { [...pending].forEach((s) => adb.cancelWait(s)); },
   refresh: () => run("อัปเดตตัวเลข", async () => { for (const d of targets()) await refreshStorage(d); }),
 
-  success: () => run("ลบรูป success", () => cleanupAction(["success"], "ลบรูปทั้งหมดในโฟลเดอร์ success (อัปโหลดแล้ว)\nลบถาวร ไม่เข้าถังขยะ")),
+  success: () => run("ลบรูป success", () => {
+    const m = withMedia();
+    return cleanupAction(m ? ["success", "media"] : ["success"], "ลบรูปทั้งหมดในโฟลเดอร์ success (อัปโหลดแล้ว)" + (m ? "\n+ ลบรูป/วิดีโอปกติ (กล้อง, แกลเลอรี, สกรีนช็อต)" + mediaSize() + "\n⚠️ รูปส่วนตัวในเครื่องจะหายถาวร" : "") + "\nลบถาวร ไม่เข้าถังขยะ");
+  }),
   trash: () => run("ลบขยะ", () => cleanupAction(["trash"], "ลบไฟล์ขยะ .trashed- ทั้งเครื่อง (ลบถาวร)")),
-  all: () => run("ลบทั้งหมด", () => cleanupAction(["success", "fail", "trash"], "ลบรูป success, รูป fail และไฟล์ขยะ .trashed- ทั้งหมด\nลบถาวร กู้คืนไม่ได้\n\n⚠️ คำเตือน: รูปใน fail อาจยังไม่ถูกอัปโหลด ถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน")),
+  all: () => run("ลบทั้งหมด", () => cleanupAction(withMedia() ? ["success", "fail", "trash", "media"] : ["success", "fail", "trash"], "ลบรูป success, รูป fail และไฟล์ขยะ .trashed- ทั้งหมด" + (withMedia() ? "\n+ รูป/วิดีโอปกติ" + mediaSize() : "") + "\nลบถาวร กู้คืนไม่ได้\n\n⚠️ คำเตือน: รูปใน fail อาจยังไม่ถูกอัปโหลด ถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน")),
   fail: () => run("ลบรูป fail", () => cleanupAction(["fail"], "⚠️ รูปใน fail อาจยังไม่ถูกอัปโหลด ลบแล้วกู้คืนไม่ได้\nตรวจกับหัวหน้าแล้วหรือยัง?\n\nถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน")),
   backupFail: () => run("สำรองรูป fail", async () => {
     const ts = targets();

@@ -277,7 +277,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 #dockScope{position:absolute;left:22px;top:-13px;font:600 13px/1 var(--body);padding:6px 12px;border-radius:999px;background:#141b2e;border:1px solid var(--line-2);color:var(--gold-hi)}
 #dockScope:empty{display:none}
 .wifi-row .sig{font:600 13px/1 var(--display);color:var(--mut)}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .stat{display:flex;gap:12px;align-items:center;padding:6px 14px;border-left:1px solid var(--line);min-width:0}
 .stat:first-child{border-left:0}
 .stat svg{width:30px;height:30px;color:var(--gold);flex:0 0 auto}
@@ -290,6 +290,8 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 .acts .go:hover{background:linear-gradient(180deg,#f8dba4,var(--gold-hi));box-shadow:0 16px 30px -12px rgba(0,0,0,.9)}
 .acts .go svg{width:26px;height:26px}
 .acts .icon{padding:14px}
+.mediaTick{position:absolute;right:22px;top:-13px;display:flex;gap:8px;align-items:center;font:600 13px/1 var(--body);padding:6px 12px;border-radius:999px;background:#141b2e;border:1px solid var(--line-2);color:var(--tx);cursor:pointer}
+.mediaTick input{width:16px;height:16px;accent-color:var(--gold)}
 /* no device yet: controls look switched off (grey) but their text stays readable */
 body:not(.has-dev) .dock .acts button,body:not(.has-dev) .dock .stats{opacity:.8;filter:grayscale(1);pointer-events:none}
 
@@ -1020,8 +1022,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 
   <footer class="dock glass" aria-label="คำสั่งสำคัญ">
     <span id="dockScope"></span>
+    <label class="mediaTick"><input type="checkbox" id="withMedia">ลบรูปปกติไปด้วย</label>
     <div class="stats">
       <div class="stat"><svg class="i"><use href="#i-photos"/></svg><div><span class="k">รูปที่ส่งแล้ว (success)</span><b id="cSuccess">-</b></div></div>
+      <div class="stat"><svg class="i"><use href="#i-photos"/></svg><div><span class="k">รูปปกติ (กล้อง/แกลเลอรี)</span><b id="cMedia">-</b></div></div>
       <div class="stat"><svg class="i"><use href="#i-trash"/></svg><div><span class="k">ถังขยะ</span><b id="cTrash">-</b></div></div>
       <div class="stat"><svg class="i"><use href="#i-alert"/></svg><div><span class="k">ยังไม่ส่ง (fail)</span><b id="cFail">-</b></div></div>
     </div>

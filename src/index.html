@@ -960,6 +960,14 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 <div class="step"><div class="n">1</div><div class="t">เครื่อง Android รุ่นเก่า (11 ลงไป) ต่อ Wi-Fi จากคอมโดยตรงไม่ได้: เว็บจะเปิดหน้า Wi-Fi ที่เครื่องให้ แตะชื่อ Wi-Fi แล้วกด <b>พิมพ์รหัสเข้าเครื่อง</b> ในเว็บ</div></div>
 <div class="step"><div class="n">2</div><div class="t">เครื่องรุ่นเก่าบางรุ่นต่อ 5G ไม่ได้ ให้ใช้ Wi-Fi 2.4G</div></div>
 </details>
+<details class="card sym"><summary>iData สแกนติ๊ด แต่เลขไม่ขึ้นใน Flash Kit (ใน Scan Tool สแกนได้ปกติ)</summary>
+<div class="mut" style="margin-bottom:8px">ติ๊ด = เครื่องอ่านบาร์โค้ดได้แล้ว แต่ "ทางส่งเลขเข้าแอป" ไม่ตรงกับที่ Flash Kit รออยู่ (หน้าสแกนของ Flash Kit ไม่มีช่องพิมพ์ให้เห็น)</div>
+<div class="step"><div class="n">1</div><div class="t">เปิดแอป <b>Scan Tool</b> &gt; <b>Settings</b> (แถบล่าง) &gt; แท็บ <b>Scan Settings</b></div></div>
+<div class="step"><div class="n">2</div><div class="t">แตะแถวที่มีคำว่า <b>Focus &gt;</b> อยู่ขวามือ (เหนือ "Add char post on input" และ "Auto Submit") แล้วเลือก <b>Broadcast</b></div></div>
+<div class="step"><div class="n">3</div><div class="t">กด <b>SAVE PROFILE</b> ที่ปุ่มล่างสุด แล้วลองสแกนใน Flash Kit อีกครั้ง<small>เครื่อง Q9 ที่ฮับแก้แล้วได้ผลด้วยโหมดนี้</small></div></div>
+<div class="step"><div class="n">4</div><div class="t">ความต่างของ 4 โหมด<small><b>Focus</b> = ใส่เลขลงช่องที่เคอร์เซอร์อยู่ · <b>EmuKey</b> = จำลองการกดแป้นพิมพ์ · <b>Broadcast</b> = ส่งสัญญาณให้แอปที่รออยู่รับเอง (Flash Kit ใช้แบบนี้) · <b>Clipboard</b> = คัดลอกไว้ให้กดวางเอง (ทางสำรอง)</small></div></div>
+<div class="step"><div class="n">5</div><div class="t">ถ้าเครื่องกลับมาเป็นแบบเดิมอีก ให้สงสัยว่าเครื่องโดนรีเซ็ตหรือล้างข้อมูลแอป Scan Tool ค่าจะกลับเป็น Focus ตั้งใหม่ตามข้อ 1–3</div></div>
+</details>
 </div>
 
 <div class="gpage" data-g="power" hidden>

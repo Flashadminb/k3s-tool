@@ -506,7 +506,14 @@ async function learnProfile(d) {
   let base = "/sdcard/imagePath";
   const here = (await d.sh(`[ -d ${q(base)} ] && echo yes`)).out.includes("yes");
   if (!here) {
-    const found = (await d.sh(hasCap(d, "find") ? `${findIn(d, "/sdcard")} -maxdepth 4 -path /sdcard/Android -prune -o -type d -name imagePath -print 2>/dev/null` : "for x in /sdcard/*/imagePath /sdcard/*/*/imagePath; do [ -d \"$x\" ] && echo \"$x\"; done")).out.trim().split("\n")[0].trim().replace(/\/+$/, "").replace("/sdcard//", "/sdcard/");
+    const clean = (o) => o.trim().split("\n")[0].trim().replace(/\/+$/, "").replace("/sdcard//", "/sdcard/");
+    let found = clean((await d.sh(hasCap(d, "find") ? `${findIn(d, "/sdcard")} -maxdepth 4 -path /sdcard/Android -prune -o -type d -name imagePath -print 2>/dev/null` : "for x in /sdcard/*/imagePath /sdcard/*/*/imagePath; do [ -d \"$x\" ] && echo \"$x\"; done")).out);
+    // Not found: some models keep the photos inside Android/data/<app>/files, or deeper, or under another folder name
+    if (!found && hasCap(d, "find")) found = clean((await d.sh(`${findIn(d, "/sdcard")} -maxdepth 7 -type d -name imagePath -print 2>/dev/null`)).out);
+    if (!found && hasCap(d, "find")) {
+      const sd = clean((await d.sh(`${findIn(d, "/sdcard")} -maxdepth 7 -type d -name success -print 2>/dev/null`)).out);
+      if (sd) found = sd.replace(/\/success$/, "");
+    }
     if (!found) { log(`${label(d)}: รุ่นใหม่ (${model}) ยังไม่เจอโฟลเดอร์รูปของ Flash Kit อาจยังไม่เคยถ่ายรูปงาน ใช้แบบ K3S ไปก่อน แล้วจะเรียนรู้ใหม่ครั้งหน้า`); return; }
     base = found;
   }

@@ -1,0 +1,82 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ม็อกอัป ตามหาเครื่อง (IDATA TOOLS)</title>
+<style>
+:root{--void:#05070d;--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--gold:#e3b46a;--gold-ink:#1b1306;--line:rgba(170,190,230,.16);--ok:#6fd49a;--warn:#f2c14e;--bad:#ff7a6b;--glass:rgba(13,18,32,.74)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 700px at 80% -10%,#1a1440 0,transparent 60%),radial-gradient(900px 600px at -10% 40%,#0c2540 0,transparent 55%),var(--void);color:var(--tx);font:16px/1.5 "Anuphan","Noto Sans Thai",system-ui,sans-serif}
+.app{display:grid;grid-template-rows:auto 1fr;gap:14px;padding:0 24px 18px;min-height:100vh}
+.top{display:flex;align-items:center;gap:16px;padding:14px 0 0}
+.brand{font:700 22px "Chakra Petch",system-ui;letter-spacing:.06em}.brand small{display:block;font-size:11px;color:var(--dim);letter-spacing:.14em}
+.tabs{display:flex;gap:2px;flex:1;justify-content:center;flex-wrap:wrap}.tabs span{padding:10px 13px;border-radius:999px;color:var(--mut);font-weight:600;font-size:15px}.tabs .on{background:var(--gold);color:var(--gold-ink)}
+.chip{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;color:var(--mut);white-space:nowrap}
+.cols{display:grid;grid-template-columns:400px 1fr;gap:16px;min-height:0}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:16px}
+h2{margin:0 0 10px;font:700 18px "Chakra Petch","Anuphan",sans-serif}
+.search{display:flex;gap:8px;margin-bottom:12px}.search input{flex:1;background:#0b1120;border:1px solid var(--line);border-radius:12px;padding:11px 13px;color:var(--tx);font:inherit}
+.btn{background:var(--gold);color:var(--gold-ink);border:0;border-radius:12px;padding:0 16px;font:700 15px inherit}
+.found{border:1px solid rgba(227,180,106,.45);border-radius:14px;padding:12px 14px;margin-bottom:14px;background:rgba(227,180,106,.07)}
+.found .sn{font:700 17px "Chakra Petch",monospace}.found .big{font-size:20px;font-weight:700;color:var(--gold)}.found .meta{color:var(--mut);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:center}.stat b{display:block;font-size:22px}.stat span{font-size:13px;color:var(--mut)}
+.f{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}.f span{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px;color:var(--mut)}.f .on{background:#1d2740;color:var(--tx);border-color:#3a4a70}
+.row{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;padding:9px 4px;border-top:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%}.g{background:var(--ok)}.y{background:var(--warn)}.r{background:var(--bad)}
+.row .n{font-weight:600}.row .s{font-size:13px;color:var(--mut)}.row .t{font-size:13px;text-align:right;color:var(--mut)}
+.guess{font-size:12px;color:var(--bad);border:1px dashed rgba(255,122,107,.5);border-radius:8px;padding:1px 6px;margin-left:4px}
+.mapwrap{display:grid;grid-template-rows:auto 1fr auto;gap:10px}
+.maphead{display:flex;justify-content:space-between;align-items:center}
+.map{position:relative;border:1px solid var(--line);border-radius:14px;background:#0a101e;min-height:560px}
+.z{position:absolute;border:1.5px solid rgba(227,180,106,.5);border-radius:10px;background:rgba(227,180,106,.05);padding:6px 8px;font-size:13px;color:var(--mut)}
+.z b{display:block;color:var(--tx);font-size:14px}.z .c{position:absolute;right:8px;top:6px;font-weight:700;color:var(--gold)}
+.z.hl{border-color:var(--gold);background:rgba(227,180,106,.16);box-shadow:0 0 0 3px rgba(227,180,106,.18)}
+.z.todo{border-style:dashed;border-color:#3a4560;background:none;color:var(--dim)}
+.z.door{border-color:rgba(255,122,107,.55)}
+.pin{position:absolute;width:12px;height:12px;border-radius:50%;border:2px solid #0a101e}
+.pin.me{width:22px;height:22px;background:var(--gold);box-shadow:0 0 0 6px rgba(227,180,106,.3)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mut);flex-wrap:wrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.note{font-size:13px;color:var(--dim)}
+</style></head><body><div class="app">
+<div class="top"><div class="brand">IDATA TOOLS<small>BPL HUB · FLASH KIT</small></div>
+<nav class="tabs"><span>🏠 หน้าแรก</span><span>ลบข้อมูล</span><span>เครื่อง</span><span class="on">📍 ตามหาเครื่อง</span><span>แอป</span><span>ไฟล์</span><span>Wi-Fi</span><span>ตั้งค่า</span><span>ประวัติ</span><span>คู่มือ</span></nav>
+<span class="chip">ส่งข้อมูลแล้ว 128 / 136 เครื่อง</span></div>
+<div class="cols">
+ <div class="glass">
+  <h2>ค้นหาเครื่อง</h2>
+  <div class="search"><input value="K3S-0457"><button class="btn">หา</button></div>
+  <div class="found"><div class="sn">K3S-0457 <span class="meta">· K3S · แบต 62%</span></div>
+   <div class="big">โซน 5 (กลางซ้าย)</div>
+   <div class="meta">AP-10 · สัญญาณดี · เห็นล่าสุด 14:05 (3 นาทีที่แล้ว)</div>
+   <div class="meta">ก่อนหน้านี้: โซน 2 13:40 → โซน 5 13:52</div></div>
+  <div class="stats"><div class="stat"><b style="color:var(--ok)">118</b><span>ออนไลน์</span></div><div class="stat"><b style="color:var(--warn)">10</b><span>เงียบ 15-60 นาที</span></div><div class="stat"><b style="color:var(--bad)">8</b><span>เงียบเกิน 1 ชม.</span></div></div>
+  <h2>เงียบนาน <span class="note">(เรียงจากนานสุด)</span></h2>
+  <div class="f"><span>ทั้งหมด</span><span>ออนไลน์</span><span class="on">เงียบเกิน 15 นาที</span><span>เฉพาะกะนี้</span></div>
+  <div class="row"><i class="dot r"></i><div><div class="n">Q9-0112 <span class="guess">น่าจะไปกับรถ</span></div><div class="s">ล่าสุด: ประตูรถ 3 · AP-21 · แบต 41%</div></div><div class="t">4 ชม.<br>10:02</div></div>
+  <div class="row"><i class="dot r"></i><div><div class="n">CT48-0390</div><div class="s">ล่าสุด: โซน 9 (ออฟฟิศ) · แบต 3%</div><div class="s" style="color:var(--warn)">แบตใกล้หมด อาจดับอยู่</div></div><div class="t">2 ชม.<br>12:11</div></div>
+  <div class="row"><i class="dot r"></i><div><div class="n">K3S-0221 <span class="guess">น่าจะไปกับรถ</span></div><div class="s">ล่าสุด: ประตูรถ 1 · AP-23 · แบต 77%</div></div><div class="t">1 ชม. 20 น.<br>12:48</div></div>
+  <div class="row"><i class="dot y"></i><div><div class="n">95W-0018</div><div class="s">ล่าสุด: โซน 7 (Oversize) · แบต 55%</div></div><div class="t">35 นาที<br>13:33</div></div>
+  <div class="row"><i class="dot y"></i><div><div class="n">K3S-0504</div><div class="s">ล่าสุด: โซน 1 · แบต 68%</div></div><div class="t">18 นาที<br>13:50</div></div>
+  <p class="note">"น่าจะไปกับรถ" = AP สุดท้ายอยู่แถวประตูรถ เป็นการเดา ไม่ได้ยืนยัน · ปิดเครื่อง/แบตหมด ก็ขึ้นเงียบเหมือนกัน</p>
+ </div>
+ <div class="glass mapwrap">
+  <div class="maphead"><h2 style="margin:0">ผังฮับ ฝั่ง 21</h2><div class="f" style="margin:0"><span class="on">ฝั่ง 21</span><span>ฝั่ง 22 (ยังไม่แบ่ง)</span></div></div>
+  <div class="map">
+   <div class="z" style="left:2%;top:3%;width:30%;height:22%"><b>โซน 1</b>บนซ้าย<span class="c">14</span></div>
+   <div class="z" style="left:34%;top:3%;width:28%;height:22%"><b>โซน 2</b>บนกลาง<span class="c">18</span></div>
+   <div class="z" style="left:64%;top:3%;width:20%;height:22%"><b>โซน 3</b>บนขวา<span class="c">11</span></div>
+   <div class="z" style="left:86%;top:3%;width:12%;height:14%"><b>โซน 4</b>กล่องเล็ก<span class="c">4</span></div>
+   <div class="z hl" style="left:2%;top:28%;width:40%;height:26%"><b>โซน 5</b>กลางซ้าย<span class="c">21</span></div>
+   <div class="z" style="left:44%;top:28%;width:40%;height:26%"><b>โซน 6</b>กลางขวา<span class="c">19</span></div>
+   <div class="z" style="left:86%;top:20%;width:12%;height:34%"><b>โซน 7</b>Oversize<span class="c">6</span></div>
+   <div class="z" style="left:2%;top:57%;width:14%;height:16%"><b>โซน 8</b>กล่องเล็กซ้าย<span class="c">5</span></div>
+   <div class="z" style="left:2%;top:76%;width:14%;height:20%"><b>โซน 9</b>ออฟฟิศ<span class="c">9</span></div>
+   <div class="z" style="left:18%;top:57%;width:30%;height:28%"><b>โซน 10</b>ล่างซ้าย<span class="c">11</span></div>
+   <div class="z todo" style="left:50%;top:57%;width:22%;height:28%"><b>ล่างกลาง</b>ยังไม่แบ่ง</div>
+   <div class="z todo" style="left:74%;top:57%;width:24%;height:28%"><b>ล่างขวา</b>ยังไม่แบ่ง</div>
+   <div class="z door" style="left:18%;top:88%;width:80%;height:9%;padding:3px 8px"><b style="display:inline">ประตูรถ 1-6</b> · เงียบหลังเกาะแถวนี้ = น่าจะไปกับรถ</div>
+   <i class="pin me" style="left:20%;top:42%"></i>
+   <i class="pin g" style="left:10%;top:12%"></i><i class="pin g" style="left:22%;top:16%"></i><i class="pin g" style="left:45%;top:10%"></i><i class="pin g" style="left:52%;top:18%"></i><i class="pin g" style="left:70%;top:12%"></i>
+   <i class="pin g" style="left:9%;top:36%"></i><i class="pin g" style="left:30%;top:45%"></i><i class="pin g" style="left:55%;top:38%"></i><i class="pin g" style="left:70%;top:46%"></i><i class="pin g" style="left:90%;top:30%"></i>
+   <i class="pin y" style="left:92%;top:42%"></i><i class="pin y" style="left:25%;top:20%"></i><i class="pin r" style="left:8%;top:84%"></i><i class="pin g" style="left:30%;top:70%"></i><i class="pin g" style="left:40%;top:64%"></i>
+  </div>
+  <div class="legend"><span><i class="g" style="background:var(--ok)"></i>ออนไลน์</span><span><i style="background:var(--warn)"></i>เงียบ 15-60 นาที</span><span><i style="background:var(--bad)"></i>เงียบเกิน 1 ชม.</span><span><i style="background:var(--gold)"></i>เครื่องที่ค้นหา</span><span>ตัวเลขมุมโซน = จำนวนเครื่องในโซนตอนนี้</span></div>
+ </div>
+</div></div></body></html>

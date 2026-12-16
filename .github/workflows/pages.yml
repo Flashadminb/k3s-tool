@@ -23,9 +23,40 @@ jobs:
           CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: if [ -n "$CF" ]; then echo "cf=yes" >> "$GITHUB_OUTPUT"; else echo "cf=no" >> "$GITHUB_OUTPUT"; fi
 
+  # IDATA Tracker app (tracker-app/): built and signed here, served behind the login as /tracker/idata-tracker.apk.
+  # Signing key: TRACKER_KEYSTORE_B64 (base64 of a .jks) + TRACKER_KS_PASS secrets. Without them a throw-away key is
+  # used, so each new build cannot update the old one in place (the web then removes the old copy and installs again).
+  apk:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: build
+        env:
+          KS_B64: ${{ secrets.TRACKER_KEYSTORE_B64 }}
+          TRACKER_KS_PASS: ${{ secrets.TRACKER_KS_PASS }}
+          TRACKER_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/tracker.jks"; export TRACKER_KEYSTORE="$RUNNER_TEMP/tracker.jks";
+          else echo "::warning::TRACKER_KEYSTORE_B64 not set: the tracker app is signed with a throw-away key"; fi
+          cd tracker-app && gradle --no-daemon -q assembleRelease
+          mkdir -p ../apk-out && cp build/outputs/apk/release/*.apk ../apk-out/idata-tracker.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracker-apk
+          path: apk-out
+          retention-days: 3
+
   cloudflare:
-    needs: target
-    if: needs.target.outputs.cf == 'yes'
+    needs: [target, apk]
+    if: always() && needs.target.outputs.cf == 'yes'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +68,11 @@ jobs:
       - run: npm run build
       - run: node test/build-preview.mjs
       - run: node scripts/make-site.mjs
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: tracker-apk
+          path: site/tracker
       - run: node scripts/cf-deploy.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

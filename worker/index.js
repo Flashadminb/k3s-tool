@@ -19,7 +19,11 @@
  *     factory reset also needs the word RESET every time. Logout, a password change or a revoked session ends it.
  *   - no secret in the code: the first-owner / recovery code is the SETUP_CODE secret of the Worker
  *
- * Tables (created on first use): users, invites, sessions, events, rate, settings
+ * Tables (created on first use): users, invites, sessions, events, rate, settings, adbkeys, devices, trk, trk_hist
+ *
+ * Device tracker (docs/ideas/wifi-tracker-app.md): the IDATA Tracker app on each device posts to /api/t/report with
+ * its own key (given by the web at install, only its SHA-256 is kept here) which access point it is on. One row per
+ * device is overwritten (trk); a short history keeps only changes (new AP, switch-off, low battery, ...).
  */
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
@@ -92,8 +96,14 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS adbkeys(id TEXT PRIMARY KEY, k TEXT NOT NULL, label TEXT, added_by TEXT, at INTEGER)`,
   // every device any logged-in browser has connected: the hub-wide device register (hub_key 1 = it accepts a key kept
   // here, so any computer can reach it; 0 = only the browser that allowed it can)
-  `CREATE TABLE IF NOT EXISTS devices(serial TEXT PRIMARY KEY, name TEXT, model TEXT, android TEXT, battery TEXT, storage TEXT, flash TEXT, field_lock TEXT, hub_key INTEGER, first_seen INTEGER, last_seen INTEGER, last_user TEXT, last_ip TEXT)`
+  `CREATE TABLE IF NOT EXISTS devices(serial TEXT PRIMARY KEY, name TEXT, model TEXT, android TEXT, battery TEXT, storage TEXT, flash TEXT, field_lock TEXT, hub_key INTEGER, first_seen INTEGER, last_seen INTEGER, last_user TEXT, last_ip TEXT)`,
+  // device tracker: latest report per device (overwritten) + short history of changes
+  `CREATE TABLE IF NOT EXISTS trk(serial TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, enrolled_at INTEGER, enrolled_by TEXT, app_ver TEXT, last_at INTEGER, dev_at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, charging INTEGER, screen INTEGER, wifi INTEGER, loc INTEGER, ev TEXT, ev_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS trk_hist(id INTEGER PRIMARY KEY AUTOINCREMENT, serial TEXT NOT NULL, at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, ev TEXT)`,
+  `CREATE INDEX IF NOT EXISTS trk_hist_serial ON trk_hist(serial, at)`
 ];
+const TRK_INTERVAL = 180;              // seconds between heartbeats the app is told to use (agreed: 3 minutes)
+const TRK_HIST_DAYS = 14;              // history kept this long
 let schemaReady = null;
 // columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
 const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"] };
@@ -443,6 +453,29 @@ async function api(req, env, url, s, body) {
     await exec(env, "DELETE FROM devices WHERE serial=?", url.searchParams.get("serial") || "");
     return json({ ok: true });
   }
+  if (p === "/api/tracker" && m === "GET")
+    return json(await many(env, `SELECT t.serial, t.enrolled_at, t.enrolled_by, t.app_ver, t.last_at, t.dev_at, t.bssid, t.rssi, t.battery, t.charging, t.screen, t.wifi, t.loc, t.ev, t.ev_at,
+      d.name, d.model FROM trk t LEFT JOIN devices d ON d.serial = t.serial ORDER BY t.last_at DESC LIMIT 1000`));
+  if (p === "/api/tracker/hist" && m === "GET")
+    return json(await many(env, "SELECT at, bssid, rssi, battery, ev FROM trk_hist WHERE serial=? ORDER BY at DESC LIMIT 200", url.searchParams.get("serial") || ""));
+  if (p === "/api/tracker/enroll" && m === "POST") {
+    // a fresh key for one device each time the web installs the app on it (an older key stops working)
+    const serial = String(body.serial || "");
+    if (!/^[\w.:-]{1,64}$/.test(serial)) return bad("รหัสเครื่องไม่ถูกต้อง");
+    if (await limited(env, "trk:" + s.user_id, 300, 3600)) return bad("ลงทะเบียนถี่เกินไป", 429);
+    const key = randToken(32);
+    await exec(env, `INSERT INTO trk(serial,key_hash,enrolled_at,enrolled_by) VALUES(?,?,?,?)
+      ON CONFLICT(serial) DO UPDATE SET key_hash=excluded.key_hash, enrolled_at=excluded.enrolled_at, enrolled_by=excluded.enrolled_by`, serial, await sha(key), now(), s.username);
+    await logEv(env, req, { user: me, type: "action", detail: "ลงแอปติดตาม · " + serial });
+    return json({ key, url: url.origin });
+  }
+  if (p === "/api/tracker" && m === "DELETE") {
+    if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
+    const serial = url.searchParams.get("serial") || "";
+    await env.DB.batch([env.DB.prepare("DELETE FROM trk WHERE serial=?").bind(serial), env.DB.prepare("DELETE FROM trk_hist WHERE serial=?").bind(serial)]);
+    await logEv(env, req, { user: me, type: "action", detail: "เลิกติดตามเครื่อง · " + serial });
+    return json({ ok: true });
+  }
   if (p === "/api/settings" && m === "GET") {
     const out = {};
     for (const r of await many(env, "SELECT k, v FROM settings")) { try { out[r.k] = JSON.parse(r.v); } catch (e) {} }
@@ -572,8 +605,42 @@ async function api(req, env, url, s, body) {
 }
 
 /* ---------- routes open without a session ---------- */
+/** a report from the IDATA Tracker app: { key, v, items: [{ t, ev, bssid, rssi, bat, chg, scr, wifi, loc }] } */
+async function trackerReport(env, body) {
+  const key = String(body.key || "");
+  if (key.length < 20 || key.length > 100) return bad("ไม่พบเครื่อง", 404);
+  const d = await one(env, "SELECT serial, bssid, ev_at, last_at FROM trk WHERE key_hash=?", await sha(key));
+  if (!d) return bad("ไม่พบเครื่อง", 404);
+  const t = now();
+  const num = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+  const bit = (v) => (v === 1 || v === 0 ? v : null);
+  const mac = (v) => { const x = String(v || "").toUpperCase(); return /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(x) && x !== "02:00:00:00:00:00" ? x : null; };
+  const items = (Array.isArray(body.items) ? body.items : []).slice(-60).filter((x) => x && typeof x === "object").map((x) => {
+    let at = num(x.t, 0, 9e15) || t;
+    if (at > t + 60e3) at = t;             // a device clock ahead of the server
+    return { at, ev: clip(x.ev, 12) || "beat", bssid: mac(x.bssid), rssi: num(x.rssi, -127, 0), bat: num(x.bat, 0, 100), chg: bit(x.chg), scr: bit(x.scr), wifi: bit(x.wifi), loc: bit(x.loc) };
+  }).sort((a, b) => a.at - b.at);
+  if (!items.length) return json({ ok: true, next: TRK_INTERVAL });
+  const st = [];
+  let prev = d.bssid;
+  for (const x of items) {
+    // history = changes only: another access point, or anything that is not a plain heartbeat
+    if ((x.bssid && x.bssid !== prev) || x.ev !== "beat")
+      st.push(env.DB.prepare("INSERT INTO trk_hist(serial,at,bssid,rssi,battery,ev) VALUES(?,?,?,?,?,?)").bind(d.serial, x.at, x.bssid, x.rssi, x.bat, x.ev));
+    if (x.bssid) prev = x.bssid;
+  }
+  const L = items[items.length - 1], evs = items.filter((x) => x.ev !== "beat"), E = evs[evs.length - 1];
+  const B = items.filter((x) => x.bssid).pop();   // newest report that knew its access point
+  st.push(env.DB.prepare(`UPDATE trk SET app_ver=COALESCE(?,app_ver), last_at=?, dev_at=?, bssid=COALESCE(?,bssid), rssi=COALESCE(?,rssi), battery=COALESCE(?,battery), charging=?, screen=?, wifi=?, loc=?,
+    ev=COALESCE(?,ev), ev_at=COALESCE(?,ev_at) WHERE serial=?`).bind(clip(body.v, 20) || null, t, L.at, B ? B.bssid : null, B ? B.rssi : null, L.bat, L.chg, L.scr, L.wifi, L.loc, E ? E.ev : null, E ? E.at : null, d.serial));
+  if (Math.random() < 0.01) st.push(env.DB.prepare("DELETE FROM trk_hist WHERE at<?").bind(t - TRK_HIST_DAYS * 86400e3));
+  await env.DB.batch(st);
+  return json({ ok: true, next: TRK_INTERVAL });
+}
+
 async function publicApi(req, env, url, body) {
   const p = url.pathname, ip = ipOf(req);
+  if (p === "/api/t/report") return trackerReport(env, body);
   if (p === "/api/login") {
     // only failed tries count: a whole hub often shares one internet address
     if (await over(env, "login:" + ip, 20)) return bad("ใส่รหัสผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่", 429);

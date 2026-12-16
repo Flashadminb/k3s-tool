@@ -1,0 +1,35 @@
+// IDATA Tracker: tiny Android app that reports which Wi-Fi access point the device is on (see docs/ideas/wifi-tracker-app.md).
+// Plain Java, no libraries. Built and signed by GitHub Actions (.github/workflows/pages.yml); the signing key comes from
+// the TRACKER_KEYSTORE_B64 / TRACKER_KS_PASS secrets (env), never from the repo.
+plugins { id "com.android.application" version "8.13.2" }
+
+android {
+  namespace "th.flashbpl.idatatracker"
+  compileSdk 34
+  defaultConfig {
+    applicationId "th.flashbpl.idatatracker"
+    minSdk 21
+    // 28 on purpose: no background-location / foreground-service-type rules of newer targets; installed by adb only
+    targetSdk 28
+    versionCode Integer.parseInt(System.getenv("TRACKER_VERSION_CODE") ?: "1")
+    versionName "0.1." + (System.getenv("TRACKER_VERSION_CODE") ?: "1")
+  }
+  def ks = System.getenv("TRACKER_KEYSTORE")
+  signingConfigs {
+    release {
+      if (ks) {
+        storeFile file(ks)
+        storePassword System.getenv("TRACKER_KS_PASS")
+        keyAlias System.getenv("TRACKER_KS_ALIAS") ?: "tracker"
+        keyPassword System.getenv("TRACKER_KS_PASS")
+      }
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled false
+      signingConfig ks ? signingConfigs.release : signingConfigs.debug
+    }
+  }
+  lint { abortOnError false; checkReleaseBuilds false }
+}

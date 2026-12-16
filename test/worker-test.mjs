@@ -203,6 +203,28 @@ try {
   ok((await post("/api/devices", { serial: "bad serial!" }, nokC)).status === 400, "bad serial refused");
   ok((await req("/api/devices")).status === 401, "register not served without login");
   ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot delete from the register");
+
+  console.log("device tracker (made-up access point numbers)");
+  ok((await post("/api/tracker/enroll", { serial: "K3S0001" })).status === 401, "enrolling needs login");
+  r = await post("/api/tracker/enroll", { serial: "K3S0001" }, nokC);
+  const tk1 = r.j && r.j.key;
+  ok(r.status === 200 && tk1 && tk1.length >= 40 && /^http/.test(r.j.url), "a member's browser gets a key for the device");
+  ok((await post("/api/t/report", { key: "x".repeat(40), items: [{ ev: "beat" }] })).status === 404, "an unknown key is refused");
+  ok((await req("/api/t/report", { method: "POST", body: "key=" + tk1, type: "application/x-www-form-urlencoded" })).status === 415, "reports must be JSON");
+  r = await post("/api/t/report", { key: tk1, v: "0.1.1", items: [{ t: Date.now() - 1000, ev: "install", bssid: "aa:00:00:00:00:10", rssi: -55, bat: 80, chg: 0, scr: 1, wifi: 1, loc: 1 }] });
+  ok(r.status === 200 && r.j.next === 180, "the app reports without a login and is told every 3 minutes");
+  let tr = (await req("/api/tracker", { cookie: owner })).j;
+  ok(tr.length === 1 && tr[0].serial === "K3S0001" && tr[0].bssid === "AA:00:00:00:00:10" && tr[0].battery === 80 && tr[0].name === "BG 07" && tr[0].app_ver === "0.1.1" && !("key_hash" in tr[0]), "latest position shown with the device name, key not shown");
+  await post("/api/t/report", { key: tk1, items: [{ t: Date.now() - 500, ev: "beat", bssid: "AA:00:00:00:00:10", bat: 79 }] });
+  await post("/api/t/report", { key: tk1, items: [{ t: Date.now() - 400, ev: "beat", bssid: "02:00:00:00:00:00", bat: 78, loc: 0 }, { t: Date.now() - 300, ev: "ap", bssid: "AA:00:00:00:00:22", bat: 78 }, { t: Date.now() - 200, ev: "off", bat: 77 }] });
+  tr = (await req("/api/tracker", { cookie: nokC })).j[0];
+  ok(tr.bssid === "AA:00:00:00:00:22" && tr.ev === "off" && tr.battery === 77, "queued reports: newest wins, last event kept, hidden AP number ignored");
+  const hist = (await req("/api/tracker/hist?serial=K3S0001", { cookie: nokC })).j;
+  ok(hist.length === 3 && hist.map((h) => h.ev).join() === "off,ap,install", "history keeps changes only, not plain heartbeats");
+  const tk2 = (await post("/api/tracker/enroll", { serial: "K3S0001" }, owner)).j.key;
+  ok((await post("/api/t/report", { key: tk1, items: [{ ev: "beat" }] })).status === 404 && (await post("/api/t/report", { key: tk2, items: [{ ev: "beat" }] })).status === 200, "installing again replaces the key");
+  ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot remove a tracked device");
+  ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/tracker", { cookie: owner })).j.length === 0, "owner removes it");
   ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/devices", { cookie: owner })).j.length === 0, "owner deletes from the register");
 
   console.log("owner recovery");
@@ -231,7 +253,12 @@ try {
   ok((await page.textContent("#wifiSaved")).includes("Hub"), "Wi-Fi list arrives from the server on a fresh browser");
   // the device register shows devices connected from other computers, with their name and whether any computer can reach them
   await post("/api/devices", { serial: "K3S0042", name: "BG 07", model: "K3S", android: "12", hubKey: false }, nokC);
+  const tk3 = (await post("/api/tracker/enroll", { serial: "K3S0042" }, nokC)).j.key;
+  await post("/api/t/report", { key: tk3, items: [{ ev: "install", bssid: "AA:00:00:00:00:33", bat: 64, chg: 1 }] });
   await page.click("button[data-tab=records]");
+  await page.waitForFunction(() => document.getElementById("trkTable").textContent.includes("AA:00:00:00:00:33"), null, { timeout: 10000 });
+  const trkTxt = await page.textContent("#trkTable");
+  ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ชาร์จ") && trkTxt.includes("ลงแอป"), "tracker card lists the device: name, AP, battery, charging, last event");
   await page.waitForFunction(() => document.getElementById("regList").textContent.includes("BG 07"), null, { timeout: 10000 });
   const reg = await page.textContent("#regList");
   ok(reg.includes("K3S0042") && reg.includes("คอมเดียว") && reg.includes("ในระบบ") && reg.includes("โดย nok"), "register lists cloud devices: name, key status, who connected last");

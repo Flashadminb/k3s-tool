@@ -615,6 +615,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
           <button data-act="logcat">บันทึก log ส่งไอที</button>
           <button data-act="apk">ติดตั้ง / อัปเดต APK</button>
           <button data-act="wall">ส่งรูปหน้าจอ</button>
+          <button class="login-only" data-act="tracker" title="ลงแอปที่ส่งว่าเครื่องเกาะ Wi-Fi ตัวไหน ทุก 3 นาที (ดูที่ ประวัติ > ติดตามเครื่อง)">📍 ลงแอปติดตาม (ทดลอง)</button>
         </div>
         <div class="row" style="margin-top:8px"><label>ความยาววิดีโอ <select id="recSec"><option value="10">10 วินาที</option><option value="30" selected>30 วินาที</option><option value="60">1 นาที</option><option value="180">3 นาที (สูงสุด)</option></select></label></div>
         <div class="list" id="kbBox" hidden style="margin-top:8px"></div>
@@ -859,6 +860,12 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     </div>
   </section>
 <section class="tab" id="tab-records" hidden>
+    <div class="card login-only">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">📍 ติดตามเครื่อง (ทดลอง)</h2><button data-act="trkLoad">อัปเดต</button></div>
+      <div class="mut">เครื่องที่ลงแอปติดตามจะส่งว่าเกาะ Wi-Fi (AP) ตัวไหน ทุก 3 นาที · เงียบเกิน 6 นาที = ปิดเครื่อง แบตหมด หลุด Wi-Fi หรือออกนอกคลัง (เดา ไม่ยืนยัน) · ชื่อ AP/โซน มาในขั้นถัดไป</div>
+      <div class="mut" id="trkSum" style="margin-top:6px"></div>
+      <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>AP (MAC)</th><th>แบต</th><th>ส่งล่าสุด</th><th>เหตุการณ์ล่าสุด</th><th></th></tr></thead><tbody id="trkTable"></tbody></table></div>
+    </div>
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">ทะเบียนเครื่อง</h2><button data-act="regCsv">โหลดเป็น Excel (CSV)</button></div>
       <div class="mut">ทุกเครื่องที่เคยเสียบคอมนี้ <span class="login-only">รวมกับทุกเครื่องที่เคยต่อเว็บนี้จากคอมไหนก็ได้ (☁ ในระบบ) · <b>✓ ต่อได้ทุกคอม</b> = กด Allow กับกุญแจของฮับแล้ว · <b>⚠ คอมเดียว</b> = ปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้ อย่าล็อกปิด Settings</span></div>

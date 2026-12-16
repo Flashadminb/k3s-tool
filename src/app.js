@@ -2822,6 +2822,115 @@ function renderHistory() {
 /* =====================================================================
    Button actions
    ===================================================================== */
+/* ---------- device tracker (ทดลอง · docs/ideas/wifi-tracker-app.md) ----------
+ * The IDATA Tracker app (tracker-app/, built into the site as /tracker/idata-tracker.apk) reports every 3 minutes
+ * which Wi-Fi access point the device is on. Installing it here also gives it what it needs: location permission
+ * (Android requires it to read the access point), location switched on, no battery-saver stop, and this device's
+ * own key from the server. Nothing here locks the device or touches MDM / iLauncher. */
+const TRK_PKG = "th.flashbpl.idatatracker";
+async function trackerApk() {
+  const r = await fetch("/tracker/idata-tracker.apk", { cache: "no-store", credentials: "same-origin" });
+  const b = r.ok ? await r.blob() : null;
+  if (!b || b.size < 5000 || /html/.test(b.type)) throw new Error("ยังไม่มีไฟล์แอปติดตามในเว็บ (ระบบสร้างแอปตอนอัปเดตเว็บ) ลองใหม่อีกครั้งภายหลัง");
+  return new File([b], "IDATA-Tracker.apk", { type: "application/vnd.android.package-archive" });
+}
+async function trackerInstall() {
+  await run("ลงแอปติดตาม", async (job) => {
+    const file = await trackerApk();
+    const ts = await pickDevices("ลงแอปติดตามเครื่อง (ทดลอง)\nลงแอป + ให้สิทธิ์อ่าน Wi-Fi + เปิด Location + ไม่ให้ระบบประหยัดแบตปิดแอป\nแอปจะส่งว่าเครื่องเกาะ AP ไหน ทุก 3 นาที (ไม่เก็บ GPS หรือข้อมูลส่วนตัว)");
+    if (!ts.length) return false;
+    ts.forEach((d) => { if (!job.devs.includes(d)) { d.stopped = false; job.devs.push(d); } });
+    const t0 = Date.now(), fails = [], done = [];
+    await Promise.all(ts.map(async (d) => {
+      const lock = !d.busy; if (lock) d.busy = "ลงแอปติดตาม";
+      try {
+        const tmp = "/data/local/tmp/idata-tracker.apk";
+        setStatus(d, { title: "ส่งไฟล์แอป", big: "…", ring: 30 });
+        await d.push(file, tmp);
+        setStatus(d, { title: "กำลังติดตั้ง", big: "…", ring: 60 });
+        let r = await d.sh(`pm install -r ${tmp}`);
+        // built with another signing key (no fixed key set yet): remove the old copy, then install
+        if (!/Success/i.test(r.out) && /UPDATE_INCOMPATIBLE|signatures do not match|INCONSISTENT_CERTIFICATES/i.test(r.out + r.err)) {
+          await d.sh(`pm uninstall ${TRK_PKG}`);
+          r = await d.sh(`pm install -r ${tmp}`);
+        }
+        await d.sh(`rm -f ${tmp}`);
+        if (!/Success/i.test(r.out)) throw new Error((r.out + r.err).trim() || "install failed");
+        setStatus(d, { title: "ให้สิทธิ์ + เปิด Location", big: "…", ring: 80 });
+        const P = TRK_PKG;
+        await d.sh([`pm grant ${P} android.permission.ACCESS_FINE_LOCATION`, `pm grant ${P} android.permission.ACCESS_COARSE_LOCATION`,
+          `dumpsys deviceidle whitelist +${P}`, `cmd appops set ${P} RUN_IN_BACKGROUND allow`, `cmd appops set ${P} RUN_ANY_IN_BACKGROUND allow`,
+          "settings put global wifi_sleep_policy 2", "settings put secure location_mode 3", "cmd location set-location-enabled true"].map((c) => c + " >/dev/null 2>&1").join("; "));
+        const loc = ((await d.sh("settings get secure location_mode")).out || "").trim();
+        const en = await auth.apiPost("/api/tracker/enroll", { serial: d.serial });
+        await d.sh(`am start -n ${P}/.MainActivity --es url ${q(en.url)} --es key ${q(en.key)}`);
+        if (loc === "0") log(`⚠️ ${label(d)}: เปิด Location ไม่ได้ (อาจถูกล็อกโดยระบบบริษัท) แอปจะอ่าน AP ไม่ได้ · เปิดเองที่เครื่อง หรือถาม Flash IT`);
+        setStatus(d, { title: "รอแอปส่งข้อมูล", big: "…", ring: 90 });
+        done.push(d);
+      } catch (e) { fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "ลงแอปติดตามไม่ได้", err: true, done: true }); }
+      finally { if (lock && d.busy === "ลงแอปติดตาม") d.busy = null; }
+    }));
+    // the app sends its first report as soon as it opens: wait for it (up to 40 s)
+    let seen = new Map();
+    for (let i = 0; i < 8 && done.length && seen.size < done.length; i++) {
+      await sleep(5000);
+      try { for (const x of await auth.apiGet("/api/tracker")) if (x.last_at >= t0) seen.set(x.serial, x); } catch (e) {}
+    }
+    for (const d of done) {
+      const x = seen.get(d.serial);
+      if (!x) { log(`⚠️ ${label(d)}: ลงแอปแล้ว แต่ยังไม่ได้รับข้อมูลจากเครื่อง (เครื่องต่อ Wi-Fi/เน็ตอยู่ไหม?) · ดูที่ ประวัติ > ติดตามเครื่อง อีกครั้งในไม่กี่นาที`); setStatus(d, { title: "ยังไม่ส่งข้อมูล", err: true, done: true }); continue; }
+      log(`${label(d)}: ลงแอปติดตามแล้ว ✓ ส่งข้อมูลได้ · ${x.bssid ? "AP " + x.bssid : x.loc === 0 ? "Location ปิด อ่าน AP ไม่ได้" : "ยังอ่าน AP ไม่ได้ (ไม่ได้ต่อ Wi-Fi?)"}`);
+      setStatus(d, { title: "ติดตามแล้ว", big: "✓", ring: 100, done: true });
+    }
+    renderDevices();
+    trkList = null;
+    if (fails.length) throw new Error(fails.join("\n"));
+  }, "INSTALL");
+}
+
+let trkList = null, trkAt = 0;
+const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
+function trkAgo(t) {
+  if (!t) return "-";
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? "เมื่อกี้" : m < 60 ? m + " นาทีที่แล้ว" : m < 1440 ? Math.floor(m / 60) + " ชม. " + (m % 60) + " น." : Math.floor(m / 1440) + " วันที่แล้ว";
+}
+async function trkLoad(force) {
+  const box = $("trkTable");
+  if (!box || auth.me.role === "local") return;
+  if (!force && trkList && Date.now() - trkAt < 30000) return trkRender();
+  try { trkList = await auth.apiGet("/api/tracker"); trkAt = Date.now(); } catch (e) { $("trkSum").textContent = "โหลดไม่ได้: " + e.message; return; }
+  trkRender();
+}
+function trkRender() {
+  const box = $("trkTable");
+  if (!box || !trkList) return;
+  const silent = (x) => Date.now() - (x.last_at || 0) > 6 * 60000;     // 2 missed heartbeats
+  const rows = [...trkList].sort((a, b) => (silent(b) - silent(a)) || (b.last_at || 0) - (a.last_at || 0));
+  $("trkSum").textContent = trkList.length ? `${trkList.length} เครื่อง · ส่งข้อมูลอยู่ ${trkList.filter((x) => !silent(x)).length} · เงียบเกิน 6 นาที ${trkList.filter(silent).length}` : "ยังไม่มีเครื่องที่ลงแอปติดตาม (เครื่อง > เครื่องมือ > ลงแอปติดตาม)";
+  box.replaceChildren(...rows.map((x) => {
+    const name = st.nameOf(x.serial) || x.name || x.model || "เครื่อง";
+    const state = silent(x) ? el("span", { class: "tag warn", text: "🔴 เงียบ" }) : x.charging ? el("span", { class: "tag ok", text: "🔌 ชาร์จ" }) : x.screen === 0 ? el("span", { class: "tag", text: "💤 จอดับ" }) : el("span", { class: "tag ok", text: "🟢 ใช้งาน" });
+    const ap = x.loc === 0 ? "Location ปิด" : x.wifi === 0 ? "Wi-Fi ปิด" : x.bssid || "-";
+    const ev = x.ev ? `${TRK_EV[x.ev] || x.ev} · ${trkAgo(x.ev_at)}` : "-";
+    const tr = el("tr", {},
+      el("td", {}, el("b", { text: name }), el("div", { class: "mut", text: x.serial.slice(-6) + (x.app_ver ? " · v" + x.app_ver : "") })),
+      el("td", {}, state),
+      el("td", { text: ap, title: x.rssi != null ? "สัญญาณ " + x.rssi + " dBm" : "" }),
+      el("td", { text: x.battery != null ? x.battery + "%" : "-" }),
+      el("td", { text: trkAgo(x.last_at), title: x.last_at ? new Date(x.last_at).toLocaleString("th-TH") : "" }),
+      el("td", { text: ev }),
+      el("td", {}, el("button", { text: "ประวัติ", onclick: () => trkHist(x, name) })));
+    return tr;
+  }));
+}
+async function trkHist(x, name) {
+  let h = [];
+  try { h = await auth.apiGet("/api/tracker/hist?serial=" + encodeURIComponent(x.serial)); } catch (e) { return log("โหลดประวัติไม่ได้: " + e.message); }
+  const lines = h.slice(0, 40).map((r) => `${new Date(r.at).toLocaleString("th-TH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${TRK_EV[r.ev] || r.ev}${r.bssid ? " · AP " + r.bssid : ""}${r.battery != null ? " · แบต " + r.battery + "%" : ""}`);
+  await confirmBox(`ประวัติ ${name} (${x.serial.slice(-6)}) · เก็บ 14 วัน เฉพาะตอนเปลี่ยน\n\n${lines.join("\n") || "ยังไม่มี"}`);
+}
+
 const actions = {
   // connecting a new device never locks or marks the devices already on the stage
   connect: () => run("เชื่อมต่อเครื่องใหม่", connectNew, null, { free: true }),
@@ -3047,6 +3156,8 @@ const actions = {
     download(head + r.out, `log-${d.serial.slice(-6)}-${stamp()}.txt`, "text/plain");
   }),
   apk: () => $("apkFile").click(),
+  tracker: () => trackerInstall(),
+  trkLoad: () => trkLoad(true),
   wall: () => $("wallFile").click(),
   reset: () => run("รีเซ็ตเครื่อง", async () => {
     const d = cur();
@@ -3544,7 +3655,7 @@ function showTab(name) {
   if (name === "wifi" && all().length) renderWifiNow().catch(() => {});
   if (name === "apps") renderApps(devices.get(selected));
   if (name === "files") openFilesTab();
-  if (name === "records") renderRegistry();
+  if (name === "records") { renderRegistry(); trkLoad(); }
   if (name === "home") renderRecent();
 }
 

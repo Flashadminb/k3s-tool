@@ -19,6 +19,15 @@
           "src/index.html"
         ],
         "createdAt": "2026-11-28T08:29:57.374Z"
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "docs/ideas/wifi-tracker-app/mockup.html"
+        ],
+        "createdAt": "2026-12-16T07:00:28.995Z",
+        "reason": "Claude: mockup copies the shipped app background from docs/ideas/home-hub/mockup.html so it matches the live site"
       }
     ]
   }

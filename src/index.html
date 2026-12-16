@@ -260,6 +260,9 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 .regid{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .regtags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.regtags .tag{margin-left:0}
 .regmeta{font-size:13px;overflow-wrap:anywhere}
+.regmacs{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.regmac b{font-family:ui-monospace,Consolas,monospace;font-weight:600;color:var(--tx)}
+.regmac{white-space:nowrap}.regmac .mut{font-size:inherit}
+.regmac .mini{padding:0 6px;min-height:0;line-height:1.6;margin-left:4px;font-size:12px}
 .tag.warn{background:var(--warnbg);color:var(--warn)}
 .tblwrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:12px;padding:4px 8px}
 #screenImg{max-width:100%;max-height:60vh;border:1px solid var(--line);border-radius:12px;display:block;margin:10px auto;cursor:crosshair;user-select:none;-webkit-user-drag:none}
@@ -859,7 +862,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">ทะเบียนเครื่อง</h2><button data-act="regCsv">โหลดเป็น Excel (CSV)</button></div>
       <div class="mut">ทุกเครื่องที่เคยเสียบคอมนี้ <span class="login-only">รวมกับทุกเครื่องที่เคยต่อเว็บนี้จากคอมไหนก็ได้ (☁ ในระบบ) · <b>✓ ต่อได้ทุกคอม</b> = กด Allow กับกุญแจของฮับแล้ว · <b>⚠ คอมเดียว</b> = ปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้ อย่าล็อกปิด Settings</span></div>
-      <div class="row" style="margin-top:8px;gap:8px"><input id="regFind" type="search" placeholder="ค้นหาชื่อ / รหัส / รุ่น" style="flex:1;min-width:0"><span class="mut" id="regSum"></span></div>
+      <div class="row" style="margin-top:8px;gap:8px"><input id="regFind" type="search" placeholder="ค้นหาชื่อ / รหัส / รุ่น / MAC" style="flex:1;min-width:0"><span class="mut" id="regSum"></span></div>
       <div class="reglist" id="regList"></div>
     </div>
     <div class="card">

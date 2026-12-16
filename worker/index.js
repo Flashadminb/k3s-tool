@@ -95,8 +95,16 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS devices(serial TEXT PRIMARY KEY, name TEXT, model TEXT, android TEXT, battery TEXT, storage TEXT, flash TEXT, field_lock TEXT, hub_key INTEGER, first_seen INTEGER, last_seen INTEGER, last_user TEXT, last_ip TEXT)`
 ];
 let schemaReady = null;
+// columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
+const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"] };
+async function addColumns(env) {
+  for (const [t, cols] of Object.entries(ADDED)) {
+    const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((r) => r.name));
+    for (const c of cols) if (!have.has(c.split(" ")[0])) await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c}`).run();
+  }
+}
 function ensureSchema(env) {
-  if (!schemaReady) schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { schemaReady = null; throw e; });
+  if (!schemaReady) schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).then(() => addColumns(env)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 const one = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).first();
@@ -399,20 +407,35 @@ async function api(req, env, url, s, body) {
     return json({ ok: true });
   }
   if (p === "/api/devices" && m === "GET")
-    return json(await many(env, "SELECT serial, name, model, android, battery, storage, flash, field_lock, hub_key, first_seen, last_seen, last_user FROM devices ORDER BY last_seen DESC LIMIT 1000"));
+    return json(await many(env, "SELECT serial, name, model, android, battery, storage, flash, field_lock, hub_key, first_seen, last_seen, last_user, wifi_mac, wifi_mac_used, mac_seen_at, mac_hist FROM devices ORDER BY last_seen DESC LIMIT 1000"));
   if (p === "/api/devices" && m === "POST") {
     const serial = String(body.serial || "");
     if (!/^[\w.:-]{1,64}$/.test(serial)) return bad("รหัสเครื่องไม่ถูกต้อง");
     if (await limited(env, "dev:" + s.user_id, 600, 3600)) return bad("ส่งข้อมูลเครื่องถี่เกินไป", 429);
     const hub = body.hubKey === true ? 1 : body.hubKey === false ? 0 : null;
     const t = now();
-    await exec(env, `INSERT INTO devices(serial,name,model,android,battery,storage,flash,field_lock,hub_key,first_seen,last_seen,last_user,last_ip) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    // Wi-Fi MAC numbers: only well-formed ones, and only when read later than what is kept (an old computer cannot
+    // put back an older number); a changed "used to connect" number moves the old one into the history
+    const mac = (v) => { const x = String(v || "").toUpperCase(); return /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(x) && x !== "02:00:00:00:00:00" ? x : null; };
+    let wMac = mac(body.wifiMac), wUsed = mac(body.wifiMacUsed), seen = Number(body.macSeenAt) || 0, hist = null;
+    if (seen > t + 86400000) seen = t;
+    if ((wMac || wUsed) && seen) {
+      const ex = await one(env, "SELECT wifi_mac_used, mac_seen_at, mac_hist FROM devices WHERE serial=?", serial);
+      if (ex && ex.mac_seen_at && seen < ex.mac_seen_at) wMac = wUsed = null;
+      else if (ex && wUsed && ex.wifi_mac_used && ex.wifi_mac_used !== wUsed) {
+        let h = []; try { h = JSON.parse(ex.mac_hist || "[]"); } catch (e) {}
+        hist = JSON.stringify([{ mac: ex.wifi_mac_used, until: seen }, ...(Array.isArray(h) ? h : []).filter((x) => x && x.mac !== wUsed)].slice(0, 10));
+      }
+    } else wMac = wUsed = null;
+    if (!wMac && !wUsed) seen = 0;
+    await exec(env, `INSERT INTO devices(serial,name,model,android,battery,storage,flash,field_lock,hub_key,first_seen,last_seen,last_user,last_ip,wifi_mac,wifi_mac_used,mac_seen_at,mac_hist) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(serial) DO UPDATE SET name=COALESCE(excluded.name,name), model=COALESCE(excluded.model,model), android=COALESCE(excluded.android,android),
       battery=COALESCE(excluded.battery,battery), storage=COALESCE(excluded.storage,storage), flash=COALESCE(excluded.flash,flash),
       field_lock=COALESCE(excluded.field_lock,field_lock), hub_key=COALESCE(excluded.hub_key,hub_key), last_seen=excluded.last_seen,
-      last_user=excluded.last_user, last_ip=excluded.last_ip`,
+      last_user=excluded.last_user, last_ip=excluded.last_ip, wifi_mac=COALESCE(excluded.wifi_mac,wifi_mac), wifi_mac_used=COALESCE(excluded.wifi_mac_used,wifi_mac_used),
+      mac_seen_at=COALESCE(excluded.mac_seen_at,mac_seen_at), mac_hist=COALESCE(excluded.mac_hist,mac_hist)`,
       serial, clip(body.name, 60) || null, clip(body.model, 60) || null, clip(body.android, 20) || null, clip(body.battery, 40) || null,
-      clip(body.storage, 40) || null, clip(body.flash, 80) || null, clip(body.fieldLock, 40) || null, hub, t, t, s.username, ipOf(req));
+      clip(body.storage, 40) || null, clip(body.flash, 80) || null, clip(body.fieldLock, 40) || null, hub, t, t, s.username, ipOf(req), wMac, wUsed, seen || null, hist);
     return json({ ok: true });
   }
   if (p === "/api/devices" && m === "DELETE") {

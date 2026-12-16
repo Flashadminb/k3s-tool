@@ -187,6 +187,19 @@ try {
   ok(dv.length === 1 && dv[0].name === "BG 07" && dv[0].battery === "80%" && dv[0].hub_key === 0 && dv[0].last_user === "boss", "fields merged, unknown key status keeps the old one, last user kept");
   await post("/api/devices", { serial: "K3S0001", hubKey: true }, nokC);
   ok((await req("/api/devices", { cookie: owner })).j[0].hub_key === 1, "key status updated when known");
+  // Wi-Fi MAC (made-up numbers): kept, the "used to connect" one moves to the history when it changes, an older read never wins
+  await post("/api/devices", { serial: "K3S0001", wifiMac: "a0:b1:c2:00:00:01", wifiMacUsed: "DA:00:00:00:00:01", macSeenAt: 1000 }, nokC);
+  dv = (await req("/api/devices", { cookie: owner })).j[0];
+  ok(dv.wifi_mac === "A0:B1:C2:00:00:01" && dv.wifi_mac_used === "DA:00:00:00:00:01" && dv.mac_seen_at === 1000, "Wi-Fi MAC kept in capitals");
+  await post("/api/devices", { serial: "K3S0001", battery: "70%" }, owner);
+  ok((await req("/api/devices", { cookie: owner })).j[0].wifi_mac === "A0:B1:C2:00:00:01", "an update without MAC keeps it");
+  await post("/api/devices", { serial: "K3S0001", wifiMac: "A0:B1:C2:00:00:01", wifiMacUsed: "DE:00:00:00:00:02", macSeenAt: 2000 }, nokC);
+  dv = (await req("/api/devices", { cookie: owner })).j[0];
+  ok(dv.wifi_mac_used === "DE:00:00:00:00:02" && JSON.parse(dv.mac_hist)[0].mac === "DA:00:00:00:00:01", "changed connect MAC: old one kept in history");
+  await post("/api/devices", { serial: "K3S0001", wifiMacUsed: "DA:00:00:00:00:01", macSeenAt: 1500 }, owner);
+  ok((await req("/api/devices", { cookie: owner })).j[0].wifi_mac_used === "DE:00:00:00:00:02", "an older read does not put back an old number");
+  await post("/api/devices", { serial: "K3S0001", wifiMac: "02:00:00:00:00:00", wifiMacUsed: "nonsense", macSeenAt: 3000 }, owner);
+  ok((await req("/api/devices", { cookie: owner })).j[0].wifi_mac === "A0:B1:C2:00:00:01", "hidden/bad MAC values are not stored");
   ok((await post("/api/devices", { serial: "bad serial!" }, nokC)).status === 400, "bad serial refused");
   ok((await req("/api/devices")).status === 401, "register not served without login");
   ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot delete from the register");

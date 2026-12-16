@@ -38,6 +38,7 @@ stub("dumpsys", `case "$1" in
  activity) case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
  account) [ "$(cat "${join(ROOT, "g-")}$SERIAL" 2>/dev/null)" = done ] && echo "  Account {name=hub@example.com, type=com.google}";;
  device_policy) echo "  Device Owner: admin=ComponentInfo{com.mdm.agent/com.mdm.agent.Admin} package=com.mdm.agent";;
+ wifi) printf '  mFactoryMacAddress: a0:b1:c2:00:00:0%s\\n  mWifiInfo SSID: "Hub", BSSID: 11:22:33:44:55:66, MAC: da:00:00:00:00:01, Supplicant state: COMPLETED\\n' "\${SERIAL#TESTSERIAL00}";;
  power) [ -f "${join(ROOT, "awake-")}$SERIAL" ] && echo "  mWakefulness=Awake" || echo "  mWakefulness=Asleep";;
 esac`);
 stub("svc", `echo "svc $*" >> "${join(ROOT, "calls.log")}"`);
@@ -202,7 +203,9 @@ ok(await page.isVisible("#homeNone"), "no match says so");
 await page.fill("#homeSearch", "ค้างโลโก้");
 await page.click("#tab-home .htile:not([hidden])");
 ok(await page.isVisible("#tab-apps") && await page.$eval("button[data-act=bootFix]", (b) => b.classList.contains("hflash")), "tile goes to the apps tab and makes the boot fix button glow");
-ok(!(await page.isVisible("#dlg:not([hidden])")) && await page.isHidden("#busy"), "tile only navigates, starts no job");
+// the apps tab may start loading its app list by itself: only the boot fix (or any question) would be wrong here
+ok(!(await page.isVisible("#dlg:not([hidden])")) && !(await page.textContent("#busy")).includes("ซ่อมเครื่องค้างโลโก้"), "tile only navigates, starts no job");
+await idle();
 await page.click("button[data-tab=home]"); await page.fill("#homeSearch", "ไม่เจอเครื่อง");
 await page.click("#tab-home .htile:not([hidden])");
 ok(await page.isVisible('.gpage[data-g="fix"]'), "'web cannot find device' opens the guide's connect topic");
@@ -332,6 +335,14 @@ await page.click("button[data-tab=records]");
 const rows = await page.$$eval("#histTable tr", (t) => t.length);
 ok(rows === 5, "5 history rows (3 deletes + queue test delete + cache): " + rows);
 ok((await page.textContent("#regList")).includes("TESTSERIAL001"), "device registry has the device");
+{ const reg = await page.textContent("#regList");
+  ok(reg.includes("A0:B1:C2:00:00:01") && reg.includes("DA:00:00:00:00:01"), "register shows the Wi-Fi MAC (real + used to connect)");
+  await page.fill("#regFind", "a0b1c2000001");
+  ok((await page.textContent("#regList")).includes("TESTSERIAL001") && !(await page.textContent("#regList")).includes("TESTSERIAL002"), "register search finds a MAC typed without colons");
+  await page.fill("#regFind", "");
+  const [rc] = await Promise.all([page.waitForEvent("download"), click("regCsv")]);
+  const rtxt = readFileSync(await rc.path(), "utf8");
+  ok(rtxt.includes("MAC จริง") && rtxt.includes("A0:B1:C2:00:00:01"), "register CSV has the MAC columns"); }
 const [csv] = await Promise.all([page.waitForEvent("download"), click("histCsv")]);
 ok(readFileSync(await csv.path(), "utf8").startsWith("﻿เวลา"), "history CSV has BOM + Thai header");
 

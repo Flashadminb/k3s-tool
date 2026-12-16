@@ -1395,7 +1395,39 @@ async function loadInfo(d) {
     flash: i.flash.map((f) => f.ver || f.pkg).join(", "),
     flashMain: (flashMain(d) || {}).ver || ""
   });
+  await readWifiMac(d).catch((e) => log(`Wi-Fi MAC ${label(d)}: อ่านไม่ได้ (${e.message})`));
   renderRegistry();
+}
+
+/* ---------- Wi-Fi MAC: kept in the device register so IT can find a lost device in the Wi-Fi system ---------- */
+// "02:00:00:00:00:00" is what Android shows when it hides the number; a locally administered address (2nd bit of the
+// first byte set) is a random one Android made up, never the device's own
+const macOf = (t) => { const m = String(t || "").match(/([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i); return m ? m[1].toUpperCase() : ""; };
+const macBad = (m) => !m || m === "02:00:00:00:00:00" || m === "00:00:00:00:00:00";
+const macRandom = (m) => (parseInt(m.slice(0, 2), 16) & 2) === 2;
+function parseMacs(own, factory, info) {
+  const used = macOf((String(info || "").match(/\bMAC:\s*([0-9a-f:]{17})/i) || [])[1]);
+  const fac = macOf(factory), sys = macOf(own);
+  const real = [fac, sys].find((m) => !macBad(m) && !macRandom(m)) || "";
+  return { real, used: macBad(used) ? "" : used };
+}
+async function readWifiMac(d) {
+  // read only: the interface address, Android's own record of the factory number, and the Wi-Fi it is on now
+  const own = (await d.sh("cat /sys/class/net/wlan0/address 2>/dev/null; ip link show wlan0 2>/dev/null | grep -m1 ether")).out;
+  const factory = (await d.sh("dumpsys wifi 2>/dev/null | grep -i -m1 'factory.\\?mac'")).out;
+  const info = (await d.sh("dumpsys wifi 2>/dev/null | grep -m1 mWifiInfo")).out;
+  const { real, used } = parseMacs(own, factory, info);
+  // the raw text goes in the log, so a model that answers differently can be checked against IT's Wi-Fi system
+  log(`Wi-Fi MAC ${label(d)} · จริง: ${real || "อ่านไม่ได้"} · ใช้ต่อ Wi-Fi: ${used || "ยังไม่ได้ต่อ / อ่านไม่ได้"}` +
+    ` · ค่าดิบ: [${own.trim().replace(/\s+/g, " ").slice(0, 80)}] [${factory.trim().slice(0, 80)}] [${(macOf(info) && (info.match(/MAC:\s*\S+/) || [""])[0]) || "-"}]`);
+  const reg = st.registry()[d.serial] || {}, now = Date.now(), upd = { macTried: now };
+  if (real) upd.wifiMac = real;
+  if (used) {
+    upd.wifiMacUsed = used;
+    if (reg.wifiMacUsed && reg.wifiMacUsed !== used) upd.macHist = [{ mac: reg.wifiMacUsed, until: now }, ...(reg.macHist || [])].slice(0, 10);
+  }
+  if (real || used) upd.macSeenAt = now;
+  st.updateRegistry(d.serial, upd);
 }
 
 function frpText(f) {
@@ -2697,7 +2729,7 @@ st.onRegistry((serial) => {
     cloudPush.delete(serial);
     const r = st.registry()[serial] || {}, d = devices.get(serial);
     auth.apiPost("/api/devices", { serial, name: st.nameOf(serial) || r.name || "", model: r.model, android: r.android, battery: r.battery,
-      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null })
+      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, wifiMac: r.wifiMac, wifiMacUsed: r.wifiMacUsed, macSeenAt: r.macSeenAt, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null })
       .then(() => { cloudAt = 0; if (!$("tab-records").hidden) renderRegistry(); }).catch(() => {});
   }, 2500));
 });
@@ -2709,14 +2741,39 @@ async function loadCloudDevs() {
 function registryRows() {
   const local = st.registry(), byS = new Map();
   for (const c of cloudDevs) byS.set(c.serial, { serial: c.serial, name: c.name, model: c.model, android: c.android, battery: c.battery, storage: c.storage,
-    flash: c.flash, fieldLock: c.field_lock, hubKey: c.hub_key === 1 ? true : c.hub_key === 0 ? false : null, lastSeen: c.last_seen, firstSeen: c.first_seen, lastUser: c.last_user, cloud: true });
+    flash: c.flash, fieldLock: c.field_lock, hubKey: c.hub_key === 1 ? true : c.hub_key === 0 ? false : null, lastSeen: c.last_seen, firstSeen: c.first_seen, lastUser: c.last_user,
+    wifiMac: c.wifi_mac || undefined, wifiMacUsed: c.wifi_mac_used || undefined, macSeenAt: c.mac_seen_at || undefined, macHist: jsonList(c.mac_hist), cloud: true });
   for (const x of Object.values(local)) {
     const c = byS.get(x.serial);
-    byS.set(x.serial, { ...(c || {}), ...x, lastSeen: Math.max(x.lastSeen || 0, (c && c.lastSeen) || 0), here: true, hereSeen: x.lastSeen,
-      lastUser: c && c.lastSeen > (x.lastSeen || 0) ? c.lastUser : (c && c.lastUser) || "", cloud: !!c, hubKey: c ? c.hubKey : null });
+    const row = { ...(c || {}), ...x, lastSeen: Math.max(x.lastSeen || 0, (c && c.lastSeen) || 0), here: true, hereSeen: x.lastSeen,
+      lastUser: c && c.lastSeen > (x.lastSeen || 0) ? c.lastUser : (c && c.lastUser) || "", cloud: !!c, hubKey: c ? c.hubKey : null };
+    // the Wi-Fi numbers read most recently win, whichever computer read them; old numbers from both lists are kept
+    if (c && (c.macSeenAt || 0) > (x.macSeenAt || 0)) { row.wifiMac = c.wifiMac || x.wifiMac; row.wifiMacUsed = c.wifiMacUsed; row.macSeenAt = c.macSeenAt; }
+    const hist = new Map();
+    for (const h of [...(x.macHist || []), ...((c && c.macHist) || [])]) if (h && h.mac && h.mac !== row.wifiMacUsed && !hist.has(h.mac)) hist.set(h.mac, h);
+    row.macHist = [...hist.values()].sort((a, b) => (b.until || 0) - (a.until || 0)).slice(0, 10);
+    byS.set(x.serial, row);
   }
   for (const d of all()) if (byS.has(d.serial) && typeof d.hubKey === "boolean") byS.get(d.serial).hubKey = d.hubKey;
   return [...byS.values()].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+}
+function jsonList(t) { try { const v = JSON.parse(t || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+// a MAC can be typed with or without ":" (or "-") and still be found
+function regMatch(x, q2) {
+  const hay = [st.nameOf(x.serial), x.name, x.serial, x.model, x.wifiMac, x.wifiMacUsed, ...(x.macHist || []).map((h) => h.mac)].map((v) => String(v || "").toLowerCase());
+  const bare = q2.replace(/[:\-\s]/g, "");
+  return hay.some((v) => v.includes(q2) || (bare.length >= 2 && v.replace(/[:-]/g, "").includes(bare)));
+}
+function macLine(x) {
+  const copy = (m) => el("button", { class: "mini", text: "📋", title: "คัดลอก " + m, onclick: () => navigator.clipboard.writeText(m).then(() => log("คัดลอก MAC " + m + " แล้ว")).catch(() => log("คัดลอกไม่ได้ · MAC " + m)) });
+  const part = (label, m, none) => el("span", { class: "regmac" }, label + " ", m ? el("b", { text: m }) : el("span", { class: "mut", text: none }), m ? copy(m) : null);
+  const tried = x.macTried || x.macSeenAt;
+  const hist = (x.macHist || []).length ? "เลขที่เคยใช้ต่อ: " + x.macHist.map((h) => h.mac + (h.until ? " (ถึง " + fmtTime(h.until) + ")" : "")).join(", ") : "";
+  return el("div", { class: "mut regmeta regmacs", title: hist },
+    part("MAC จริง", x.wifiMac, tried ? "อ่านไม่ได้" : "ยังไม่ได้อ่าน (เสียบอีกครั้ง)"),
+    part("MAC ที่ใช้ต่อ Wi-Fi", x.wifiMacUsed, tried ? "ยังไม่ได้ต่อ Wi-Fi / อ่านไม่ได้" : "ยังไม่ได้อ่าน"),
+    x.macSeenAt ? el("span", { text: "อ่านเมื่อ " + fmtTime(x.macSeenAt) }) : null,
+    hist ? el("span", { text: "เคยใช้ " + x.macHist.length + " เลข", title: hist }) : null);
 }
 function renderRegistry() {
   const box = $("regList");
@@ -2724,7 +2781,7 @@ function renderRegistry() {
   if (!$("tab-records").hidden && auth.me.role !== "local" && Date.now() - cloudAt >= 10000) loadCloudDevs().then(() => renderRegistry());
   const rows = registryRows();
   const q2 = ($("regFind") ? $("regFind").value : "").trim().toLowerCase();
-  const shown = q2 ? rows.filter((x) => [st.nameOf(x.serial), x.name, x.serial, x.model].some((v) => String(v || "").toLowerCase().includes(q2))) : rows;
+  const shown = q2 ? rows.filter((x) => regMatch(x, q2)) : rows;
   const login = auth.me.role !== "local";
   $("regSum").textContent = rows.length ? `${rows.length} เครื่อง` + (login ? ` · ต่อได้ทุกคอม ${rows.filter((x) => x.hubKey === true).length} · ต่อได้คอมเดียว ${rows.filter((x) => x.hubKey === false).length}` : "") : "";
   box.replaceChildren(...(shown.length ? shown.map((x) => {
@@ -2748,6 +2805,7 @@ function renderRegistry() {
         el("div", { class: "regid", text: x.serial }),
         el("div", { class: "regtags" }, key, lock, ...where),
         el("div", { class: "mut regmeta", text: meta }),
+        macLine(x),
         el("div", { class: "mut regmeta", text: seen })),
       del);
   }) : [el("div", { class: "mut", style: "padding:10px", text: rows.length ? "ไม่เจอเครื่องที่ค้นหา" : "ยังไม่มีเครื่อง" })]));
@@ -3110,8 +3168,10 @@ const actions = {
   regCsv: () => {
     const r = registryRows();
     const keyTxt = (v) => (v === true ? "ทุกคอม" : v === false ? "คอมเดียว" : "");
-    download(st.toCsv([["ชื่อ", "รหัสเครื่อง", "ยี่ห้อ", "รุ่น", "Android", "แบต", "พื้นที่", "แอป Flash", "ล็อกออกงาน", "การอนุญาต", "เคยเสียบคอมนี้", "เห็นครั้งแรก", "เห็นล่าสุด", "ต่อล่าสุดโดย"],
-      ...r.map((x) => [st.nameOf(x.serial) || x.name, x.serial, x.manufacturer, x.model, x.android, x.battery, x.storage, x.flash, x.fieldLock, keyTxt(x.hubKey), x.here ? "ใช่" : "", x.firstSeen ? isoTime(x.firstSeen) : "", x.lastSeen ? isoTime(x.lastSeen) : "", x.lastUser || ""])]), `devices-${stamp()}.csv`, "text/csv");
+    download(st.toCsv([["ชื่อ", "รหัสเครื่อง", "ยี่ห้อ", "รุ่น", "Android", "แบต", "พื้นที่", "แอป Flash", "ล็อกออกงาน", "การอนุญาต", "MAC จริง", "MAC ที่ใช้ต่อ Wi-Fi", "อ่าน MAC เมื่อ", "MAC ที่เคยใช้ต่อ", "เคยเสียบคอมนี้", "เห็นครั้งแรก", "เห็นล่าสุด", "ต่อล่าสุดโดย"],
+      ...r.map((x) => [st.nameOf(x.serial) || x.name, x.serial, x.manufacturer, x.model, x.android, x.battery, x.storage, x.flash, x.fieldLock, keyTxt(x.hubKey),
+        x.wifiMac || "", x.wifiMacUsed || "", x.macSeenAt ? isoTime(x.macSeenAt) : "", (x.macHist || []).map((h) => h.mac).join(" "),
+        x.here ? "ใช่" : "", x.firstSeen ? isoTime(x.firstSeen) : "", x.lastSeen ? isoTime(x.lastSeen) : "", x.lastUser || ""])]), `devices-${stamp()}.csv`, "text/csv");
   },
   histCsv: () => {
     download(st.toCsv([["เวลา", "รหัสเครื่อง", "รุ่น", "ทำอะไร", "วิธี", "จำนวนไฟล์", "ได้พื้นที่คืน (MB)"],

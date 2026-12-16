@@ -3710,6 +3710,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     $("homeSearch").addEventListener("input", (e) => home.filterTiles(e.target.value));
     renderRecent();
   }
+  // Chrome fills a saved login name into the first text box it finds, even with autocomplete off: a search box
+  // nobody has typed in yet is emptied again (Chrome fills a little after the page opens)
+  for (const id of ["homeSearch", "regFind"]) {
+    const f = $(id); if (!f) continue;
+    let typed = false;
+    f.addEventListener("keydown", () => (typed = true));
+    const wipe = () => { if (!typed && f.value) { f.value = ""; f.dispatchEvent(new Event("input")); } };
+    [300, 1000, 2500].forEach((ms) => setTimeout(wipe, ms));
+  }
   document.querySelectorAll("[data-goto]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); showTab(a.dataset.goto); if (a.dataset.gOpen) guidePage(a.dataset.gOpen); }));
   // guide: one topic at a time, picked from the menu at the top (remembers the last one)
   document.querySelectorAll(".gmenu button").forEach((b) => b.addEventListener("click", () => guidePage(b.dataset.g)));

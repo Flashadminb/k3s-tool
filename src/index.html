@@ -535,7 +535,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div id="help" hidden></div>
 
       <section class="tab" id="tab-home">
-        <label class="hsearch"><span aria-hidden="true">🔍</span><input id="homeSearch" type="search" placeholder='ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"' autocomplete="off" aria-label="ค้นหางาน"></label>
+        <label class="hsearch"><span aria-hidden="true">🔍</span><input id="homeSearch" type="search" name="home-find" placeholder='ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"' autocomplete="off" aria-label="ค้นหางาน"></label>
         <div class="hsec"><h2>🚀 อยากทำอะไร</h2><span>งานที่ทำบ่อย</span></div>
         <div class="hgrid" id="homeTodo"></div>
         <div class="hsec"><h2>🛟 เมื่อเกิดเรื่องนี้</h2><span>ปุ่มแก้อยู่ในนี้</span></div>
@@ -862,7 +862,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">ทะเบียนเครื่อง</h2><button data-act="regCsv">โหลดเป็น Excel (CSV)</button></div>
       <div class="mut">ทุกเครื่องที่เคยเสียบคอมนี้ <span class="login-only">รวมกับทุกเครื่องที่เคยต่อเว็บนี้จากคอมไหนก็ได้ (☁ ในระบบ) · <b>✓ ต่อได้ทุกคอม</b> = กด Allow กับกุญแจของฮับแล้ว · <b>⚠ คอมเดียว</b> = ปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้ อย่าล็อกปิด Settings</span></div>
-      <div class="row" style="margin-top:8px;gap:8px"><input id="regFind" type="search" placeholder="ค้นหาชื่อ / รหัส / รุ่น / MAC" style="flex:1;min-width:0"><span class="mut" id="regSum"></span></div>
+      <div class="row" style="margin-top:8px;gap:8px"><input id="regFind" type="search" autocomplete="off" name="reg-find" placeholder="ค้นหาชื่อ / รหัส / รุ่น / MAC" style="flex:1;min-width:0"><span class="mut" id="regSum"></span></div>
       <div class="reglist" id="regList"></div>
     </div>
     <div class="card">

@@ -88,6 +88,41 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 .meta b{display:block}.meta small{color:var(--dim);font-size:11px}
 .btn{display:block;width:100%;margin-top:12px;padding:10px;border-radius:12px;border:1px solid var(--line2);background:rgba(124,58,237,.18);color:#fff;font:inherit;cursor:pointer}
 .hint{color:var(--dim);font-size:12px;margin-top:8px;text-align:center}
+
+.ov{position:fixed;inset:0;z-index:20;display:none;background:rgba(3,4,12,.72);backdrop-filter:blur(6px);padding:28px}
+.ov.show{display:block}
+.sheet{max-width:1280px;margin:0 auto;height:100%;display:flex;flex-direction:column;background:rgba(12,14,34,.96);border:1px solid var(--line2);border-radius:22px;overflow:hidden}
+.sh{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.sh h2{margin:0;font-size:17px}.sh small{color:var(--dim)}
+.sh .x{margin-left:auto;width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);display:grid;place-items:center;cursor:pointer;font-size:16px}
+.sbody{flex:1;min-height:0;display:grid;grid-template-columns:1fr 380px}
+.smap{padding:16px;overflow:auto;border-right:1px solid var(--line)}
+.smap .map{cursor:default}
+.smap .z{cursor:default;opacity:.55}
+.smap .z .dots,.smap .z .c{display:none}.smap .z .n{max-width:none;overflow:visible}
+.smap .ap{display:block}
+.smap .ap .r{width:11cqw;height:11cqw}
+.smap .ap .p{width:11px;height:11px;border-radius:3px;border:1px solid #0b0a24}
+.smap .ap .t{position:absolute;left:50%;top:13px;transform:translateX(-50%);font-size:10px;font-weight:700;color:#e6defe;background:rgba(10,12,32,.85);border-radius:6px;padding:0 4px;white-space:nowrap}
+.smap .ap .k{position:absolute;left:9px;top:-12px;font-size:10px;font-weight:700;min-width:16px;text-align:center;border-radius:999px;background:var(--ok);color:#03201b;padding:0 4px}
+.smap .ap.off .p{background:var(--bad)}.smap .ap.off .k{background:var(--bad);color:#fff}
+.smap .ap.on .r{border-style:solid;border-color:var(--vi);background:rgba(167,139,250,.2)}
+.smap .ap.on .t{background:var(--vi);color:#fff}
+.stool{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.slist{overflow:auto;padding:14px 16px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.sum div{padding:8px 10px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+.sum b{display:block;font-size:18px}.sum small{color:var(--dim);font-size:11px}
+.zg{margin-bottom:12px}
+.zg h4{margin:0 0 6px;font-size:13px;color:var(--mut);display:flex;gap:6px}
+.zg h4 span{margin-left:auto;color:var(--dim);font-weight:400}
+.apr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);margin-bottom:5px;cursor:pointer}
+.apr:hover,.apr.on{border-color:var(--vi)}
+.apr i{width:10px;height:10px;border-radius:3px;background:var(--vi)}
+.apr.off i{background:var(--bad)}
+.apr b{font-size:13px}.apr small{display:block;color:var(--dim);font-size:11px;font-family:ui-monospace,monospace}
+.apr em{font-style:normal;font-size:12px;color:var(--ok);text-align:right}.apr.off em{color:var(--bad)}
+@media (max-width:900px){.ov{padding:0}.sheet{border-radius:0}.sbody{grid-template-columns:1fr;overflow:auto}.smap{border-right:0;border-bottom:1px solid var(--line);overflow:visible}.slist{overflow:visible}}
 .note{position:fixed;right:16px;bottom:16px;z-index:9;background:var(--warn);color:#1b1306;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700}
 @media (max-width:900px){.main{grid-template-columns:1fr}.bar{grid-template-columns:1fr}.kpis{overflow:auto}.kpi{min-width:84px;flex:1}}
 @media (max-width:600px){.app{padding:0 10px 20px}.brand small{display:none}.brand b{font-size:14px}.modes span{padding:7px 9px;font-size:13px}.z .nm{display:none}.z .n,.z .c{font-size:10px}.z .n{left:4px;top:3px}.z .c{padding:0 4px;min-width:18px;right:3px;top:3px}.dot{width:5px;height:5px}.z .dots{gap:2px;left:4px;bottom:4px}.tg span{padding:4px 8px}.mhead h2{display:none}.legend span:last-child{margin-left:0}}
@@ -112,7 +147,7 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 <main class="main">
   <section class="card">
     <div class="mhead"><h2>ผังฮับ BPL</h2>
-      <div class="tg"><span class="on" data-t="dots">● จุดเครื่อง</span><span data-t="aps">📶 วง AP</span><span class="on" data-t="names">🏷 ชื่อโซน</span></div></div>
+      <div class="tg"><span class="on" data-t="dots">● จุดเครื่อง</span><span data-t="aps">📶 แผนที่ AP</span><span class="on" data-t="names">🏷 ชื่อโซน</span></div></div>
     <div class="map" id="map"><div class="pin" id="pin"><span class="tag" id="pinTag"></span><svg width="34" height="54" viewBox="0 0 34 54"><use href="#pda"/></svg></div></div>
     <div class="legend"><span><i style="background:var(--ok)"></i>ปกติ</span><span><i style="background:var(--warn)"></i>แบตต่ำ</span><span><i style="background:var(--bad)"></i>เงียบ</span>
       <span><i style="background:transparent;border:2px solid var(--ok);border-radius:3px"></i>น่าจะอยู่ตรงนี้</span><span><i style="background:transparent;border:2px dashed var(--warn);border-radius:3px"></i>สัญญาณอ่อนติดมา</span>
@@ -130,6 +165,19 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 </main>
 </div>
 <svg width="0" height="0" style="position:absolute"><symbol id="pda" viewBox="0 0 34 54"><rect x="2" y="2" width="30" height="50" rx="7" fill="#1f2547" stroke="#7cc8ff" stroke-width="2"/><rect x="6" y="7" width="22" height="18" rx="2" fill="#5eead4"/><rect x="13" y="0" width="8" height="4" rx="1.5" fill="#fcd34d"/><g fill="#9aa0c8"><circle cx="10" cy="31" r="2"/><circle cx="17" cy="31" r="2"/><circle cx="24" cy="31" r="2"/><circle cx="10" cy="38" r="2"/><circle cx="17" cy="38" r="2"/><circle cx="24" cy="38" r="2"/><circle cx="10" cy="45" r="2"/><circle cx="17" cy="45" r="2"/><circle cx="24" cy="45" r="2"/></g></symbol></svg>
+<div class="ov" id="ov"><div class="sheet">
+  <div class="sh"><span style="font-size:20px">📶</span><div><h2>แผนที่ AP</h2><small>22 ตัว · ตำแหน่งยังเป็นค่าที่เดา ลากย้ายได้ในโหมดแก้</small></div><span class="x" id="ovX">✕</span></div>
+  <div class="sbody">
+    <div class="smap"><div class="stool tg" style="margin-left:0"><span class="on" data-o="r">◯ วงสัญญาณ</span><span class="on" data-o="t">🏷 ชื่อ AP</span><span class="on" data-o="k">● จำนวนเครื่อง</span><span>✏️ ลากย้าย AP</span></div>
+      <div class="map" id="map2"></div>
+      <div class="legend"><span><i style="background:var(--vi);border-radius:3px"></i>AP ปกติ</span><span><i style="background:var(--bad);border-radius:3px"></i>ไม่มีเครื่องต่อนาน (AP อาจดับ)</span><span><i style="background:var(--ok)"></i>เลข = เครื่องที่ต่ออยู่</span></div>
+    </div>
+    <div class="slist">
+      <div class="sum"><div><b>22</b><small>AP ทั้งหมด</small></div><div><b style="color:var(--ok)">21</b><small>มีเครื่องต่อ</small></div><div><b style="color:var(--bad)">1</b><small>เงียบ 2 ชม.</small></div></div>
+      <div id="apList"></div>
+    </div>
+  </div>
+</div></div>
 <div class="note">ม็อกอัป · ข้อมูลสมมติ</div>
 <script>
 const cv=document.getElementById("stars"),cx=cv.getContext("2d");
@@ -155,7 +203,7 @@ Object.entries(AZ).forEach(([a,z])=>(per[z]=per[z]||[]).push(+a));
 Object.entries(per).forEach(([z,l])=>{const[x,y,w,h]=Z[z-1];l.forEach((a,k)=>{const e=document.createElement("div");e.className="ap";
 e.style.left=(x+w*(k+1)/(l.length+1)-105)/462*100+"%";e.style.top=(y+h*.5-28)/346*100+"%";e.innerHTML=`<div class="r"></div><div class="p"></div>`;map.appendChild(e)})});
 document.querySelectorAll(".tg span").forEach(t=>t.onclick=()=>{t.classList.toggle("on");const on=t.classList.contains("on"),k=t.dataset.t;
-if(k==="aps")map.classList.toggle("aps",on);if(k==="dots")map.querySelectorAll(".dots").forEach(e=>e.style.display=on?"":"none");if(k==="names")map.querySelectorAll(".nm").forEach(e=>e.style.display=on?"":"none")});
+if(k==="aps"){t.classList.remove("on");openAp();return}if(k==="dots")map.querySelectorAll(".dots").forEach(e=>e.style.display=on?"":"none");if(k==="names")map.querySelectorAll(".nm").forEach(e=>e.style.display=on?"":"none")});
 function clear(){map.classList.remove("finding");zEls.forEach(e=>e.classList.remove("hit","weak","sel"));pin.classList.remove("show")}
 function home(){clear();panel.innerHTML=`<h3>🗺 ดูเครื่องในโซน</h3><p style="color:var(--mut);margin:0;line-height:1.7">กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น<br>หรือพิมพ์เลขเครื่องในช่องค้นหาด้านบน</p>`}
 function showZone(n){clear();zEls[n-1].classList.add("sel");const l=DEV.filter(v=>v.z===n);
@@ -176,5 +224,19 @@ const q=document.getElementById("q");q.onkeydown=e=>{if(e.key==="Enter")find(q.v
 document.querySelectorAll(".al").forEach(a=>a.onclick=()=>{q.value=a.dataset.sn;find(a.dataset.sn)});
 home();
 const st=new URLSearchParams(location.search);if(st.get("zone"))showZone(+st.get("zone"));if(st.get("q")){q.value=st.get("q");find(st.get("q"))}
+
+// AP overlay
+const ov=document.getElementById("ov"),map2=document.getElementById("map2"),apList=document.getElementById("apList");
+const apCnt={};DEV.forEach(v=>{const l=per[v.z];if(l){const a=l[(v.sn.charCodeAt(v.sn.length-1))%l.length];apCnt[a]=(apCnt[a]||0)+1}});
+const OFF=new Set([10]);
+Z.forEach(([x,y,w,h],i)=>{const d=document.createElement("div");d.className="z"+(i>=11?" door":"");Object.assign(d.style,pct(x,y,w,h));d.innerHTML=`<span class="n">${i+1}<span class="nm">${NAMES[i+1]||""}</span></span>`;map2.appendChild(d)});
+const apEl={};Object.entries(per).forEach(([z,l])=>{const[x,y,w,h]=Z[z-1];l.forEach((a,k)=>{const e=document.createElement("div");e.className="ap"+(OFF.has(a)?" off":"");
+const tall=h>w*1.2,fx=tall?.5:(k+1)/(l.length+1),fy=tall?(k+1)/(l.length+1):.5;e.style.left=(x+w*fx-105)/462*100+"%";e.style.top=(y+h*fy-28)/346*100+"%";
+e.innerHTML=`<div class="r"></div><div class="p"></div><span class="k">${OFF.has(a)?0:apCnt[a]||0}</span><span class="t">AP${a}</span>`;map2.appendChild(e);apEl[a]=e})});
+apList.innerHTML=Object.keys(per).map(Number).sort((a,b)=>a-b).map(z=>`<div class="zg"><h4>${zoneLabel(z)}<span>${per[z].length} AP</span></h4>${per[z].map(a=>`<div class="apr${OFF.has(a)?" off":""}" data-a="${a}"><i></i><div><b>21AP${a}</b><small>AA:BB:CC:00:00:${String(a).padStart(2,"0")}</small></div><em>${OFF.has(a)?"เงียบ 2 ชม.":(apCnt[a]||0)+" เครื่อง"}</em></div>`).join("")}</div>`).join("");
+apList.querySelectorAll(".apr").forEach(r=>r.onclick=()=>{const a=r.dataset.a;apList.querySelectorAll(".apr").forEach(x=>x.classList.toggle("on",x===r));Object.entries(apEl).forEach(([k,e])=>e.classList.toggle("on",k===a))});
+document.querySelectorAll(".stool span[data-o]").forEach(t=>t.onclick=()=>{t.classList.toggle("on");const on=t.classList.contains("on");map2.querySelectorAll("."+t.dataset.o).forEach(e=>e.style.display=on?"":"none")});
+const openAp=()=>ov.classList.add("show");document.getElementById("ovX").onclick=()=>ov.classList.remove("show");
+if(st.get("ap")){openAp();const r=apList.querySelector('[data-a="16"]');r&&r.click()}
 </script>
 </body></html>

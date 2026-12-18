@@ -2644,8 +2644,8 @@ async function ilauncherExit(d) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
   let nodes = [];
-  for (let i = 0; i < 3; i++) { nodes = await screen(); if (nodes.some((n) => /^exit\s*ilauncher$/i.test(n.text))) break; await sleep(800); }
-  const ex = nodes.find((n) => /^exit\s*ilauncher$/i.test(n.text));
+  for (let i = 0; i < 3; i++) { nodes = await screen(); if (nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) break; await sleep(800); }
+  const ex = nodes.find((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc));
   if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กดที่เครื่องเอง"); }
   // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
   say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
@@ -2657,7 +2657,7 @@ async function ilauncherExit(d) {
   if (yes && nodes.some((n) => /^(cancel|no|ยกเลิก)$/i.test(n.text))) { say(`กด ${yes.text} ยืนยันการออก`); await d.sh(`input tap ${yes.x} ${yes.y}`); await sleep(1800); nodes = await screen(); }
   const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";
   say(`หลังออก หน้าจอ: ${top} · ${[...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 8).join(" · ")}`);
-  if (/ilauncher/i.test(top) && nodes.some((n) => /^exit\s*ilauncher$/i.test(n.text))) throw new Error("กด Exit แล้วเมนูยังอยู่ · กดที่เครื่องเอง");
+  if (/ilauncher/i.test(top) && nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) throw new Error("กด Exit แล้วเมนูยังอยู่ · กดที่เครื่องเอง");
   return top;
 }
 async function ilauncherAdvanced(d, pass) {
@@ -2675,19 +2675,25 @@ async function ilauncherAdvanced(d, pass) {
     // an empty spot: below the lowest app icon and above the SN / IP bar, not on anything that can be tapped
     const sn = nodes.find((n) => /^SN\s*[:：]/i.test(n.text));
     const barTop = sn ? sn.y - sn.h / 2 : H * 0.8;
+    // never on the clock (it opens Date & time) or on anything that can be tapped
+    const clock = nodes.filter((n) => /\d{1,2}:\d{2}/.test(n.text) && n !== sn);
     const above = nodes.filter((n) => (n.text || n.desc) && n.y < barTop && n.h < H * 0.25);
-    const low = Math.max(H * 0.45, ...above.map((n) => n.y + n.h / 2));
-    const y = Math.round(low + (barTop - low) / 2);
-    const busy = (x) => nodes.some((n) => n.click && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
-    const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9].find((f) => !busy(W * f)) || 0.5));
-    // taps one after another (never several at once: a late tap landing after the box opened would close it again)
+    const low = Math.max(H * 0.45, ...above.map((n) => n.y + n.h / 2), ...clock.map((n) => n.y + n.h / 2 + 20));
+    const y = Math.round(low < barTop - 10 ? low + (barTop - low) / 2 : H * 0.72);
+    const hit = (n, x) => Math.abs(n.x - x) < n.w / 2 + 10 && Math.abs(n.y - y) < n.h / 2 + 10;
+    const busy = (x) => nodes.some((n) => (n.click && n.w < W * 0.6 && hit(n, x)) || (clock.includes(n) && hit(n, x)));
+    const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9, 0.1].find((f) => !busy(W * f)) || 0.5));
+    say(`จอ ${W}x${H} · แถบ SN ${sn ? "เจอที่ y " + Math.round(barTop) : "ไม่เจอ"} · นาฬิกา ${clock.length ? "y " + clock.map((n) => n.y).join(",") : "ไม่เจอ"} · จะแตะที่ ${x},${y}`);
+    // one tap is slow to start on Android 11+ (about half a second), too slow for iLauncher's count: start them 0.15 s
+    // apart so they land quickly, and wait until every one has finished before looking (no late tap after the box opens)
     for (const n of [10, 12]) {
       const t0 = Date.now();
-      await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
+      await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep 0.15; done; wait`);
       await sleep(1500);
       nodes = await screen();
       say(`แตะ ${n} ครั้งที่ ${x},${y} ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
       if (has(nodes)) break;
+      if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
       await sleep(3000);   // let iLauncher's tap counter start over before the second try
     }
     if (!has(nodes)) {

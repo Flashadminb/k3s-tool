@@ -705,6 +705,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
           <div class="card">
             <h2>ลบเร็ว <span class="tag sys">ทดลอง · Android 11+</span></h2>
             <label class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;margin-top:6px"><input type="checkbox" id="fastDelete" style="margin-top:3px"> <span>ลบรูป success / fail ทั้งโฟลเดอร์ในคำสั่งเดียวผ่านคลังสื่อของ Android แทนทีละไฟล์ (เครื่อง Android 11 ขึ้นไปลบทีละไฟล์ช้า) · ส่วนที่เหลือเว็บลบต่อแบบเดิม · ช่วงลบรวดเดียวตัวเลขจะไม่ขยับ · เครื่อง Android 10 ลงไปใช้แบบเดิม (เร็วอยู่แล้ว)</span></label>
+            <label class="row" style="gap:10px;margin-top:10px">ลบพร้อมกัน <select id="delPar"><option value="4">4 ทาง (เดิม)</option><option value="8">8 ทาง</option><option value="16">16 ทาง</option></select></label>
+            <div class="mut" style="margin-top:6px">ลบเสร็จ Log จะบอกเวลาที่ใช้ และกี่ไฟล์/วิ ไว้เทียบว่าแบบไหนเร็วกว่า</div>
           </div>
           <div class="card">
             <h2>รูปอื่น และไฟล์ทั้งหมดในเครื่อง</h2>

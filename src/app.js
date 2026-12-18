@@ -2641,15 +2641,36 @@ function renderIl() {
 }
 /**
  * Many quick taps on one spot. `input tap` starts a Java program each time (about half a second on a K3S), too slow
- * for iLauncher's tap count. monkey reads a small script and does every tap from one program, about 0.1 s apart.
- * Falls back to input taps one after another when monkey is missing or refuses.
+ * for iLauncher's tap count. First choice: write the touches straight to the touch screen with sendevent (a tiny
+ * program, a few ms each), the same events a finger makes. Then monkey (one program for every tap, with a time
+ * limit: it can hang), then plain input taps.
  */
-async function fastTaps(d, x, y, n) {
+async function touchDev(d) {
+  if (d._touch !== undefined) return d._touch;
+  const out = (await d.sh("getevent -pl 2>/dev/null")).out;
+  d._touch = null;
+  for (const blk of out.split(/(?=add device)/)) {
+    const dev = (blk.match(/add device \d+:\s*(\S+)/) || [])[1];
+    const mx = blk.match(/ABS_MT_POSITION_X\s*:.*?max (\d+)/), my = blk.match(/ABS_MT_POSITION_Y\s*:.*?max (\d+)/);
+    if (dev && mx && my) { d._touch = { dev, mx: +mx[1], my: +my[1], pressure: /ABS_MT_PRESSURE/.test(blk), major: /ABS_MT_TOUCH_MAJOR/.test(blk) }; break; }
+  }
+  return d._touch;
+}
+async function fastTaps(d, x, y, n, W, H) {
+  const t = await touchDev(d).catch(() => null);
+  if (t) {
+    const X = Math.round((x * t.mx) / Math.max(1, W - 1)), Y = Math.round((y * t.my) / Math.max(1, H - 1)), D = t.dev;
+    const ev = (a, b, c) => `sendevent ${D} ${a} ${b} ${c}`;
+    const one = (i) => [ev(3, 57, 100 + i), ev(3, 53, X), ev(3, 54, Y), t.major ? ev(3, 48, 5) : "", t.pressure ? ev(3, 58, 50) : "", ev(1, 330, 1), ev(0, 0, 0),
+      "sleep 0.04", ev(3, 57, -1), ev(1, 330, 0), ev(0, 0, 0), "sleep 0.06"].filter(Boolean).join("; ");
+    const r = await d.sh(`${Array.from({ length: n }, (_, i) => one(i)).join("; ")} 2>&1`);
+    if (!r.code && !/denied|not permitted|could not|fail/i.test(r.out)) return "sendevent";
+  }
   const f = "/data/local/tmp/idt-taps.txt";
   const lines = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", ...Array.from({ length: n }, () => [`Tap(${x},${y},40)`, "UserWait(70)"]).flat()];
   await d.sh(`printf '%s\\n' ${lines.map((l) => q(l)).join(" ")} > ${f}`);
   // the count is events, a tap is two (down + up): the script can never add more taps than asked
-  const r = await d.sh(`monkey -f ${f} ${n * 2} 2>&1; rm -f ${f}`);
+  const r = await d.sh(`timeout 10 monkey -f ${f} ${n * 2} 2>&1; rm -f ${f}`);
   if (!r.code && /Events injected:\s*[1-9]/.test(r.out)) return "monkey";
   await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
   return "input";
@@ -2704,7 +2725,7 @@ async function ilauncherAdvanced(d, pass) {
     say("บนจอ: " + txt.slice(0, 16).map((n) => `${n.text.slice(0, 14)}@${n.y}`).join(" · "));
     for (const n of [10, 12]) {
       const t0 = Date.now();
-      const how = await fastTaps(d, x, y, n);
+      const how = await fastTaps(d, x, y, n, W, H);
       await sleep(1500);
       nodes = await screen();
       say(`แตะ ${n} ครั้งที่ ${x},${y} (${how}) ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);

@@ -987,10 +987,12 @@ const statCmd = (d, dir) => hasCap(d, "find")
 // Trash lives next to the photos; Android/ (every app's private data, huge) is skipped instead of searched
 const TRASH_FIND = `find -H /sdcard -path /sdcard/Android -prune -o -type f ${TRASH}`;
 const trashStatCmd = (d) => noTrash(d) || !hasCap(d, "find") ? "echo 0 0" : `${TRASH_FIND} -exec du -k {} + 2>/dev/null | awk '{s+=$1;n++} END {print n+0, s+0}'`;
-// Delete in batches of 300, up to 4 at a time (xargs -P), and print how many each batch removed so the page can
-// show progress. Phones whose xargs has no -P fall back to one batch at a time.
+// Delete in batches of 300, several at a time (xargs -P; 4 unless Settings > ลบพร้อมกัน says 8 or 16), and print how
+// many each batch removed so the page can show progress. Phones whose xargs has no -P fall back to one batch at a time.
 // (the -P check runs before the pipeline: put inside it, it would swallow the file list)
-const PAR_CHECK = `if echo | xargs -P 2 true 2>/dev/null; then P="-P 4"; else P=""; fi;`;
+const DEL_PAR = [4, 8, 16];
+const delPar = () => { const n = +st.load("delPar", 4); return DEL_PAR.includes(n) ? n : 4; };
+const parCheck = () => `if echo | xargs -P 2 true 2>/dev/null; then P="-P ${delPar()}"; else P=""; fi;`;
 const BATCH_DEL = `xargs -0 -n 300 $P sh -c 'rm -f "$@"; echo $#' _`;
 // Photos and videos outside Flash Kit's own folders (camera, screenshots, Pictures, other apps)
 const MEDIA = "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.heic' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.3gp' \\)";
@@ -1079,14 +1081,14 @@ const folderDel = (d, dir) => (fastDelOn(d) ? fastDelCmd(d, dir) : "") + delCmd(
 const KIND = {
   success: { label: "รูป success", short: "ลบ success", cmd: (p, d) => folderDel(d, p.success) },
   fail: { label: "รูป fail", short: "ลบ fail", cmd: (p, d) => folderDel(d, p.fail) },
-  trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${PAR_CHECK} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
+  trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${parCheck()} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
 };
 // Files go through find -print0 | xargs (never `rm -rf dir/*`, which fails with "argument list too long").
 // Missing folder (fresh device) means nothing to delete, not an error. Each output line = files removed by one batch.
 // Older devices without find or xargs -0: a plain shell loop, printing a count every 100 files for the progress bar
 const LOOP_DEL = (rm) => `{ n=0; while IFS= read -r f; do ${rm} "$f"; n=$((n+1)); if [ $n -ge 100 ]; then echo $n; n=0; fi; done; echo $n; }`;
 function delCmd(d, dir) {
-  if (hasCap(d, "find") && hasCap(d, "x0")) return `${PAR_CHECK} [ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f -print0 | ${BATCH_DEL}`;
+  if (hasCap(d, "find") && hasCap(d, "x0")) return `${parCheck()} [ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f -print0 | ${BATCH_DEL}`;
   if (hasCap(d, "find")) return `[ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f 2>/dev/null | ${LOOP_DEL("rm -f")}`;
   // no find at all: remove each entry of the folder (subfolders whole), the folder itself stays for Flash Kit
   return `cd ${q(dir + "/")} 2>/dev/null || exit 0; ls -a | grep -vx '\\.\\{1,2\\}' | sed 's|^|./|' | ${LOOP_DEL("rm -rf")}`;
@@ -1236,6 +1238,7 @@ async function logDeleteTrouble(d, kinds, left, errs, later = false) {
 /** Delete the given kinds on one device, record history, return KB freed */
 async function cleanup(d, kinds, how = "กดเอง") {
   const before = (await df(d)).used;
+  const t0 = Date.now();
   let files = 0, partial = false;
   const errs = [];
   draining.add(d.serial); renderDevices();
@@ -1265,7 +1268,9 @@ async function cleanup(d, kinds, how = "กดเอง") {
   const after = (await df(d)).used;
   const freed = Math.max(0, before - after);
   st.addHistory({ serial: d.serial, model: d.info.model, action: kinds.map((k) => KIND[k].label).join(" + "), how, files, freedKb: freed });
-  log(`${label(d)}: ลบ ${files.toLocaleString()} ไฟล์ ได้พื้นที่คืน ${human(freed)}${partial ? " (มีบางไฟล์ลบไม่ได้)" : ""}`);
+  const secs = Math.max(1, Math.round((Date.now() - t0) / 1000));
+  const how2 = `พร้อมกัน ${hasCap(d, "x0") ? delPar() : 1} ทาง${fastDelOn(d) ? " + ลบเร็ว" : ""}`;
+  log(`${label(d)}: ลบ ${files.toLocaleString()} ไฟล์ ได้พื้นที่คืน ${human(freed)}${partial ? " (มีบางไฟล์ลบไม่ได้)" : ""} · ใช้เวลา ${secs >= 60 ? Math.floor(secs / 60) + " นาที " : ""}${secs % 60} วิ (${Math.round(files / secs)} ไฟล์/วิ · ${how2})`);
   setStatus(d, { title: "ลบเสร็จ", big: "+" + human(freed), unit: files.toLocaleString() + " ไฟล์", ring: 100, done: true });
   // Check that the folders really are empty now (a device can say a file went and still keep it)
   const left = await leftAfterDelete(d, kinds);
@@ -4582,6 +4587,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   loadStdForm(); loadBannedText(); loadFlashForm(); renderWifiSaved(); renderPortal();
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
   if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
+  if ($("delPar")) { $("delPar").value = String(delPar()); $("delPar").addEventListener("change", (e) => st.save("delPar", +e.target.value)); }
   if ($("fastDelete")) { $("fastDelete").checked = !!st.load("fastDelete", false); $("fastDelete").addEventListener("change", (e) => st.save("fastDelete", e.target.checked)); }
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
     st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });

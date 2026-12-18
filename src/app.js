@@ -1031,7 +1031,10 @@ async function refreshStorage(d) {
   if (d.serial === selected) renderStorage(d);
   // the three counts run side by side over separate ADB streams
   const num = (r) => { const v = r.out.trim().split(/\s+/).map((x) => parseInt(x, 10) || 0); return [v[0] || 0, v[1] || 0]; };
-  const [sc, fc, tc] = await Promise.all([d.sh(statCmd(d, p.success)), d.sh(statCmd(d, p.fail)), d.sh(trashStatCmd(d))]);
+  const t0 = Date.now(), took = {};
+  const timed = (k, c) => d.sh(c).then((r) => { took[k] = Math.round((Date.now() - t0) / 1000); return r; });
+  const [sc, fc, tc] = await Promise.all([timed("success", statCmd(d, p.success)), timed("fail", statCmd(d, p.fail)), timed("trash", trashStatCmd(d))]);
+  if (Date.now() - t0 > 10000) log(`${label(d)}: นับไฟล์ใช้เวลา success ${took.success} วิ · fail ${took.fail} วิ · ถังขยะ ${took.trash} วิ`);
   d.info.storage = { ...s, success: num(sc), fail: num(fc), trash: num(tc), at: Date.now() };
   if (counting && d.status && d.status.title === "กำลังนับไฟล์") setStatus(d, null);
   st.updateRegistry(d.serial, { model: d.info.model, storage: `${human(s.used)} / ${human(s.total)}` });
@@ -1205,10 +1208,35 @@ function progUpdate(serial, done, total, what) {
   const b = $("busy"); b.classList.toggle("prog", !!T); b.style.setProperty("--pg", pct + "%");
 }
 
+/** Files still in each deleted folder: { kind: [files, KB] } */
+async function leftAfterDelete(d, kinds) {
+  const out = {};
+  for (const k of kinds) {
+    const r = await d.sh(k === "trash" ? trashStatCmd(d) : statCmd(d, d.info.profile[k]));
+    const v = r.out.trim().split(/\s+/).map((x) => parseInt(x, 10) || 0);
+    out[k] = [v[0] || 0, v[1] || 0];
+  }
+  return out;
+}
+/** Write to the log what is left and what the device said, so a failed delete can be looked into */
+async function logDeleteTrouble(d, kinds, left, errs, later = false) {
+  const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";
+  const parts = kinds.filter((k) => left[k] && left[k][0]).map((k) => `${KIND[k].label} ${left[k][0].toLocaleString()} ไฟล์`);
+  log(`⚠️ ${label(d)}: ${later ? "ผ่านไป 20 วิ ไฟล์กลับมา/ยังอยู่" : "ลบแล้วยังเหลือ"} ${parts.join(", ") || "-"} · หน้าจอตอนนี้: ${top}${d.info.kiosk ? " · ใช้ iLauncher" : ""}`);
+  errs.forEach((e) => log(`   ข้อความจากเครื่อง: ${e}`));
+  if (parts.length) {
+    const dir = d.info.profile[kinds.find((k) => k !== "trash" && left[k] && left[k][0])] || "";
+    if (dir) {
+      const r = await d.sh(`f=$(${findIn(d, dir)} -type f 2>/dev/null | head -1); [ -n "$f" ] && { ls -l "$f" 2>&1; rm -f "$f" 2>&1 && { [ -e "$f" ] && echo "rm ok but still there" || echo "rm ok"; }; }`).catch(() => ({ out: "" }));
+      if (r.out.trim()) log(`   ลองลบ 1 ไฟล์: ${r.out.trim().split("\n").join(" | ").slice(0, 300)}`);
+    }
+  }
+}
 /** Delete the given kinds on one device, record history, return KB freed */
 async function cleanup(d, kinds, how = "กดเอง") {
   const before = (await df(d)).used;
   let files = 0, partial = false;
+  const errs = [];
   draining.add(d.serial); renderDevices();
   try {
     for (const k of kinds) {
@@ -1228,6 +1256,7 @@ async function cleanup(d, kinds, how = "กดเอง") {
         if (Date.now() - lastPaint > 250) { lastPaint = Date.now(); progUpdate(d.serial, done, Math.max(total, done), KIND[k].label); renderDock(); showLeft(); }
       });
       progUpdate(d.serial, done, Math.max(total, done), KIND[k].label);
+      if (r.err && r.err.trim()) errs.push(`${KIND[k].label}: ${r.err.trim().split("\n").slice(0, 3).join(" | ").slice(0, 300)}`);
       if (r.code && r.code !== 123) throw new Error(`ลบ${KIND[k].label}ไม่ครบ: ` + (r.err || r.out).trim().slice(-200));
       if (r.code) partial = true;   // xargs 123 = some file could not be removed; the recount below shows what is left
     }
@@ -1237,9 +1266,18 @@ async function cleanup(d, kinds, how = "กดเอง") {
   st.addHistory({ serial: d.serial, model: d.info.model, action: kinds.map((k) => KIND[k].label).join(" + "), how, files, freedKb: freed });
   log(`${label(d)}: ลบ ${files.toLocaleString()} ไฟล์ ได้พื้นที่คืน ${human(freed)}${partial ? " (มีบางไฟล์ลบไม่ได้)" : ""}`);
   setStatus(d, { title: "ลบเสร็จ", big: "+" + human(freed), unit: files.toLocaleString() + " ไฟล์", ring: 100, done: true });
-  // No full recount: what was deleted is now empty, only the free space is read again
-  if (partial || !d.info.storage || d.info.storage.counting) await refreshStorage(d);
+  // Check that the folders really are empty now (a device can say a file went and still keep it)
+  const left = await leftAfterDelete(d, kinds);
+  const leftN = Object.values(left).reduce((a, x) => a + x[0], 0);
+  if (leftN || errs.length) await logDeleteTrouble(d, kinds, left, errs);
+  if (partial || leftN || !d.info.storage || d.info.storage.counting) await refreshStorage(d);
   else { const s = d.info.storage; kinds.forEach((k) => (s[k] = [0, 0])); s.used = after; renderStorage(devices.get(selected)); renderDevices(); }
+  // files that come back by themselves (an app writing them again) show up a little later: look once more
+  if (!leftN) setTimeout(async () => {
+    if (d.closed || d.busy) return;
+    const again = await leftAfterDelete(d, kinds).catch(() => null);
+    if (again && Object.values(again).some((x) => x[0])) { await logDeleteTrouble(d, kinds, again, [], true).catch(() => {}); refreshStorage(d).then(() => { renderStorage(devices.get(selected)); renderDevices(); }).catch(() => {}); }
+  }, 20000);
   renderToday(); renderHistory();
   return freed;
 }

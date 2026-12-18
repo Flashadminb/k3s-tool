@@ -2678,17 +2678,18 @@ async function ilauncherAdvanced(d, pass) {
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    // the first way's spot (it worked): halfway between the lowest thing on the home screen and the SN / IP bar,
-    // not on anything that can be tapped, never the clock (it opens Date & time)
-    const sn = nodes.find((n) => /^SN\s*[:：]/i.test(n.text));
-    const barTop = sn ? sn.y - sn.h / 2 : H * 0.8;
-    const above = nodes.filter((n) => (n.text || n.desc) && n.y < barTop && n.h < H * 0.25);
-    const low = Math.max(H * 0.45, ...above.map((n) => n.y + n.h / 2));
-    const y = Math.round(low + (barTop - low) / 2);
-    const busy = (x) => nodes.some((n) => (n.click || /\d{1,2}:\d{2}/.test(n.text)) && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
-    const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9].find((f) => !busy(W * f)) || 0.5));
-    say(`จอ ${W}x${H} · แถบ SN ${sn ? "y " + Math.round(barTop) : "ไม่เจอ"} · จะแตะที่ ${x},${y}`);
-    for (const n of [6, 10, 14]) {
+    // IN FD 07 video (2026-12-18): taps in the empty space open the box, but the box closes again when the taps
+    // still coming land outside it. So tap the empty space between the date line and the first icon row: that spot
+    // is inside the box once it is open (its title sits there), so the rest of the taps do not close it.
+    const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
+    const date = txt.find((n) => /20\d\d|\b(mon|tue|wed|thu|fri|sat|sun)\b/i.test(n.text) && n.y < H * 0.45);
+    const label1 = txt.filter((n) => n.y > (date ? date.y + 40 : H * 0.3) && n.y < H * 0.8 && !/\d{1,2}:\d{2}/.test(n.text)).sort((a, b) => a.y - b.y)[0];
+    const top = date ? date.y + date.h / 2 : H * 0.3, iconTop = label1 ? label1.y - H * 0.11 : H * 0.45;
+    const y = Math.round(iconTop - top > 20 ? (top + iconTop) / 2 : H * 0.38);
+    const busy = (x) => nodes.some((n) => n.click && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
+    const x = Math.round(W * ([0.5, 0.75, 0.25].find((f) => !busy(W * f)) || 0.5));
+    say(`จอ ${W}x${H} · วันที่ y ${date ? date.y : "-"} · แถวแอปแรก y ${label1 ? label1.y : "-"} · จะแตะที่ ${x},${y}`);
+    for (const n of [8, 12, 16]) {
       const t0 = Date.now();
       await quickTaps(d, x, y, n);
       await sleep(1200);

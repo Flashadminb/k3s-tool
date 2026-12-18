@@ -3058,7 +3058,7 @@ async function trackerInstall() {
   }, "INSTALL");
 }
 
-let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "map", trkHistC = null, trkSeq = 0;
+let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "reg", trkHistC = null, trkSeq = 0;
 let trkLiveAt = 0;
 const trkUi = { zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
@@ -3496,6 +3496,28 @@ function trkPaneShow(name) {
   document.querySelectorAll(".tpane").forEach((p) => (p.hidden = p.dataset.tp !== name));
   if (name === "edit") trkEditStart();
   if (name === "map" || name === "list") trkLoad();
+  if (name === "reg") loadCloudDevs().then(trkRegDraw).catch(trkRegDraw);
+}
+/* ---- device + MAC list for Flash IT (the main Tracker view): every device ever plugged, with its Wi-Fi MAC ---- */
+function trkRegLine(r) {
+  const name = st.nameOf(r.serial) || r.name || r.model || "เครื่อง";
+  const macs = [r.wifiMac ? "MAC จริง " + r.wifiMac : "", r.wifiMacUsed && r.wifiMacUsed !== r.wifiMac ? "MAC ที่ใช้ต่อ " + r.wifiMacUsed : ""].filter(Boolean).join(" · ") || "ยังไม่มี MAC";
+  return `${name} · เลขเครื่อง ${r.serial} · ${r.model || "-"} · ${macs}`;
+}
+function trkRegDraw() {
+  const tb = $("trkReg"); if (!tb) return;
+  const rows = registryRows();
+  const q = (trkUi.listQ || "").trim().toLowerCase();
+  const shown = (q ? rows.filter((r) => regMatch(r, q)) : rows);
+  const withMac = rows.filter((r) => r.wifiMac || r.wifiMacUsed).length;
+  if ($("tRegSum")) $("tRegSum").textContent = rows.length ? `${rows.length} เครื่อง · มี MAC ${withMac} · ยังไม่มี ${rows.length - withMac}` : "";
+  tb.replaceChildren(...(shown.length ? shown.map((r) => el("tr", { class: (r.wifiMac || r.wifiMacUsed) ? "" : "nomac" },
+    el("td", {}, el("b", { text: st.nameOf(r.serial) || r.name || r.model || "เครื่อง" }), el("div", { class: "tnote", style: "margin:0", text: r.serial.slice(-6) + (r.model ? " · " + r.model : "") })),
+    trkMacCell(r),
+    el("td", { text: r.macSeenAt ? "MAC " + fmtTime(r.macSeenAt) : r.lastSeen ? "เห็น " + fmtTime(r.lastSeen) : "-" }),
+    el("td", { text: r.lastUser || (r.here ? "คอมนี้" : "-") }),
+    el("td", {}, el("button", { class: "mini", text: "📋 ถาม IT", title: "คัดลอกข้อมูลเครื่องนี้ไปถาม IT", onclick: () => navigator.clipboard.writeText(trkRegLine(r)).then(() => log("คัดลอกข้อมูลเครื่องแล้ว")).catch(() => log("คัดลอกไม่ได้")) })))) :
+    [el("tr", {}, el("td", { colspan: "5", class: "tnote", text: rows.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน · เสียบเครื่องที่โต๊ะเพื่อบันทึก" }))]));
 }
 function setMode(m) {
   if (m === "trk" && auth.me.role === "local") m = "tools";
@@ -3512,7 +3534,11 @@ setInterval(() => {
   if (Date.now() - trkLiveAt > 60000) { trkLiveAt = Date.now(); auth.apiPost("/api/tracker/live", { serial: trkUi.serial }).catch(() => {}); }
   trkLoad(true);
 }, 10000);
-setInterval(() => { if (document.body.classList.contains("mode-trk") && trkPane !== "edit" && !trkEdit && !document.hidden && auth.me.role !== "local") trkLoad(true); }, 60000);
+setInterval(() => {
+  if (!document.body.classList.contains("mode-trk") || trkEdit || document.hidden || auth.me.role === "local") return;
+  if (trkPane === "reg") loadCloudDevs().then(trkRegDraw).catch(() => {});
+  else if (trkPane !== "edit") trkLoad(true);
+}, 60000);
 function trkInit() {
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) setMode(b.dataset.mode); }));
   document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) trkPaneShow(b.dataset.ts); }));
@@ -3530,6 +3556,7 @@ function trkInit() {
   }));
   document.querySelectorAll("#tFilt button").forEach((b) => b.addEventListener("click", () => { trkUi.filt = b.dataset.f; trkRender(); }));
   $("tListQ").addEventListener("input", () => { trkUi.listQ = $("tListQ").value; trkRender(); });
+  if ($("tRegQ")) $("tRegQ").addEventListener("input", () => { trkUi.listQ = $("tRegQ").value; trkRegDraw(); });
   $("apX").addEventListener("click", () => $("apOv").classList.remove("show"));
   $("apOv").addEventListener("click", (e) => { if (e.target === $("apOv")) $("apOv").classList.remove("show"); });
   document.querySelectorAll("#apChips button").forEach((b) => b.addEventListener("click", () => { b.classList.toggle("on"); $("apOv").classList.toggle("no" + b.dataset.a, !b.classList.contains("on")); }));
@@ -3537,6 +3564,18 @@ function trkInit() {
 }
 
 const actions = {
+  // copy every device + MAC as text, to paste into a message to Flash IT
+  trkRegCopy: () => {
+    const rows = registryRows();
+    if (!rows.length) { log("ยังไม่มีเครื่องในทะเบียน"); return; }
+    const txt = "เครื่อง iData BPL HUB (ขอให้ IT ช่วยหาจาก MAC Wi-Fi ในระบบ):\n" + rows.map((r, i) => (i + 1) + ". " + trkRegLine(r)).join("\n");
+    navigator.clipboard.writeText(txt).then(() => log(`คัดลอก ${rows.length} เครื่องแล้ว วางในแชต/เมลถึง IT ได้เลย`)).catch(() => log("คัดลอกไม่ได้"));
+  },
+  trkRegCsv: () => {
+    const rows = registryRows();
+    download(st.toCsv([["ชื่อ", "รหัสเครื่อง", "รุ่น", "MAC จริง", "MAC ที่ใช้ต่อ Wi-Fi", "อ่าน MAC เมื่อ", "เห็นล่าสุด", "ต่อล่าสุดโดย"],
+      ...rows.map((x) => [st.nameOf(x.serial) || x.name || "", x.serial, x.model || "", x.wifiMac || "", x.wifiMacUsed || "", x.macSeenAt ? isoTime(x.macSeenAt) : "", x.lastSeen ? isoTime(x.lastSeen) : "", x.lastUser || ""])]), `idata-mac-${stamp()}.csv`, "text/csv");
+  },
   ilPwSave: () => {
     const add = ilpw.parseIlPw($("ilPwText").value);
     const n = Object.keys(add).length;

@@ -277,6 +277,10 @@ try {
   ok(await page.isVisible("#modeSw"), "the header has the 🛠 / 📍 switch for logged-in people");
   await page.click("#modeSw button[data-mode=trk]");
   ok(!(await page.isVisible(".stage")) && !(await page.isVisible("#tabs")) && (await page.isVisible("#trkApp")), "Tracker is its own page: the tools menu steps aside");
+  // the device+MAC list for IT is the default view; the full tracker (map, zones, app install) is hidden but still works — reveal it to test
+  ok(await page.isVisible("#trkReg") && !(await page.isVisible("#tMap")), "Tracker opens on the device + MAC list, with the map hidden");
+  await page.$$eval("#tSub button", (bs) => bs.forEach((b) => (b.hidden = false)));
+  await page.click("#tSub button[data-ts=map]");
   await page.waitForFunction(() => document.getElementById("tMap").textContent.includes("Bulky"), null, { timeout: 10000 });
   ok((await page.textContent("#tKpis")).includes("ทั้งหมด"), "Tracker shows the totals");
   ok(!(await page.textContent("#tAlerts")).includes("null") && !(await page.textContent("#tPanel")).includes("null"), "no stray \"null\" text in the side boxes");
@@ -305,6 +309,12 @@ try {
   ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ลงแอป"), "device list: name, battery, last event");
   // the Wi-Fi MAC read over USB (BG 07 was registered with one) shows in the device list to copy to IT
   ok(trkTxt.includes("A0:B1:C2:00:00:42"), "device list shows the Wi-Fi MAC for IT to search");
+  // the default Tracker view: every registered device with its MAC, to hand to IT (does not need the tracker app)
+  await page.click("#tSub button[data-ts=reg]");
+  await page.waitForFunction(() => document.getElementById("trkReg").textContent.includes("BG 07"), null, { timeout: 10000 });
+  const regTxt = await page.$eval("#trkReg", (e) => e.textContent);
+  ok(regTxt.includes("BG 07") && regTxt.includes("A0:B1:C2:00:00:42"), "IT list: device name and Wi-Fi MAC from the register");
+  ok((await page.textContent("#tRegSum")).includes("เครื่อง") && (await page.textContent("#tRegSum")).includes("มี MAC"), "IT list shows the device count and how many have a MAC");
   ok(await page.isVisible("#tSub button[data-ts=edit]"), "owner sees the zone / AP editor tab");
   await page.click("#tSub button[data-ts=edit]");
   ok(await page.isVisible("#tEditMap") && (await page.$$("#tEditMap .tap")).length === 2, "editor shows zones and a draggable square per AP");

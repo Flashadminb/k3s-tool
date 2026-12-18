@@ -418,6 +418,7 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transpare
 .tlist table{width:100%;border-collapse:collapse;font-size:15px}.tlist th{text-align:left;color:var(--d);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--ln)}.tlist td{padding:7px 8px;border-bottom:1px solid var(--ln)}
 .ttag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;border:1px solid var(--ln2)}.ttag.ok{color:var(--ok);border-color:rgba(94,234,212,.4)}.ttag.bad{color:var(--bd);border-color:rgba(251,113,133,.45)}.ttag.low{color:var(--wn);border-color:rgba(252,211,77,.45)}.ttag.of{color:var(--of);border-color:rgba(96,165,250,.45)}
 .tlist td button{padding:3px 10px;border-radius:8px;border:1px solid var(--ln2);background:none;color:var(--t);font:14px var(--body);cursor:pointer}
+.tlist tr.nomac td{opacity:.5}.tlist tr.nomac .mini{opacity:1}
 /* install pane */
 .tinst{max-width:760px}.tinst ol{padding-left:22px;line-height:1.9}.tinst .row{gap:10px;flex-wrap:wrap;margin:10px 0}
 .tinst button,.tedit .row button{padding:8px 16px;border-radius:12px;border:1px solid var(--ln2);background:rgba(124,58,237,.22);color:#fff;font:600 16px var(--body);cursor:pointer}
@@ -1180,9 +1181,16 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   </main>
 
   <section id="trkApp" aria-label="IDATA Tracker"><div class="trk">
-    <nav class="tsub" id="tSub"><button data-ts="map" class="on">🗺 แผนที่</button><button data-ts="list">📋 รายชื่อเครื่อง</button><button data-ts="install">📲 ลงแอป</button><button data-ts="edit" class="admin-only">✏️ โซน / AP</button></nav>
+    <nav class="tsub" id="tSub"><button data-ts="reg" class="on">📋 รายชื่อเครื่อง</button><button data-ts="map" hidden>🗺 แผนที่</button><button data-ts="list" hidden>📊 ติดตามแอป</button><button data-ts="install" hidden>📲 ลงแอป</button><button data-ts="edit" class="admin-only" hidden>✏️ โซน / AP</button></nav>
 
-    <div class="tpane" data-tp="map">
+    <div class="tpane tlist" data-tp="reg"><div class="tcard">
+      <div class="tmh"><h2>รายชื่อเครื่อง + MAC Wi-Fi</h2><div class="tchips"><button data-act="trkRegCopy">📋 คัดลอกทั้งหมด</button><button data-act="trkRegCsv">⬇ CSV</button></div></div>
+      <div class="tfilt"><strong id="tRegSum" style="margin-right:auto"></strong><input id="tRegQ" type="search" placeholder="ค้นหาชื่อ / เลขเครื่อง / MAC" autocomplete="off"></div>
+      <div class="tblwrap"><table><thead><tr><th>เครื่อง</th><th>MAC Wi-Fi</th><th>อ่าน MAC / เห็นล่าสุด</th><th>ต่อล่าสุดโดย</th><th></th></tr></thead><tbody id="trkReg"></tbody></table></div>
+      <div class="tnote">เครื่องที่เคยเสียบคอมในฮับ · MAC อ่านตอนเสียบสาย เอาไปให้ Flash IT ค้นในระบบ Wi-Fi ว่าเครื่องเกาะ AP ไหน · เครื่องที่ยังไม่มี MAC ให้เอามาเสียบที่โต๊ะสักครั้ง</div>
+    </div></div>
+
+    <div class="tpane" data-tp="map" hidden>
       <div class="tbar">
         <label class="tsearch">🔍<input id="tQ" type="search" name="trk-find" placeholder="พิมพ์ชื่อหรือเลขเครื่อง เช่น 0142 แล้วกด Enter" autocomplete="off" aria-label="ค้นหาเครื่อง"></label>
         <div class="tkpis" id="tKpis"></div>

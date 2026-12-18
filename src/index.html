@@ -1227,9 +1227,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="row" style="margin-top:8px"><button data-act="findAddZone">+ เพิ่มโซน</button></div>
       <h3>ตาราง AP (ชื่อ · MAC · อยู่โซนไหน)</h3>
       <textarea id="feImport" rows="4" placeholder="วางรายการ AP บรรทัดละตัว เช่น&#10;BPL_AP-01 78:45:58:13:89:60&#10;BPL_AP-02 18:E8:29:FD:47:C1"></textarea>
-      <div class="row" style="margin-top:8px"><button data-act="findImport">นำเข้า</button><span class="tnote" style="margin:0">AP ที่มีชื่อเดิมจะอัปเดตเลข · โซนเริ่มต้นตามที่ร่างไว้ (แก้ได้)</span></div>
+      <div class="row" style="margin-top:8px"><button data-act="findImport">นำเข้า</button><button class="on" data-act="findSave">💾 บันทึก</button><span class="tnote" style="margin:0">AP ที่มีชื่อเดิมจะอัปเดตเลข · โซนเริ่มต้นตามที่ร่างไว้ (แก้ได้)</span></div>
       <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>AP</th><th>MAC</th><th>โซน</th><th></th></tr></thead><tbody id="feAps"></tbody></table></div>
       <div id="feUnk" hidden><h3>เลข AP ที่เครื่องส่งมา แต่ไม่อยู่ในตาราง</h3><div id="feUnkList" class="feunk"></div></div>
+      <div class="row" style="margin-top:14px"><button data-act="findCancel">ยกเลิก</button><button class="on" data-act="findSave">💾 บันทึก</button></div>
     </div></div>
 
     <div class="tov" id="apOv"><div class="tsheet">

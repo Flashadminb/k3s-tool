@@ -275,6 +275,14 @@ try {
   await page.waitForFunction(() => document.getElementById("tMap").textContent.includes("Bulky"), null, { timeout: 10000 });
   ok((await page.textContent("#tKpis")).includes("ทั้งหมด"), "Tracker shows the totals");
   ok(!(await page.textContent("#tAlerts")).includes("null") && !(await page.textContent("#tPanel")).includes("null"), "no stray \"null\" text in the side boxes");
+  // the same box sending another Wi-Fi name (first and 4th parts differ, last two the same) is still that AP
+  const tk4 = (await post("/api/tracker/enroll", { serial: "K3S0043" }, nokC)).j.key;
+  await post("/api/t/report", { key: tk4, items: [{ ev: "install", bssid: "BA:00:00:07:00:30", bat: 50 }] });
+  await page.click("#tChips button[data-act=trkLoad]");
+  await page.fill("#tQ", "0043"); await page.press("#tQ", "Enter");
+  await page.waitForFunction(() => document.getElementById("tPanel").textContent.includes("0043") || document.getElementById("tPanel").textContent.includes("โซน 5"), null, { timeout: 10000 });
+  ok((await page.textContent("#tPanel")).includes("โซน 5 · Bulky"), "another Wi-Fi name sent by the same AP box is matched to that AP");
+  await page.fill("#tQ", "");
   await page.fill("#tQ", "0042"); await page.press("#tQ", "Enter");
   await page.waitForFunction(() => document.getElementById("tPanel").textContent.includes("BG 07"), null, { timeout: 10000 });
   const hitTxt = await page.textContent("#tPanel");

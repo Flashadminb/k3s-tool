@@ -3014,6 +3014,7 @@ async function trackerInstall() {
 }
 
 let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "map", trkHistC = null, trkSeq = 0;
+let trkLiveAt = 0;
 const trkUi = { zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
 // zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ โซน / AP
@@ -3103,7 +3104,7 @@ async function trkLoad(force) {
 function trkRender() {
   if (!$("tMap") || !trkList) return;
   const rows = trkRows();
-  $("tUpd").textContent = "อัปเดต " + new Date(trkAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " · ทุก 60 วิ";
+  $("tUpd").textContent = "อัปเดต " + new Date(trkAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + (trkUi.serial ? " · สด ทุก 10 วิ" : " · ทุก 60 วิ");
   const n = (k) => rows.filter((r) => r.kind === k).length;
   const kp = (v, label, color) => el("div", { class: "tkpi" }, el("b", { text: String(v), style: color ? "color:" + color : "" }), el("small", { text: label }));
   $("tKpis").replaceChildren(kp(rows.length, "ทั้งหมด"), kp(rows.filter((r) => !trkSilent(r.x)).length, "ส่งข้อมูลอยู่", "var(--ok)"), kp(n("low"), "แบตต่ำ", "var(--wn)"), kp(n("bad"), "เงียบ", "var(--bd)"), kp(n("of"), "🏢 ออฟฟิศ", "var(--of)"));
@@ -3263,7 +3264,7 @@ function trkListDraw(rows) {
   }) : [el("tr", {}, el("td", { colspan: "8", class: "tnote", text: (trkList || []).length ? "ไม่มีเครื่องในหมวดนี้" : "ยังไม่มีเครื่องที่ลงแอปติดตาม · ไปที่ 📲 ลงแอป" }))]));
 }
 function trkSelect(serial) {
-  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = "";
+  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0;
   const x = (trkList || []).find((y) => y.serial === serial);
   $("tQ").value = x ? trkName(x) : "";
   trkPaneShow("map"); trkRender();
@@ -3273,7 +3274,7 @@ function trkSearch(raw) {
   trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0;
   if (q) {
     const m = (trkList || []).filter((x) => (trkName(x) + " " + x.serial).toLowerCase().includes(q));
-    if (m.length === 1) trkUi.serial = m[0].serial; else if (m.length > 1) trkUi.matches = m.map((x) => x.serial);
+    if (m.length === 1) { trkUi.serial = m[0].serial; trkLiveAt = 0; } else if (m.length > 1) trkUi.matches = m.map((x) => x.serial);
   }
   if (!trkUi.serial) { trkUi.route = false; syncRouteChip(); }
   trkRender();
@@ -3448,6 +3449,12 @@ function setMode(m) {
   if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
 }
+// live follow: a device being watched reports every 15 s (the app learns it at its next report), the page refreshes every 10 s
+setInterval(() => {
+  if (!document.body.classList.contains("mode-trk") || trkPane !== "map" || trkEdit || document.hidden || auth.me.role === "local" || !trkUi.serial) return;
+  if (Date.now() - trkLiveAt > 60000) { trkLiveAt = Date.now(); auth.apiPost("/api/tracker/live", { serial: trkUi.serial }).catch(() => {}); }
+  trkLoad(true);
+}, 10000);
 setInterval(() => { if (document.body.classList.contains("mode-trk") && trkPane !== "edit" && !trkEdit && !document.hidden && auth.me.role !== "local") trkLoad(true); }, 60000);
 function trkInit() {
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) setMode(b.dataset.mode); }));

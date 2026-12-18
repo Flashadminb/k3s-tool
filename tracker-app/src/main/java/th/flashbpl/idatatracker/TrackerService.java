@@ -106,6 +106,9 @@ public class TrackerService extends Service {
     final PowerManager.WakeLock wl = wakeLock();
     io.execute(() -> {
       try {
+        if (Cfg.interval(this) < 60) {   // being watched live: ask for a fresh Wi-Fi scan so the access point list is current
+          try { ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).startScan(); } catch (Exception ignored) {}
+        }
         JSONObject item = Reporter.snapshot(this, ev);
         int bat = item.optInt("bat", 100);
         boolean chg = item.optInt("chg", 0) == 1;

@@ -102,11 +102,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS trk_hist(id INTEGER PRIMARY KEY AUTOINCREMENT, serial TEXT NOT NULL, at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, ev TEXT)`,
   `CREATE INDEX IF NOT EXISTS trk_hist_serial ON trk_hist(serial, at)`
 ];
+const TRK_LIVE = 15, TRK_LIVE_MS = 3 * 60e3;   // while someone watches a device on the Tracker page it reports every 15 s
 const TRK_INTERVAL = 180;              // seconds between heartbeats the app is told to use (agreed: 3 minutes)
 const TRK_HIST_DAYS = 14;              // history kept this long
 let schemaReady = null;
 // columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
-const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"], trk: ["near TEXT"] };
+const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"], trk: ["near TEXT", "live_until INTEGER"] };
 async function addColumns(env) {
   for (const [t, cols] of Object.entries(ADDED)) {
     const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((r) => r.name));
@@ -463,6 +464,12 @@ async function api(req, env, url, s, body) {
     let v = null; try { v = r ? JSON.parse(r.v) : null; } catch (e) {}
     return json(v);
   }
+  if (p === "/api/tracker/live" && m === "POST") {
+    // someone is watching this device: tell it to report every 15 s for the next 3 minutes (it learns at its next report)
+    const sr = String(body.serial || "").slice(0, 40);
+    await exec(env, "UPDATE trk SET live_until=? WHERE serial=?", now() + TRK_LIVE_MS, sr);
+    return json({ ok: true });
+  }
   if (p === "/api/tracker/map" && m === "POST") {
     // zones the owner drew (name, box in % of the map, truck-door flag) + access point table (name, MAC, zone)
     if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
@@ -630,7 +637,7 @@ async function api(req, env, url, s, body) {
 async function trackerReport(env, body) {
   const key = String(body.key || "");
   if (key.length < 20 || key.length > 100) return bad("ไม่พบเครื่อง", 404);
-  const d = await one(env, "SELECT serial, bssid, ev_at, last_at FROM trk WHERE key_hash=?", await sha(key));
+  const d = await one(env, "SELECT serial, bssid, ev_at, last_at, live_until FROM trk WHERE key_hash=?", await sha(key));
   if (!d) return bad("ไม่พบเครื่อง", 404);
   const t = now();
   const num = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
@@ -642,7 +649,8 @@ async function trackerReport(env, body) {
     return { at, ev: clip(x.ev, 12) || "beat", bssid: mac(x.bssid), rssi: num(x.rssi, -127, 0), bat: num(x.bat, 0, 100), chg: bit(x.chg), scr: bit(x.scr), wifi: bit(x.wifi), loc: bit(x.loc),
       near: (Array.isArray(x.near) ? x.near : []).slice(0, 4).map((y) => ({ b: mac(y && y.b), r: num(y && y.r, -127, 0) })).filter((y) => y.b && y.r != null) };
   }).sort((a, b) => a.at - b.at);
-  if (!items.length) return json({ ok: true, next: TRK_INTERVAL });
+  const next = d.live_until > t ? TRK_LIVE : TRK_INTERVAL;
+  if (!items.length) return json({ ok: true, next });
   const st = [];
   let prev = d.bssid;
   for (const x of items) {
@@ -658,7 +666,7 @@ async function trackerReport(env, body) {
     ev=COALESCE(?,ev), ev_at=COALESCE(?,ev_at), near=? WHERE serial=?`).bind(clip(body.v, 20) || null, t, L.at, B ? B.bssid : null, B ? B.rssi : null, L.bat, L.chg, L.scr, L.wifi, L.loc, E ? E.ev : null, E ? E.at : null, N, d.serial));
   if (Math.random() < 0.01) st.push(env.DB.prepare("DELETE FROM trk_hist WHERE at<?").bind(t - TRK_HIST_DAYS * 86400e3));
   await env.DB.batch(st);
-  return json({ ok: true, next: TRK_INTERVAL });
+  return json({ ok: true, next });
 }
 
 async function publicApi(req, env, url, body) {

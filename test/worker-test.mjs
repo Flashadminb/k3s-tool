@@ -223,6 +223,11 @@ try {
   const hist = (await req("/api/tracker/hist?serial=K3S0001", { cookie: nokC })).j;
   ok(hist.length === 3 && hist.map((h) => h.ev).join() === "off,ap,install", "history keeps changes only, not plain heartbeats");
   ok((await req("/api/tracker/hist?serial=K3S0001&since=" + (Date.now() + 5000), { cookie: nokC })).j.length === 0 && (await req("/api/tracker", { cookie: nokC })).j[0].near === null, "history can be cut by time; near is cleared when the newest report has none");
+  // live follow: normally 3 minutes; while someone watches the device it is told 15 s
+  const rep0 = (await post("/api/t/report", { key: tk1, items: [{ ev: "beat", bat: 80 }] })).j;
+  await post("/api/tracker/live", { serial: "K3S0001" }, nokC);
+  const rep1 = (await post("/api/t/report", { key: tk1, items: [{ ev: "beat", bat: 80 }] })).j;
+  ok(rep0.next === 180 && rep1.next === 15, "a device being watched is told to report every 15 s");
   const tk2 = (await post("/api/tracker/enroll", { serial: "K3S0001" }, owner)).j.key;
   ok((await post("/api/t/report", { key: tk1, items: [{ ev: "beat" }] })).status === 404 && (await post("/api/t/report", { key: tk2, items: [{ ev: "beat" }] })).status === 200, "installing again replaces the key");
   ok((await req("/api/tracker/map", { cookie: nokC })).j === null, "no zone map yet");

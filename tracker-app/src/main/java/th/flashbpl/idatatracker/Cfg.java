@@ -17,7 +17,7 @@ final class Cfg {
   static boolean ready(Context c) { return url(c).startsWith("https://") && key(c).length() >= 20; }
   static void setServer(Context c, String url, String key) { p(c).edit().putString("url", url).putString("key", key).apply(); }
 
-  static int interval(Context c) { return Math.max(60, Math.min(1800, p(c).getInt("interval", DEFAULT_INTERVAL))); }
+  static int interval(Context c) { return Math.max(10, Math.min(1800, p(c).getInt("interval", DEFAULT_INTERVAL))); }
   static void setInterval(Context c, int s) { p(c).edit().putInt("interval", s).apply(); }
 
   static String lastBssid(Context c) { return p(c).getString("lastBssid", ""); }

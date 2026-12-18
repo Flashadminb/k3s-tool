@@ -3013,7 +3013,7 @@ async function trackerInstall() {
   }, "INSTALL");
 }
 
-let trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "map", trkHistC = null, trkSeq = 0;
+let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "map", trkHistC = null, trkSeq = 0;
 const trkUi = { zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
 // zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ โซน / AP
@@ -3337,6 +3337,7 @@ function trkDragable(box, z, map) {
 function trkEditDraw() {
   const map = $("tEditMap"), M = trkMap;
   if (!M) return;
+  $("tDirty").hidden = !trkDirty();
   map.querySelectorAll(".tap").forEach((e) => e.remove());
   trkZonesInto(map, true).forEach(([b, z]) => trkDragable(b, z, map));
   const pos = trkApPos();
@@ -3359,7 +3360,14 @@ function trkEditStart() {
   trkEdit = true;
   trkMap = JSON.parse(JSON.stringify(trkMapNow()));
   trkMap.alias = trkMap.alias || {};
+  trkSnap = JSON.stringify(trkMap);
   trkEditDraw();
+}
+const trkDirty = () => trkEdit && !!trkMap && JSON.stringify(trkMap) !== trkSnap;
+/** leaving the editor with changes that are not saved: ask first (a pasted AP list is lost otherwise) */
+async function trkMayLeave() {
+  if (trkPane !== "edit" || !trkDirty()) return true;
+  return confirmBox("ยังไม่ได้กด 💾 บันทึก\nถ้าออกตอนนี้ ที่แก้ไว้ (เช่น รายการ AP ที่วางไว้) จะหายทั้งหมด\n\nออกโดยไม่บันทึก?");
 }
 function trkEditor() {
   const M = trkMap;
@@ -3439,8 +3447,8 @@ function setMode(m) {
 }
 setInterval(() => { if (document.body.classList.contains("mode-trk") && trkPane !== "edit" && !trkEdit && !document.hidden && auth.me.role !== "local") trkLoad(true); }, 60000);
 function trkInit() {
-  document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
-  document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", () => trkPaneShow(b.dataset.ts)));
+  document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) setMode(b.dataset.mode); }));
+  document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) trkPaneShow(b.dataset.ts); }));
   let tm = 0;
   $("tQ").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => trkSearch($("tQ").value), 250); });
   $("tQ").addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(tm); trkSearch($("tQ").value); } });

@@ -293,6 +293,13 @@ try {
   ok(await page.isVisible("#tSub button[data-ts=edit]"), "owner sees the zone / AP editor tab");
   await page.click("#tSub button[data-ts=edit]");
   ok(await page.isVisible("#tEditMap") && (await page.$$("#tEditMap .tap")).length === 2, "editor shows zones and a draggable square per AP");
+  await page.fill("#feImport", "TEST-AP-99 AA:11:22:33:44:55"); await page.click("button[data-act=findImport]");
+  ok(await page.isVisible("#tDirty") && (await page.textContent("#feAps")).includes("TEST-AP-99"), "after a paste the editor says the change is not saved yet");
+  await page.click("#tSub button[data-ts=map]");
+  await page.waitForSelector("#dlg:not([hidden])", { timeout: 5000 });
+  ok((await page.textContent("#dlgText")).includes("ยังไม่ได้กด") && await page.isVisible("#tEditMap"), "leaving with unsaved changes asks first and stays on the editor");
+  await page.click("#dlgNo");
+  await page.click("button[data-act=findCancel]");
   await page.click("#tSub button[data-ts=map]");
   await page.click('#tChips [data-o="ap"]');
   ok(await page.isVisible("#apOv") && (await page.textContent("#apList")).includes("21AP14"), "AP map opens as a pop-up with the AP list");

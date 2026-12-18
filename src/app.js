@@ -2667,23 +2667,36 @@ function tapBytes(t, X, Y) {
   return buf;
 }
 async function fastTaps(d, x, y, n, W, H, skip = "") {
-  const t = await touchDev(d).catch(() => null);
+  const why = [], cut = (s) => String(s || "").trim().split("\n").pop().slice(0, 60);
+  const t = await touchDev(d).catch((e) => { why.push("หาจอสัมผัส: " + cut(e.message)); return null; });
+  if (!t && !why.length) why.push("ไม่เจอจอสัมผัส");
   if (t && skip !== "evdev") {
     const X = Math.round((x * t.mx) / Math.max(1, W - 1)), Y = Math.round((y * t.my) / Math.max(1, H - 1)), f = "/data/local/tmp/idt-tap.bin";
-    try {
-      await d.push(tapBytes(t, X, Y), f);
-      const r = await d.sh(`ok=1; i=0; while [ $i -lt ${n} ]; do cat ${f} > ${t.dev} || { ok=0; break; }; sleep 0.07; i=$((i+1)); done 2>&1; rm -f ${f}; [ $ok = 1 ]`);
-      if (!r.code && !/denied|not permitted|no such|fail/i.test(r.out)) return "evdev";
-    } catch (e) { /* try the next way */ }
+    // the record size depends on the program writing it: try the guess first, then the other size
+    for (const wide of [t.wide, !t.wide]) {
+      try {
+        await d.push(tapBytes({ ...t, wide }, X, Y), f);
+        const r = await d.sh(`ok=1; i=0; while [ $i -lt ${n} ]; do cat ${f} > ${t.dev} || { ok=0; break; }; sleep 0.07; i=$((i+1)); done 2>&1; rm -f ${f}; [ $ok = 1 ]`);
+        if (!r.code) { t.wide = wide; return `evdev ${t.dev}`; }
+        why.push(`evdev ${wide ? 24 : 16}: ${cut(r.out || r.err) || "code " + r.code}`);
+      } catch (e) { why.push(`evdev: ${cut(e.message)}`); }
+    }
+  }
+  // Android 11+: `cmd input` talks to the running system, no new Java program per tap
+  if (skip !== "cmd") {
+    const r = await d.sh(`i=0; while [ $i -lt ${n} ]; do cmd input tap ${x} ${y} || exit 1; i=$((i+1)); done 2>&1`);
+    if (!r.code && !/unknown|usage|error|exception/i.test(r.out)) return "cmd input" + (why.length ? " · " + why.join(" · ") : "");
+    why.push("cmd input: " + (cut(r.out || r.err) || "code " + r.code));
   }
   const f = "/data/local/tmp/idt-taps.txt";
   const lines = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", ...Array.from({ length: n }, () => [`Tap(${x},${y},40)`, "UserWait(70)"]).flat()];
   await d.sh(`printf '%s\\n' ${lines.map((l) => q(l)).join(" ")} > ${f}`);
   // the count is events, a tap is two (down + up): the script can never add more taps than asked
-  const r = await d.sh(`timeout 10 monkey -f ${f} ${n * 2} 2>&1; rm -f ${f}`);
-  if (!r.code && /Events injected:\s*[1-9]/.test(r.out)) return "monkey";
+  const r = await d.sh(`timeout 6 monkey -f ${f} ${n * 2} 2>&1; rm -f ${f}`);
+  if (!r.code && /Events injected:\s*[1-9]/.test(r.out)) return "monkey · " + why.join(" · ");
+  why.push("monkey: " + (cut(r.out) || "code " + r.code));
   await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
-  return "input";
+  return "input · " + why.join(" · ");
 }
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {

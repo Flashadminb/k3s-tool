@@ -3003,6 +3003,22 @@ async function trackerApk() {
   if (!b || b.size < 5000 || /html/.test(b.type)) throw new Error("ยังไม่มีไฟล์แอปติดตามในเว็บ (ระบบสร้างแอปตอนอัปเดตเว็บ) ลองใหม่อีกครั้งภายหลัง");
   return new File([b], "IDATA-Tracker.apk", { type: "application/vnd.android.package-archive" });
 }
+/** read-only: which app is on the screen and which device-control apps are installed (to tell IT who is blocking) */
+async function whoBlocks() {
+  let d;
+  try { d = cur(); } catch (e) {}
+  if (!d) { log("ยังไม่ได้เชื่อมต่อเครื่อง: เสียบสายแล้วกด เชื่อมต่อเครื่อง ก่อน"); return; }
+  log("กำลังอ่านว่าใครบล็อก… (อ่านอย่างเดียว ไม่แก้อะไรในเครื่อง)");
+  const q = async (c) => { try { const r = await d.sh(c); return (r.out || r.err || "").trim(); } catch (e) { return "(อ่านไม่ได้: " + e.message + ")"; } };
+  const focus = await q("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'");
+  const top = await q("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity'");
+  const pk = await q("pm list packages | grep -i -E 'launcher|mdm|kiosk|lockdown|policy|knox|afw|admin|guard|manage' | sort");
+  const adm = await q("dumpsys device_policy | grep -i -E 'admin|ComponentInfo' | head -12");
+  const mod = await q("getprop ro.product.model; getprop ro.build.version.release");
+  const rep = ["IDATA TOOLS · หาว่าใครบล็อก (อ่านอย่างเดียว)", "รุ่น/Android: " + mod.replace(/\n/g, " · "), "", "หน้าจอที่ค้างอยู่ (ตัวบล็อก):", focus || "-", top || "", "", "แอปคุมเครื่องที่ติดตั้ง:", pk || "-", "", "Device admin:", adm || "-", "", "แอปที่ถูกบล็อก: " + TRK_PKG].join("\n");
+  try { await navigator.clipboard.writeText(rep); } catch (e) {}
+  await confirmBox(rep + "\n\n(คัดลอกไว้ให้แล้ว ส่งให้ Flash IT ได้เลย)", "", { info: true });
+}
 async function trackerInstall() {
   await run("ลงแอปติดตาม", async (job) => {
     const file = await trackerApk();
@@ -3798,6 +3814,7 @@ const actions = {
   }),
   apk: () => $("apkFile").click(),
   tracker: () => trackerInstall(),
+  whoBlocks: () => whoBlocks(),
   trkLoad: () => trkLoad(true),
   findSave: () => trkSave(),
   findCancel: () => trkEditCancel(),

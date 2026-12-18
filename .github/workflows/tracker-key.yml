@@ -1,0 +1,38 @@
+name: Make tracker signing key
+# One time only: makes a fixed signing key for the IDATA Tracker app and saves it as the TRACKER_KEYSTORE_B64 and
+# TRACKER_KS_PASS secrets. Every later build then has the same signature: updates install in place (no uninstall),
+# and the company's device control sees the same app each time instead of a new one signed with a throw-away test key.
+# Needs a secret TRACKER_ADMIN_PAT: a fine-grained token for this repository only, with Secrets: Read and write and
+# Actions: Read and write (to start the deploy afterwards). Delete the token and that secret when done.
+# The key and its password are never printed. If the key is already set, nothing changes.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: make and save the key
+        env:
+          GH_TOKEN: ${{ secrets.TRACKER_ADMIN_PAT }}
+          HAVE: ${{ secrets.TRACKER_KEYSTORE_B64 != '' }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$HAVE" = "true" ]; then
+            echo "::notice::The tracker key is already set: nothing changed. (A new key would make every installed copy need a reinstall.)"
+            exit 0
+          fi
+          if [ -z "$GH_TOKEN" ]; then echo "::error::Secret TRACKER_ADMIN_PAT is missing (see the top of this file)"; exit 1; fi
+          PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS"
+          KS="$RUNNER_TEMP/tracker.p12"
+          keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias tracker \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=IDATA Tracker, OU=BPL HUB" -noprompt >/dev/null 2>&1
+          base64 -w0 "$KS" | gh secret set TRACKER_KEYSTORE_B64 -R "$REPO"
+          printf %s "$PASS" | gh secret set TRACKER_KS_PASS -R "$REPO"
+          rm -f "$KS"
+          echo "::notice::Tracker key saved. Delete the TRACKER_ADMIN_PAT secret and the token now."
+          gh workflow run pages.yml -R "$REPO" --ref main \
+            && echo "::notice::Deploy started: the next app build uses the fixed key." \
+            || echo "::warning::Could not start the deploy (token without Actions permission?): run Deploy by hand."

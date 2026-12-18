@@ -447,6 +447,13 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 @keyframes hflash{0%,100%{box-shadow:0 0 0 0 rgba(227,180,106,0)}50%{box-shadow:0 0 0 4px rgba(227,180,106,.85),0 0 22px rgba(227,180,106,.6)}}
 .hflash{animation:hflash .7s ease-in-out 3;border-radius:12px}
 @media (max-width:980px){.hgrid{grid-template-columns:1fr}}
+.iltoday{display:flex;flex-wrap:wrap;min-width:0;justify-content:space-between;align-items:center;gap:10px;background:rgba(111,212,154,.08);border:1px solid rgba(111,212,154,.35);border-radius:12px;padding:10px 14px;margin-top:10px}
+.iltoday.none{background:rgba(255,154,77,.08);border-color:rgba(255,154,77,.4)}
+.iltoday b{font-family:ui-monospace,monospace;font-size:20px;letter-spacing:.2em}
+.panel .iltoday button{min-height:0;padding:6px 12px}
+#ilResult .ok{color:var(--ok)}#ilResult .bad{color:var(--bad);text-align:right}
+#ilPwTable tr.today td{background:rgba(227,180,106,.14);color:var(--gold-hi);font-weight:700}
+#ilPwTable td:last-child{text-align:right;font-family:ui-monospace,monospace;letter-spacing:.1em}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -571,6 +578,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 
       <section class="tab" id="tab-home">
         <label class="hsearch"><span aria-hidden="true">🔍</span><input id="homeSearch" type="search" name="home-find" placeholder='ค้นหา เช่น "ค้างโลโก้" "ลบรูป" "wifi"' autocomplete="off" aria-label="ค้นหางาน"></label>
+        <div class="warnbox admin-only" id="homeIlWarn" hidden style="margin-top:10px"></div>
         <div class="hsec"><h2>🚀 อยากทำอะไร</h2><span>งานที่ทำบ่อย</span></div>
         <div class="hgrid" id="homeTodo"></div>
         <div class="hsec"><h2>🛟 เมื่อเกิดเรื่องนี้</h2><span>ปุ่มแก้อยู่ในนี้</span></div>
@@ -683,6 +691,16 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <div class="mut">พิมพ์ลงช่องที่เปิดอยู่บนหน้าจอเครื่อง ทีละหลายเครื่อง: เปิดช่องให้ขึ้นก่อน แล้วพิมพ์ที่นี่ (ภาษาอังกฤษ/ตัวเลข) · รหัสไม่ถูกบันทึกไว้ที่ไหน · ใช้กับหน้า iLauncher ไม่ได้ ถ้า iLauncher ตัดการเชื่อมต่อ USB ตอนล็อกเครื่อง</div>
         <div class="row" style="margin-top:10px"><input type="password" id="typeText" autocomplete="off" placeholder="รหัส หรือข้อความ" style="flex:1;min-width:180px"><label><input type="checkbox" id="typeShow"> แสดง</label></div>
         <div class="row" style="margin-top:8px;justify-content:space-between"><label><input type="checkbox" id="typeEnter" checked> กด Enter ต่อท้าย</label><button class="blue" data-act="typeSend">ส่งเข้าเครื่อง</button></div>
+      </div>
+
+      <div class="card" id="ilCard">
+        <h2>เข้าตั้งค่าขั้นสูง iLauncher</h2>
+        <div class="mut">Flash IT อนุญาตแล้ว · เว็บแตะที่ว่างบนหน้าหลัก iLauncher ~10 ครั้ง ใส่รหัส แล้วกด Confirm ให้ทุกเครื่องที่เลือก · เครื่องต้องอยู่หน้าหลัก iLauncher · ระหว่างนี้อย่าแตะหน้าจอเครื่อง</div>
+        <div class="iltoday" id="ilToday"></div>
+        <input type="password" id="ilPass" autocomplete="new-password" name="il-code" placeholder="หรือพิมพ์รหัสเอง" style="width:100%;margin-top:8px">
+        <label class="row" style="gap:8px;margin-top:8px;flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="ilKeep" checked style="margin-top:3px"> <span class="mut" id="ilKeepLbl" style="min-width:0;flex:1">บันทึกรหัสนี้ไว้ใช้ทั้งวันนี้ (ทุกคอมที่ล็อกอิน) · พรุ่งนี้ใช้รหัสวันใหม่</span></label>
+        <div class="row" style="margin-top:10px"><button class="blue" data-act="ilAdvanced" id="ilGo">เข้าตั้งค่าขั้นสูง</button></div>
+        <div class="list" id="ilResult" style="margin-top:8px"></div>
       </div>
 
       <div class="card" style="border-color:#e8b4ae">
@@ -869,6 +887,14 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <label><input type="checkbox" id="stdAwake"> หน้าจอไม่ดับตอนเสียบชาร์จ</label>
       </div>
       <div class="row end need-dev" style="margin-top:10px"><button class="blue" data-act="stdApply">ตั้งค่าให้เครื่อง</button></div>
+    </div>
+    <div class="card" id="ilPwCard">
+      <h2>🔑 รหัส iLauncher รายวัน</h2>
+      <div class="mut admin-only">ก๊อปข้อความจากหน้า IT Support (หัวข้อ 20 รหัสผ่านสำหรับปลดล็อค iLauncher) มาวางทั้งก้อน เว็บแยกเป็นรายวันให้เอง · เก็บที่ระบบล็อกอิน ทุกคอมใช้ได้ · ปุ่มเข้าตั้งค่าขั้นสูง (แท็บ เครื่อง) ใช้รหัสวันนี้ให้เอง</div>
+      <textarea id="ilPwText" class="admin-only" rows="5" placeholder="สำหรับวันที่ 16/12/2026 - 22/12/2026&#10;วันที่ 16: ……&#10;วันที่ 17: ……" style="width:100%;margin:10px 0"></textarea>
+      <div class="row admin-only"><button class="blue" data-act="ilPwSave">อ่านรหัส แล้วบันทึก</button><button data-act="ilPwClear">ล้างรหัสทั้งหมด</button></div>
+      <div class="tblwrap" style="margin-top:10px"><table><tbody id="ilPwTable"></tbody></table></div>
+      <div class="warnbox" id="ilPwWarn" hidden style="margin-top:10px"></div>
     </div>
     <div class="card">
       <h2>Flash Kit</h2>

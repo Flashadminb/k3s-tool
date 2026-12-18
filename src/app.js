@@ -3,6 +3,7 @@ import * as st from "./store.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
+import * as ilpw from "./ilpw.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -2602,6 +2603,77 @@ async function readScreen(d) {
   });
 }
 const typeable = (s) => s.replace(/ /g, "%s");
+
+/* ---------- iLauncher advanced settings (Flash IT allowed this, owner 2026-12-18) ----------
+ * On the iLauncher home screen, tapping an empty spot quickly about ten times opens "Please enter the password for
+ * advanced settings". The page does the same taps, types today's code and presses Confirm. It changes no iLauncher
+ * setting by itself: what to do next is done on the screen. The code changes daily: the owner pastes the week's list
+ * from Flash IT (shared setting "ilPw"); a code typed here can be kept for the rest of the day. */
+const IL_PW = /password for advanced|advanced settings|รหัสผ่าน.*(ขั้นสูง|ตั้งค่า)/i;
+const canShare = () => auth.me.role !== "staff";
+function ilCodes() { return { ...st.load("ilPw", {}), ...(canShare() ? {} : st.load("ilPwLocal", {})) }; }
+const ilToday = () => ilCodes()[ilpw.dayKey()] || "";
+let ilShow = false;
+function renderIl() {
+  const map = st.load("ilPw", {}), code = ilToday(), left = ilpw.daysLeft(map);
+  const now = new Date();
+  const box = $("ilToday");
+  if (box) {
+    box.className = "iltoday" + (code ? "" : " none");
+    box.replaceChildren(
+      el("span", {}, el("span", { text: `รหัสวันนี้ (${now.toLocaleDateString("th-TH", { day: "numeric", month: "short" })}) ` }), code ? el("span", { class: "tag ok", text: "ใช้อัตโนมัติ" }) : null,
+        el("br"), el("small", { class: "mut", text: code ? "จากรายการสัปดาห์ หรือที่พิมพ์เองวันนี้" : "ยังไม่มีรหัสวันนี้: พิมพ์เองด้านล่าง" + (canShare() ? " หรือวางรายการที่ ตั้งค่า" : " หรือบอกเจ้าของให้วางรายการ") })),
+      code ? el("b", { text: ilShow ? code : "●".repeat(Math.min(code.length, 8)) }) : null,
+      code ? el("button", { type: "button", text: ilShow ? "ซ่อน" : "แสดง", onclick: () => { ilShow = !ilShow; renderIl(); } }) : null);
+  }
+  if ($("ilKeepLbl")) $("ilKeepLbl").textContent = canShare() ? "บันทึกรหัสนี้ไว้ใช้ทั้งวันนี้ (ทุกคอมที่ล็อกอิน) · พรุ่งนี้ใช้รหัสวันใหม่" : "บันทึกรหัสนี้ไว้ใช้ทั้งวันนี้ (คอมนี้) · พรุ่งนี้ใช้รหัสวันใหม่";
+  const tb = $("ilPwTable");
+  if (tb) {
+    const today = ilpw.dayKey(), rows = Object.entries(map).filter(([k]) => k >= today);
+    tb.replaceChildren(...(rows.length ? rows.map(([k, v]) => {
+      const [y, m, d] = k.split("-").map(Number), dt = new Date(y, m - 1, d);
+      return el("tr", { class: k === today ? "today" : "" }, el("td", { text: dt.toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }) + (k === today ? " · วันนี้" : "") }), el("td", { text: canShare() ? v : "●●●●●●" }));
+    }) : [el("tr", {}, el("td", { class: "mut", text: "ยังไม่มีรหัส" }))]));
+  }
+  const warn = !Object.keys(map).length ? "" : !left ? "⚠️ ไม่มีรหัส iLauncher ของวันนี้ · วางรายการสัปดาห์ใหม่จากหน้า IT Support ที่ ตั้งค่า"
+    : left <= 2 ? `⚠️ รหัส iLauncher เหลืออีก ${left} วัน (ถึง ${new Date(now.getFullYear(), now.getMonth(), now.getDate() + left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}) · วางรายการสัปดาห์ใหม่ที่ ตั้งค่า` : "";
+  for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
+}
+async function ilauncherAdvanced(d, pass) {
+  await d.sh("input keyevent 224");
+  await sleep(600);
+  let nodes = await readScreen(d);
+  const has = (ns) => ns.some((n) => IL_PW.test(n.text));
+  if (!has(nodes)) {
+    const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
+    const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
+    // an empty spot: below the lowest app icon and above the SN / IP bar, not on anything that can be tapped
+    const sn = nodes.find((n) => /^SN\s*[:：]/i.test(n.text));
+    const barTop = sn ? sn.y - sn.h / 2 : H * 0.8;
+    const above = nodes.filter((n) => (n.text || n.desc) && n.y < barTop && n.h < H * 0.25);
+    const low = Math.max(H * 0.45, ...above.map((n) => n.y + n.h / 2));
+    const y = Math.round(low + (barTop - low) / 2);
+    const busy = (x) => nodes.some((n) => n.click && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
+    const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9].find((f) => !busy(W * f)) || 0.5));
+    for (const n of [6, 10, 14]) {
+      await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep 0.12; done; wait`);
+      await sleep(1200);
+      nodes = await readScreen(d);
+      if (has(nodes)) break;
+    }
+    if (!has(nodes)) throw new Error(`หน้าใส่รหัสไม่ขึ้น (แตะที่ ${x},${y}) · ให้เครื่องอยู่หน้าหลัก iLauncher แล้วลองใหม่`);
+  }
+  const field = nodes.find((n) => /EditText/.test(n.cls));
+  if (field) { await d.sh(`input tap ${field.x} ${field.y}`); await sleep(300); }
+  await d.shOk(`input text ${q(typeable(pass))}`);
+  await sleep(300);
+  const ok = nodes.find((n) => /^(confirm|ยืนยัน|ok|ตกลง)$/i.test(n.text));
+  await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
+  await sleep(1800);
+  const after = await readScreen(d);
+  if (has(after)) { await d.sh("input keyevent 4"); throw new Error("กด Confirm แล้วหน้าใส่รหัสยังอยู่: รหัสอาจไม่ถูก (ไม่ลองซ้ำ กันเครื่องล็อก)"); }
+  return [...new Set(after.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · ");
+}
 async function googleSignIn(d, email, pass) {
   if (await hasGoogle(d, email)) return "มีอยู่แล้ว";
   await d.sh("input keyevent 224; am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types com.google");
@@ -3132,6 +3204,51 @@ async function trkHist(x, name) {
 }
 
 const actions = {
+  ilPwSave: () => {
+    const add = ilpw.parseIlPw($("ilPwText").value);
+    const n = Object.keys(add).length;
+    if (!n) { showHelp("UNKNOWN", "ไม่เจอรหัสในข้อความ · ก๊อปทั้งก้อนจากหน้า IT Support เช่น \"วันที่ 16: 123456\" ทีละบรรทัด"); return; }
+    st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), add));
+    $("ilPwText").value = "";
+    log(`บันทึกรหัส iLauncher ${n} วันแล้ว`);
+    renderIl();
+  },
+  ilPwClear: async () => {
+    if (!(await confirmBox("ล้างรหัส iLauncher ที่บันทึกไว้ทั้งหมด?"))) return;
+    st.save("ilPw", {}); renderIl(); log("ล้างรหัส iLauncher แล้ว");
+  },
+  ilAdvanced: () => run("เข้าตั้งค่าขั้นสูง iLauncher", async () => {
+    const typed = $("ilPass").value.trim();
+    const pass = typed || ilToday();
+    if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
+    if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
+    const ts = targets(), fails = [], rows = [];
+    $("ilResult").replaceChildren();
+    await Promise.all(ts.map(async (d) => {
+      setStatus(d, { title: "เปิดหน้าใส่รหัส iLauncher", big: "…" });
+      try {
+        const seen = await ilauncherAdvanced(d, pass);
+        log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
+        setStatus(d, { title: "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
+        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: "✓ เข้าได้" })));
+      } catch (e) {
+        if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
+        fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "เข้าไม่ได้", err: true, done: true });
+        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + e.message })));
+      }
+    }));
+    $("ilResult").replaceChildren(...rows);
+    // a typed code that worked on at least one device is kept as today's code
+    if (typed && rows.length > fails.length && $("ilKeep").checked) {
+      const k = ilpw.dayKey();
+      if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: typed }));
+      else st.save("ilPwLocal", { [k]: typed });
+      log("บันทึกรหัส iLauncher ไว้ใช้ทั้งวันนี้แล้ว");
+    }
+    $("ilPass").value = "";
+    renderIl();
+    if (fails.length) throw new Error(fails.join("\n"));
+  }, "UNKNOWN"),
   // connecting a new device never locks or marks the devices already on the stage
   connect: () => run("เชื่อมต่อเครื่องใหม่", connectNew, null, { free: true }),
   knownAll: () => { $("knownAll").hidden = true; return autoConnect(true); },
@@ -4027,6 +4144,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll("#findFilt button").forEach((b) => b.addEventListener("click", () => { trkFilt = b.dataset.f; trkRender(); }));
   }
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  renderIl();
+  setInterval(renderIl, 10 * 60 * 1000);   // a page left open over midnight moves to the new day's code
   if ($("tab-home")) {   // the older plain layout (classic.html) has no home tab
     home.renderTiles(homeGo);
     $("homeSearch").addEventListener("input", (e) => home.filterTiles(e.target.value));

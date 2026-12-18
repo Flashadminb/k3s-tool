@@ -14,7 +14,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
+import android.net.wifi.ScanResult;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -53,6 +58,7 @@ final class Reporter {
         if (wi != null) o.put("rssi", wi.getRssi());
       }
       o.put("loc", locationOn(c) ? 1 : 0);
+      if (wifiOn) { JSONArray nr = near(wm, b); if (nr.length() > 0) o.put("near", nr); }
       Intent bat = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
       if (bat != null) {
         int level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
@@ -63,6 +69,28 @@ final class Reporter {
       if (pm != null) o.put("scr", (Build.VERSION.SDK_INT >= 20 ? pm.isInteractive() : pm.isScreenOn()) ? 1 : 0);
     } catch (Exception ignored) {}
     return o;
+  }
+
+  /** The strongest other access points heard in the last scan (cached result, no new scan): helps tell a device standing between two zones. */
+  static JSONArray near(WifiManager wm, String mine) {
+    JSONArray out = new JSONArray();
+    try {
+      List<ScanResult> all = wm.getScanResults();
+      if (all == null) return out;
+      List<ScanResult> l = new ArrayList<ScanResult>(all);
+      Collections.sort(l, new Comparator<ScanResult>() { public int compare(ScanResult a, ScanResult b) { return b.level - a.level; } });
+      int n = 0;
+      for (ScanResult r : l) {
+        if (r.BSSID == null || r.level < -88) continue;
+        String b = r.BSSID.toUpperCase(Locale.ROOT);
+        if (b.equals(mine)) continue;
+        JSONObject x = new JSONObject();
+        x.put("b", b); x.put("r", r.level);
+        out.put(x);
+        if (++n >= 4) break;
+      }
+    } catch (Exception ignored) {}
+    return out;
   }
 
   static boolean locationOn(Context c) {

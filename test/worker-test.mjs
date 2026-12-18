@@ -211,26 +211,28 @@ try {
   ok(r.status === 200 && tk1 && tk1.length >= 40 && /^http/.test(r.j.url), "a member's browser gets a key for the device");
   ok((await post("/api/t/report", { key: "x".repeat(40), items: [{ ev: "beat" }] })).status === 404, "an unknown key is refused");
   ok((await req("/api/t/report", { method: "POST", body: "key=" + tk1, type: "application/x-www-form-urlencoded" })).status === 415, "reports must be JSON");
-  r = await post("/api/t/report", { key: tk1, v: "0.1.1", items: [{ t: Date.now() - 1000, ev: "install", bssid: "aa:00:00:00:00:10", rssi: -55, bat: 80, chg: 0, scr: 1, wifi: 1, loc: 1 }] });
+  r = await post("/api/t/report", { key: tk1, v: "0.1.1", items: [{ t: Date.now() - 1000, ev: "install", bssid: "aa:00:00:00:00:10", rssi: -55, bat: 80, chg: 0, scr: 1, wifi: 1, loc: 1, near: [{ b: "ab:00:00:00:00:11", r: -70 }, { b: "bad", r: -60 }, { b: "AA:00:00:00:00:12", r: -200 }] }] });
   ok(r.status === 200 && r.j.next === 180, "the app reports without a login and is told every 3 minutes");
   let tr = (await req("/api/tracker", { cookie: owner })).j;
   ok(tr.length === 1 && tr[0].serial === "K3S0001" && tr[0].bssid === "AA:00:00:00:00:10" && tr[0].battery === 80 && tr[0].name === "BG 07" && tr[0].app_ver === "0.1.1" && !("key_hash" in tr[0]), "latest position shown with the device name, key not shown");
+  ok(tr[0].near === '[["AB:00:00:00:00:11",-70]]', "other access points heard are kept (bad MAC and impossible signal dropped)");
   await post("/api/t/report", { key: tk1, items: [{ t: Date.now() - 500, ev: "beat", bssid: "AA:00:00:00:00:10", bat: 79 }] });
   await post("/api/t/report", { key: tk1, items: [{ t: Date.now() - 400, ev: "beat", bssid: "02:00:00:00:00:00", bat: 78, loc: 0 }, { t: Date.now() - 300, ev: "ap", bssid: "AA:00:00:00:00:22", bat: 78 }, { t: Date.now() - 200, ev: "off", bat: 77 }] });
   tr = (await req("/api/tracker", { cookie: nokC })).j[0];
   ok(tr.bssid === "AA:00:00:00:00:22" && tr.ev === "off" && tr.battery === 77, "queued reports: newest wins, last event kept, hidden AP number ignored");
   const hist = (await req("/api/tracker/hist?serial=K3S0001", { cookie: nokC })).j;
   ok(hist.length === 3 && hist.map((h) => h.ev).join() === "off,ap,install", "history keeps changes only, not plain heartbeats");
+  ok((await req("/api/tracker/hist?serial=K3S0001&since=" + (Date.now() + 5000), { cookie: nokC })).j.length === 0 && (await req("/api/tracker", { cookie: nokC })).j[0].near === null, "history can be cut by time; near is cleared when the newest report has none");
   const tk2 = (await post("/api/tracker/enroll", { serial: "K3S0001" }, owner)).j.key;
   ok((await post("/api/t/report", { key: tk1, items: [{ ev: "beat" }] })).status === 404 && (await post("/api/t/report", { key: tk2, items: [{ ev: "beat" }] })).status === 200, "installing again replaces the key");
   ok((await req("/api/tracker/map", { cookie: nokC })).j === null, "no zone map yet");
   ok((await post("/api/tracker/map", { zones: [{ n: 1, name: "A", x: 1, y: 2, w: 30, h: 20 }] }, nokC)).status === 403, "members cannot change zones");
-  r = await post("/api/tracker/map", { zones: [{ n: 1, name: "Bulky", x: 1, y: 2, w: 30, h: 20, door: false }, { n: 1, name: "dup" }, { n: 2, name: "ประตู", x: 150, y: -5, w: 10, h: 10, door: true }],
-    aps: [{ name: "BPL_AP-01", mac: "aa:00:00:00:00:10", zone: 1 }, { name: "BPL_AP-02", mac: "bad", zone: 2 }, { name: "BPL_AP-22", mac: "AA:00:00:00:00:22", zone: 2 }],
+  r = await post("/api/tracker/map", { zones: [{ n: 1, name: "Bulky", x: 1, y: 2, w: 30, h: 20, door: false }, { n: 1, name: "dup" }, { n: 2, name: "ประตู", x: 150, y: -5, w: 10, h: 10, door: true, office: true }],
+    aps: [{ name: "BPL_AP-01", mac: "aa:00:00:00:00:10", zone: 1 }, { name: "BPL_AP-02", mac: "bad", zone: 2 }, { name: "BPL_AP-22", mac: "AA:00:00:00:00:22", zone: 2, x: 40.2, y: 120 }],
     alias: { "AB:00:00:00:00:99": "BPL_AP-22", "CC:00:00:00:00:01": "nobody" } }, owner);
   ok(r.status === 200 && r.j.zones === 2 && r.j.aps === 2, "owner saves zones and the AP table (bad rows dropped)");
   const mp = (await req("/api/tracker/map", { cookie: nokC })).j;
-  ok(mp.zones[1].x === 100 && mp.zones[1].y === 0 && mp.zones[1].door === true && mp.aps[0].mac === "AA:00:00:00:00:10" && mp.alias["AB:00:00:00:00:99"] === "BPL_AP-22" && !mp.alias["CC:00:00:00:00:01"], "members read the map; values clamped, MAC in capitals, bad matches dropped");
+  ok(mp.zones[1].x === 100 && mp.zones[1].y === 0 && mp.zones[1].door === true && mp.zones[1].office === true && mp.zones[0].office === false && mp.aps[1].x === 40.2 && mp.aps[1].y === 100 && mp.aps[0].x === undefined && mp.aps[0].mac === "AA:00:00:00:00:10" && mp.alias["AB:00:00:00:00:99"] === "BPL_AP-22" && !mp.alias["CC:00:00:00:00:01"], "members read the map; values clamped, MAC in capitals, bad matches dropped");
   ok(!("trkMap" in (await req("/api/settings", { cookie: owner })).j), "the zone map is not mixed into the shared settings");
   ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot remove a tracked device");
   ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/tracker", { cookie: owner })).j.length === 0, "owner removes it");
@@ -263,19 +265,40 @@ try {
   // the device register shows devices connected from other computers, with their name and whether any computer can reach them
   await post("/api/devices", { serial: "K3S0042", name: "BG 07", model: "K3S", android: "12", hubKey: false }, nokC);
   const tk3 = (await post("/api/tracker/enroll", { serial: "K3S0042" }, nokC)).j.key;
-  await post("/api/t/report", { key: tk3, items: [{ ev: "install", bssid: "AA:00:00:00:00:33", bat: 64, chg: 1 }] });
+  await post("/api/t/report", { key: tk3, items: [{ ev: "install", bssid: "AA:00:00:00:00:33", rssi: -52, bat: 64, chg: 1, near: [{ b: "AA:00:00:00:00:60", r: -70 }] }] });
   // saved through the page's own owner session (the earlier owner cookie ended with the recovery test)
   ok(await page.evaluate(async () => (await fetch("/api/tracker/map", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ zones: [{ n: 5, name: "Bulky", x: 10, y: 10, w: 30, h: 30 }, { n: 12, name: "", x: 10, y: 60, w: 30, h: 30, door: true }], aps: [{ name: "21AP9", mac: "AA:00:00:00:00:30", zone: 5 }] }) })).ok), "owner saves the zone map from the page");
-  await page.click("button[data-tab=find]");
-  await page.waitForFunction(() => document.getElementById("findMap").textContent.includes("BG 07"), null, { timeout: 10000 });
-  ok((await page.textContent("#findMap")).includes("Bulky"), "zone map: device shown in its zone by the nearest AP number");
-  await page.fill("#findQ", "0042");
-  const hitTxt = await page.textContent("#findHit");
-  ok(hitTxt.includes("โซน 5 · Bulky") && hitTxt.includes("21AP9") && hitTxt.includes("ชาร์จ"), "search shows the zone, AP name and state");
-  ok(await page.isVisible("button[data-act=findEdit]") && !(await page.isVisible(".stage")), "owner sees the zone editor button; the page uses the full width");
+    body: JSON.stringify({ zones: [{ n: 5, name: "Bulky", x: 10, y: 10, w: 30, h: 30 }, { n: 12, name: "", x: 10, y: 60, w: 30, h: 30, door: true }], aps: [{ name: "21AP9", mac: "AA:00:00:00:00:30", zone: 5 }, { name: "21AP14", mac: "AA:00:00:00:00:60", zone: 12 }] }) })).ok), "owner saves the zone map from the page");
+  ok(await page.isVisible("#modeSw"), "the header has the 🛠 / 📍 switch for logged-in people");
+  await page.click("#modeSw button[data-mode=trk]");
+  ok(!(await page.isVisible(".stage")) && !(await page.isVisible("#tabs")) && (await page.isVisible("#trkApp")), "Tracker is its own page: the tools menu steps aside");
+  await page.waitForFunction(() => document.getElementById("tMap").textContent.includes("Bulky"), null, { timeout: 10000 });
+  ok((await page.textContent("#tKpis")).includes("ทั้งหมด"), "Tracker shows the totals");
+  ok(!(await page.textContent("#tAlerts")).includes("null") && !(await page.textContent("#tPanel")).includes("null"), "no stray \"null\" text in the side boxes");
+  await page.fill("#tQ", "0042"); await page.press("#tQ", "Enter");
+  await page.waitForFunction(() => document.getElementById("tPanel").textContent.includes("BG 07"), null, { timeout: 10000 });
+  const hitTxt = await page.textContent("#tPanel");
+  ok(hitTxt.includes("โซน 5 · Bulky") && hitTxt.includes("21AP9") && hitTxt.includes("⚡"), "search shows the zone, AP name and state");
+  ok(hitTxt.includes("สัญญาณอ่อนติดมา") && hitTxt.includes("โซน 12") && (await page.$$(".tz.weak")).length === 1 && (await page.$$(".tz.hit")).length === 1, "a weak signal from another zone is shown beside the strong one");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-search.png" });
+  await page.click('#tChips [data-o="route"]');
+  await page.waitForFunction(() => /เส้นทาง/.test(document.getElementById("tPanel").textContent) && document.getElementById("tPanel").textContent.includes("โซน 5"), null, { timeout: 10000 });
+  ok((await page.$$("#tRoute .rn")).length >= 1, "route chip draws the device's places on the map");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-route.png" });
+  await page.click('#tChips [data-o="route"]');
+  ok((await page.$$("#tRoute .rn")).length === 0, "route chip off clears the line");
+  await page.click("#tSub button[data-ts=list]");
   const trkTxt = await page.$eval("#trkTable", (e) => e.textContent);
-  ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ลงแอป"), "full table lists the device: name, battery, last event");
+  ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ลงแอป"), "device list: name, battery, last event");
+  ok(await page.isVisible("#tSub button[data-ts=edit]"), "owner sees the zone / AP editor tab");
+  await page.click("#tSub button[data-ts=edit]");
+  ok(await page.isVisible("#tEditMap") && (await page.$$("#tEditMap .tap")).length === 2, "editor shows zones and a draggable square per AP");
+  await page.click("#tSub button[data-ts=map]");
+  await page.click('#tChips [data-o="ap"]');
+  ok(await page.isVisible("#apOv") && (await page.textContent("#apList")).includes("21AP14"), "AP map opens as a pop-up with the AP list");
+  await page.click("#apX");
+  await page.click("#modeSw button[data-mode=tools]");
+  ok(await page.isVisible("#tabs") && !(await page.isVisible("#trkApp")), "back to the tools");
   await page.click("button[data-tab=records]");
   await page.waitForFunction(() => document.getElementById("regList").textContent.includes("BG 07"), null, { timeout: 10000 });
   const reg = await page.textContent("#regList");

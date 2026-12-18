@@ -2993,20 +2993,24 @@ async function trackerInstall() {
       setStatus(d, { title: "ติดตามแล้ว", big: "✓", ring: 100, done: true });
     }
     renderDevices();
-    trkList = null;
+    trkList = null; trkLoad(true);
     if (fails.length) throw new Error(fails.join("\n"));
   }, "INSTALL");
 }
 
-let trkList = null, trkAt = 0, trkMap = null, trkPick = "", trkZoneSel = 0, trkFilt = "silent", trkEdit = false;
+let trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "map", trkHistC = null, trkSeq = 0;
+const trkUi = { zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
-// zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ แก้โซน
+// zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ โซน / AP
 const TRK_ZONES0 = [[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]]
-  .map(([x, y, w, h], i) => ({ n: i + 1, name: "", x: +((x - 105) / 462 * 100).toFixed(1), y: +((y - 28) / 346 * 100).toFixed(1), w: +(w / 462 * 100).toFixed(1), h: +(h / 346 * 100).toFixed(1), door: i >= 11 }));
+  .map(([x, y, w, h], i) => ({ n: i + 1, name: "", x: +((x - 105) / 462 * 100).toFixed(1), y: +((y - 28) / 346 * 100).toFixed(1), w: +(w / 462 * 100).toFixed(1), h: +(h / 346 * 100).toFixed(1), door: i >= 11, office: i === 10 }));
 // first guess of which zone each access point is in (from the AP map and the zone drawing): check by walking
 const TRK_AP_ZONE0 = { 1: 10, 2: 7, 3: 1, 4: 1, 5: 1, 6: 3, 7: 4, 8: 4, 9: 5, 10: 7, 11: 7, 12: 6, 13: 8, 14: 12, 15: 12, 16: 13, 17: 14, 18: 14, 19: 5, 20: 9, 21: 9, 22: 14, 23: 11, 24: 11 };
 const trkMapNow = () => trkMap || { zones: TRK_ZONES0, aps: [], alias: {} };
 const zoneName = (z) => z ? `โซน ${z.n}${z.name ? " · " + z.name : ""}` : "ไม่รู้โซน";
+const trkZ = (n) => trkMapNow().zones.find((z) => z.n === n) || null;
+// the office: a device here was brought in to be put away, charged or handed to an admin, so it is not "lost"
+const trkOffice = (z) => !!z && (z.office || (!("office" in z) && z.n === 11));
 const macBytes = (m) => String(m || "").split(":").map((h) => parseInt(h, 16));
 /** which access point a device's BSSID belongs to: exact, a number the owner matched by hand, or the nearest number
  *  of the same make (one AP sends on several numbers next to its own) */
@@ -3028,7 +3032,7 @@ function trkAp(bssid) {
   }
   return best ? { ap: best, how: "near" } : null;
 }
-const trkZoneOf = (x) => { const r = trkAp(x.bssid); return r ? trkMapNow().zones.find((z) => z.n === r.ap.zone) || null : null; };
+const trkZoneOf = (x) => { const r = trkAp(x.bssid); return r ? trkZ(r.ap.zone) : null; };
 // silent = 2 heartbeats missed; a device asleep on a shelf (screen off, not charging) may report only every ~9 min
 const trkSilent = (x) => Date.now() - (x.last_at || 0) > (x.screen === 0 && !x.charging ? 15 : 6) * 60000;
 function trkAgo(t) {
@@ -3036,94 +3040,274 @@ function trkAgo(t) {
   const m = Math.round((Date.now() - t) / 60000);
   return m < 1 ? "เมื่อกี้" : m < 60 ? m + " นาทีที่แล้ว" : m < 1440 ? Math.floor(m / 60) + " ชม. " + (m % 60) + " น." : Math.floor(m / 1440) + " วันที่แล้ว";
 }
+const trkDur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 1440 ? Math.floor(m / 1440) + " วัน " + Math.floor(m % 1440 / 60) + " ชม." : m >= 60 ? Math.floor(m / 60) + " ชม. " + (m % 60) + " น." : m + " น."; };
 const trkName = (x) => st.nameOf(x.serial) || x.name || x.model || "เครื่อง";
+/** ok / low battery / silent / in the office (office wins: those are never "lost") */
+function trkKind(x, z) {
+  if (trkOffice(z)) return "of";
+  if (trkSilent(x)) return "bad";
+  return x.battery != null && x.battery <= 15 && !x.charging ? "low" : "ok";
+}
+const TRK_KIND = { ok: "ปกติ", low: "แบตต่ำ", bad: "เงียบ", of: "ออฟฟิศ" };
+function trkRows() { return (trkList || []).map((x) => { const z = trkZoneOf(x); return { x, z, kind: trkKind(x, z) }; }); }
+function trkWhy(r) {
+  const { x, z } = r;
+  if (r.kind !== "bad") return "";
+  return x.ev === "off" && x.ev_at >= x.last_at - 60000 ? "มีคนปิดเครื่อง" : x.battery != null && x.battery <= 10 ? "น่าจะแบตหมด" : z && z.door ? "น่าจะไปกับรถ" : "";
+}
+/** other zones whose access points the device also hears (strongest first): the device may stand at the border */
+function trkWeak(x, mainN) {
+  let near = []; try { near = JSON.parse(x.near || "[]"); } catch (e) {}
+  const out = [];
+  for (const [mac, rssi] of near) {
+    const a = trkAp(mac), z = a && trkZ(a.ap.zone);
+    if (!z || z.n === mainN || rssi < -82 || out.some((o) => o.z.n === z.n)) continue;
+    out.push({ z, rssi });
+  }
+  return out.slice(0, 2);
+}
+const trkBars = (rssi) => rssi == null ? 0 : rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+const svgUse = (id, w, h, vb) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("width", w); s.setAttribute("height", h); s.setAttribute("viewBox", vb); const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#" + id); s.append(u); return s; };
+/** replaceChildren that skips null/false (replaceChildren(null) would write the word "null") */
+const trkFill = (box, ...k) => box.replaceChildren(...k.flat().filter((c) => c != null && c !== false));
+const trkBarsEl = (n, color) => el("span", { class: "tbars" }, ...[6, 10, 14, 16].map((h, i) => el("i", { style: `height:${h}px;${i < n ? "background:" + color : ""}` })));
+
 async function trkLoad(force) {
-  if (!$("findMap") || auth.me.role === "local") return;
+  if (!$("tMap") || auth.me.role === "local") return;
   if (!force && trkList && Date.now() - trkAt < 30000) return trkRender();
   try {
     const [l, m] = await Promise.all([auth.apiGet("/api/tracker"), auth.apiGet("/api/tracker/map")]);
     trkList = l; trkAt = Date.now();
     if (!trkEdit) trkMap = m && Array.isArray(m.zones) ? m : null;
-  } catch (e) { $("findStats").textContent = "โหลดไม่ได้: " + e.message; return; }
+  } catch (e) { $("tUpd").textContent = "โหลดไม่ได้: " + e.message; return; }
   trkRender();
 }
-function trkState(x) {
-  return trkSilent(x) ? ["bad", "🔴 เงียบ"] : x.charging ? ["ok", "🔌 ชาร์จ"] : x.screen === 0 ? ["sys", "💤 ว่าง"] : ["ok", "🟢 ใช้งาน"];
-}
 function trkRender() {
-  if (!$("findMap") || !trkList) return;
-  const M = trkMapNow(), list = trkList, byZone = new Map();
-  for (const x of list) { const z = trkZoneOf(x); const k = z ? z.n : 0; if (!byZone.has(k)) byZone.set(k, []); byZone.get(k).push(x); }
-  const sil = list.filter(trkSilent);
-  $("findStats").replaceChildren(
-    el("div", { class: "fstat" }, el("b", { class: "ok", text: String(list.length - sil.length) }), el("span", { text: "ส่งข้อมูลอยู่" })),
-    el("div", { class: "fstat" }, el("b", { class: "bad", text: String(sil.length) }), el("span", { text: "เงียบ" })),
-    el("div", { class: "fstat" }, el("b", { text: String((byZone.get(0) || []).length) }), el("span", { text: "ไม่รู้โซน" })));
-  // search
-  const q2 = ($("findQ").value || "").trim().toLowerCase();
-  const hit = trkPick ? list.find((x) => x.serial === trkPick) : q2 ? list.find((x) => (trkName(x) + " " + x.serial).toLowerCase().includes(q2)) : null;
-  const hz = hit ? trkZoneOf(hit) : null;
-  $("findHit").hidden = !hit && !q2;
-  if (hit) {
-    const r = trkAp(hit.bssid), [cls, txt] = trkState(hit);
-    $("findHit").replaceChildren(el("div", {}, el("b", { class: "fsn", text: trkName(hit) }), el("span", { class: "mut", text: " · " + hit.serial.slice(-6) + (hit.battery != null ? " · แบต " + hit.battery + "%" : "") }), el("span", { class: "tag " + cls, text: txt })),
-      el("div", { class: "fbig", text: zoneName(hz) }),
-      el("div", { class: "mut", text: `${r ? r.ap.name + (r.how === "near" ? " (≈)" : "") : hit.loc === 0 ? "Location ปิด" : hit.bssid || "ไม่ได้ต่อ Wi-Fi"} · ส่งล่าสุด ${trkAgo(hit.last_at)}${hit.ev ? " · " + (TRK_EV[hit.ev] || hit.ev) + " " + trkAgo(hit.ev_at) : ""}` }),
-      el("button", { text: "ดูประวัติ", onclick: () => trkHist(hit, trkName(hit)) }));
-  } else if (q2) $("findHit").replaceChildren(el("div", { class: "mut", text: "ไม่เจอเครื่องนี้ในเครื่องที่ลงแอปติดตาม" }));
-  // list (left)
-  document.querySelectorAll("#findFilt button").forEach((b) => b.classList.toggle("on", b.dataset.f === trkFilt));
-  const rows = list.filter((x) => trkFilt === "all" || (trkFilt === "silent" ? trkSilent(x) : !trkSilent(x)))
-    .sort((a, b) => trkFilt === "silent" ? (a.last_at || 0) - (b.last_at || 0) : (b.last_at || 0) - (a.last_at || 0));
-  $("findList").replaceChildren(...(rows.length ? rows.slice(0, 200).map((x) => {
-    const z = trkZoneOf(x), [cls] = trkState(x);
-    const why = !trkSilent(x) ? "" : x.ev === "off" && x.ev_at >= x.last_at - 60000 ? "มีคนปิดเครื่อง" : x.battery != null && x.battery <= 10 ? "น่าจะแบตหมด" : z && z.door ? "น่าจะไปกับรถ" : "";
-    return el("button", { class: "frow", onclick: () => { trkPick = x.serial; $("findQ").value = ""; trkRender(); } },
-      el("i", { class: "fdot " + cls }),
-      el("span", { class: "fmain" }, el("b", { text: trkName(x) }), why ? el("span", { class: "tag", text: why }) : null, el("small", { text: `${zoneName(z)} · แบต ${x.battery ?? "-"}%` })),
-      el("span", { class: "ftime", text: trkAgo(x.last_at) }));
-  }) : [el("div", { class: "mut", text: list.length ? "ไม่มีเครื่องในหมวดนี้" : "ยังไม่มีเครื่องที่ลงแอปติดตาม · เสียบเครื่อง แล้วกด เครื่อง > เครื่องมือ > 📍 ลงแอปติดตาม" })]));
-  // zone map (right)
-  const map = $("findMap");
-  map.replaceChildren(...M.zones.map((z) => {
-    const ds = byZone.get(z.n) || [];
-    const box = el("div", { class: "fz" + (z.door ? " door" : "") + (hz && hz.n === z.n ? " hit" : "") + (trkZoneSel === z.n ? " sel" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) });
-    box.append(el("div", { class: "fzh" }, el("span", { class: "fzn", text: String(z.n) }), el("span", { class: "fzname", text: z.name || "" }), el("b", { class: "fzc", text: ds.length ? String(ds.length) : "" })),
-      el("div", { class: "fzd", text: ds.slice(0, 6).map(trkName).join(" · ") + (ds.length > 6 ? ` +${ds.length - 6}` : "") }));
-    if (ds.some(trkSilent)) box.classList.add("warn");
-    if (trkEdit) trkDragable(box, z); else box.addEventListener("click", () => { trkZoneSel = trkZoneSel === z.n ? 0 : z.n; trkRender(); });
-    return box;
-  }));
-  // devices in the chosen zone (or with no zone)
-  const zs = trkZoneSel ? M.zones.find((z) => z.n === trkZoneSel) : null, inZ = trkZoneSel ? byZone.get(trkZoneSel) || [] : byZone.get(0) || [];
-  $("findZone").hidden = !trkZoneSel && !inZ.length;
-  $("findZone").replaceChildren(el("b", { text: zs ? zoneName(zs) : "ไม่รู้โซน" }), el("span", { class: "mut", text: ` · ${inZ.length} เครื่อง` + (zs ? "" : " (AP ไม่อยู่ในตาราง หรือ Location ปิด)") }),
-    el("div", { class: "fchips" }, ...inZ.map((x) => el("button", { class: trkSilent(x) ? "warn" : "", text: trkName(x), onclick: () => { trkPick = x.serial; trkRender(); } }))));
-  if (!M.aps.length) $("findZone").hidden = false, $("findZone").prepend(el("div", { class: "warnbox", text: auth.me.role === "admin" ? "ยังไม่มีตาราง AP: กด ✏️ แก้โซน แล้ววางรายการ AP (ชื่อ + MAC) เครื่องจึงจะขึ้นในโซน" : "เจ้าของยังไม่ได้ใส่ตาราง AP เครื่องจึงยังไม่ขึ้นในโซน" }));
-  trkTable(list);
-  if (trkEdit) trkEditor();
+  if (!$("tMap") || !trkList) return;
+  const rows = trkRows();
+  $("tUpd").textContent = "อัปเดต " + new Date(trkAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " · ทุก 60 วิ";
+  const n = (k) => rows.filter((r) => r.kind === k).length;
+  const kp = (v, label, color) => el("div", { class: "tkpi" }, el("b", { text: String(v), style: color ? "color:" + color : "" }), el("small", { text: label }));
+  $("tKpis").replaceChildren(kp(rows.length, "ทั้งหมด"), kp(rows.filter((r) => !trkSilent(r.x)).length, "ส่งข้อมูลอยู่", "var(--ok)"), kp(n("low"), "แบตต่ำ", "var(--wn)"), kp(n("bad"), "เงียบ", "var(--bd)"), kp(n("of"), "🏢 ออฟฟิศ", "var(--of)"));
+  const M = trkMapNow();
+  $("tNoAp").hidden = M.aps.length > 0;
+  if (!M.aps.length) $("tNoAp").textContent = auth.me.role === "admin" ? "ยังไม่มีตาราง AP: ไปที่ ✏️ โซน / AP แล้ววางรายการ AP (ชื่อ + MAC) เครื่องจึงจะขึ้นในโซน" : "เจ้าของยังไม่ได้ใส่ตาราง AP เครื่องจึงยังไม่ขึ้นในโซน";
+  trkMapDraw(rows);
+  trkPanelDraw(rows);
+  trkAlerts(rows);
+  trkListDraw(rows);
+  if (trkPane === "edit") trkEditDraw();
 }
-function trkTable(list) {
-  $("trkTable").replaceChildren(...[...list].sort((a, b) => (trkSilent(b) - trkSilent(a)) || (b.last_at || 0) - (a.last_at || 0)).map((x) => {
-    const [cls, txt] = trkState(x), r = trkAp(x.bssid);
+function trkSel(rows) { return trkUi.serial ? rows.find((r) => r.x.serial === trkUi.serial) || null : null; }
+/** center of a zone in the 462x346 drawing space the route line is drawn in */
+const trkCtr = (z) => [(z.x + z.w / 2) * 4.62, (z.y + z.h / 2) * 3.46];
+function trkMapDraw(rows) {
+  const map = $("tMap"), M = trkMapNow(), sel = trkSel(rows);
+  const by = new Map();
+  for (const r of rows) { const k = r.z ? r.z.n : 0; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  const weak = sel ? trkWeak(sel.x, sel.z && sel.z.n) : [];
+  const routing = !!sel && trkUi.route, steps = routing && trkHistC && trkHistC.serial === sel.x.serial ? trkHistC.steps : null;
+  map.querySelectorAll(".tz").forEach((e) => e.remove());
+  map.classList.toggle("finding", !!sel && !routing);
+  map.classList.toggle("routing", routing);
+  M.zones.forEach((z) => {
+    const ds = by.get(z.n) || [];
+    const box = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) },
+      el("span", { class: "tn" }, String(z.n), el("i", { text: z.name || "" })),
+      ds.length ? el("span", { class: "tc", text: String(ds.length) }) : null,
+      el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }))));
+    box.addEventListener("click", () => { trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
+    map.append(box);
+  });
+  const pin = $("tPin");
+  pin.hidden = !(sel && sel.z && !routing);
+  if (!pin.hidden) { pin.style.left = sel.z.x + sel.z.w / 2 + "%"; pin.style.top = sel.z.y + sel.z.h * 0.7 + "%"; $("tPinTag").textContent = trkName(sel.x); }
+  const svg = $("tRoute");
+  svg.replaceChildren();
+  if (steps && steps.length) {
+    const ns = "http://www.w3.org/2000/svg", mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    const seen = {}, pts = steps.map((s) => { seen[s.z] = (seen[s.z] || 0) + 1; const [cx, cy] = trkCtr(trkZ(s.z)), o = (seen[s.z] - 1) * 14; return [cx + o, cy + o * 0.6]; });
+    const defs = mk("defs", {}), mkr = mk("marker", { id: "tar", viewBox: "0 0 8 8", refX: 6, refY: 4, markerWidth: 6, markerHeight: 6, orient: "auto" });
+    mkr.append(mk("path", { d: "M0 0L8 4L0 8z", fill: "#7cc8ff" })); defs.append(mkr); svg.append(defs);
+    pts.forEach((p, i) => { if (!i) return; const a = pts[i - 1], my = (a[1] + p[1]) / 2 - 10 - Math.min(14, Math.hypot(p[0] - a[0], p[1] - a[1]) / 6); svg.append(mk("path", { class: "rseg", "marker-end": "url(#tar)", d: `M${a[0]} ${a[1]} Q${(a[0] + p[0]) / 2} ${my} ${p[0]} ${p[1]}` })); });
+    pts.forEach((p, i) => { const g = mk("g", { class: "rn" + (i === 0 ? " f" : i === pts.length - 1 ? " l" : "") }); g.append(mk("circle", { cx: p[0], cy: p[1], r: 7 })); const t = mk("text", { x: p[0], y: p[1] }); t.textContent = String(i + 1); g.append(t); svg.append(g); });
+  }
+}
+function trkPanelDraw(rows) {
+  const box = $("tPanel"), sel = trkSel(rows);
+  if (sel) return trkUi.route ? trkRouteView(box, sel) : trkFoundView(box, sel);
+  if (trkUi.matches) {
+    const l = trkUi.matches.map((s) => rows.find((r) => r.x.serial === s)).filter(Boolean);
+    box.replaceChildren(el("h3", {}, `พบ ${l.length} เครื่อง`, el("small", { text: "กดเพื่อดูตำแหน่ง" })),
+      el("div", { class: "tzchips" }, ...l.slice(0, 80).map((r) => el("button", { onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }), trkName(r.x), el("small", { text: zoneName(r.z).replace("โซน ", "โซน") })))));
+    return;
+  }
+  if (trkUi.q) { trkFill(box, el("h3", { text: "ไม่พบเครื่อง “" + trkUi.q + "”" }), el("div", { class: "tnote", text: "ลองพิมพ์แค่เลขท้าย เช่น 0142 · หรือเครื่องนี้ยังไม่ได้ลงแอปติดตาม" })); return; }
+  if (trkUi.zone) {
+    const z = trkZ(trkUi.zone), l = rows.filter((r) => r.z && r.z.n === trkUi.zone);
+    trkFill(box, el("h3", {}, (trkOffice(z) ? "🏢 " : "") + zoneName(z), el("small", { text: l.length + " เครื่อง" })),
+      trkOffice(z) ? el("div", { class: "toffn", text: "เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ" }) : null,
+      l.length ? el("div", { class: "tzchips" }, ...l.map((r) => el("button", { onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }), trkName(r.x), el("small", { text: r.kind === "bad" ? "เงียบ" : (r.x.charging ? "⚡ " : "") + (r.x.battery ?? "-") + "%" })))) : el("div", { class: "tnote", text: "ไม่มีเครื่องในโซนนี้" }),
+      l.length ? el("div", { class: "thint", text: "กดชื่อเครื่องเพื่อดูตำแหน่ง" }) : null);
+    return;
+  }
+  const none = rows.filter((r) => !r.z).length;
+  trkFill(box, el("h3", { text: "🗺 ดูเครื่องในโซน" }), el("div", { class: "tnote", style: "font-size:15px", text: "กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น หรือพิมพ์ชื่อ/เลขเครื่องในช่องค้นหาด้านบน" }),
+    none ? el("div", { class: "tnote", text: `ไม่รู้โซน ${none} เครื่อง (AP ไม่อยู่ในตาราง / Location ปิด / ไม่ได้ต่อ Wi-Fi) · ดูได้ที่ 📋 รายชื่อเครื่อง` }) : null);
+}
+function trkFoundView(box, r) {
+  const { x, z } = r, ap = trkAp(x.bssid), weak = trkWeak(x, z && z.n);
+  const status = r.kind === "of" ? ["เข้าออฟฟิศแล้ว · ไม่แจ้งเตือน", "var(--of)"] : r.kind === "bad" ? [`เงียบ ${trkDur(Date.now() - x.last_at)} · ตำแหน่งล่าสุด`, "var(--bd)"] : [`ส่งข้อมูลอยู่ · ${trkAgo(x.last_at)}`, "var(--ok)"];
+  const why = trkWhy(r);
+  const why0 = !z ? (x.loc === 0 ? "Location ปิด อ่าน AP ไม่ได้" : x.wifi === 0 ? "Wi-Fi ปิด" : x.bssid ? "AP นี้ไม่อยู่ในตาราง AP" : "ไม่ได้ต่อ Wi-Fi") : "";
+  box.replaceChildren(el("div", { class: "tfound" },
+    svgUse("tpda", 44, 70, "0 0 34 54"),
+    el("div", { class: "tsn", text: trkName(x) }), el("div", { class: "tnote", style: "margin:0", text: x.serial.slice(-6) + (x.app_ver ? " · แอป v" + x.app_ver : "") }),
+    el("div", { style: "color:" + status[1], text: status[0] }), why ? el("span", { class: "ttag low", text: why }) : null,
+    el("div", { class: "tzl s" }, el("span", { text: trkOffice(z) ? "🏢" : z ? "🎯" : "❓" }),
+      el("div", {}, el("b", { text: zoneName(z) }), el("small", { text: !z ? why0 : trkOffice(z) ? "อยู่ในออฟฟิศ · เก็บ/ชาร์จ/ส่งแอดมิน" : (r.kind === "bad" ? "ที่อยู่ล่าสุด" : "สัญญาณแรงสุด · น่าจะอยู่ตรงนี้") + (ap ? " · " + ap.ap.name + (ap.how === "near" ? " (≈)" : "") : "") })),
+      z ? trkBarsEl(trkBars(x.rssi), "var(--ok)") : null),
+    ...weak.map((w) => el("div", { class: "tzl y" }, el("span", { text: "⚠️" }), el("div", {}, el("b", { text: zoneName(w.z) }), el("small", { text: "สัญญาณอ่อนติดมา · อาจอยู่แถวรอยต่อ" })), trkBarsEl(trkBars(w.rssi), "var(--wn)"))),
+    el("div", { class: "tmeta" }, el("div", {}, el("b", { text: x.battery != null ? x.battery + "%" + (x.charging ? " ⚡" : "") : "-" }), el("small", { text: "แบต" })), el("div", {}, el("b", { text: x.screen === 1 ? "เปิด" : x.screen === 0 ? "ดับ" : "-" }), el("small", { text: "จอ" })), el("div", {}, el("b", { text: (x.model || "-").slice(0, 8) }), el("small", { text: "รุ่น" }))),
+    x.ev ? el("div", { class: "tnote", text: `เหตุการณ์ล่าสุด: ${TRK_EV[x.ev] || x.ev} · ${trkAgo(x.ev_at)}` }) : null,
+    el("div", { class: "thint", text: "อยากดูว่าเครื่องนี้เดินไปไหนมา · เปิดปุ่ม 🧭 เส้นทางเครื่อง เหนือแผนที่" })));
+}
+const TRK_RANGES = { "1h": ["1 ชม.", () => Date.now() - 3600e3], today: ["วันนี้", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }], "3d": ["3 วัน", () => Date.now() - 3 * 86400e3], "14d": ["14 วัน", () => Date.now() - 14 * 86400e3] };
+/** history rows -> places in order: one step per change of zone */
+function trkSteps(rowsDesc) {
+  const out = [];
+  for (const h of [...rowsDesc].reverse()) {
+    if (!h.bssid) continue;
+    const a = trkAp(h.bssid), z = a && a.ap.zone;
+    if (!z || !trkZ(z) || (out.length && out[out.length - 1].z === z)) continue;
+    out.push({ t: h.at, z });
+  }
+  return out;
+}
+function trkRouteView(box, r) {
+  const { x } = r, c = trkHistC;
+  const back = el("button", { class: "tback", text: "‹ กลับไปผลค้นหา", onclick: () => { trkUi.route = false; syncRouteChip(); trkRender(); } });
+  const rng = el("div", { class: "trng" }, ...Object.entries(TRK_RANGES).map(([k, [lab]]) => el("button", { class: k === trkUi.range ? "on" : "", text: lab, onclick: () => { trkUi.range = k; trkHistC = null; trkRender(); } })));
+  if (!c || c.serial !== x.serial || c.range !== trkUi.range) {
+    box.replaceChildren(back, el("h3", { text: "🕘 เส้นทาง " + trkName(x) }), rng, el("div", { class: "tnote", text: "กำลังโหลดประวัติ…" }));
+    trkRouteLoad(x.serial, trkUi.range);
+    return;
+  }
+  if (c.err) { box.replaceChildren(back, el("h3", { text: "🕘 เส้นทาง " + trkName(x) }), rng, el("div", { class: "tnote", text: "โหลดประวัติไม่ได้: " + c.err })); return; }
+  const steps = c.steps, now = x.last_at || Date.now();
+  box.replaceChildren(back, el("h3", {}, "🕘 เส้นทาง " + trkName(x), el("small", { text: steps.length + " จุด" })), rng,
+    steps.length ? el("div", { class: "ttl" }, ...steps.map((s, i) => {
+      const next = steps[i + 1], last = !next, z = trkZ(s.z);
+      return el("div", { class: "st" + (i === 0 ? " f" : last ? " l" : ""), "data-i": String(i + 1) },
+        el("span", { class: "tm", text: new Date(s.t).toLocaleString("th-TH", { day: c.range === "today" || c.range === "1h" ? undefined : "2-digit", month: c.range === "today" || c.range === "1h" ? undefined : "2-digit", hour: "2-digit", minute: "2-digit" }) }),
+        el("b", { text: zoneName(z) }), el("small", { text: (last ? (r.kind === "bad" ? "เงียบ · ตำแหน่งล่าสุด" : "ตอนนี้อยู่ตรงนี้") : "อยู่ " + trkDur(next.t - s.t)) + (trkOffice(z) ? " · ออฟฟิศ" : "") }));
+    })) : el("div", { class: "tnote", text: "ช่วงนี้ยังไม่มีการย้ายโซนที่ระบบรู้ (เครื่องอยู่ที่เดิม หรือ AP ยังไม่อยู่ในตาราง)" }),
+    el("div", { class: "tnote", text: "เส้นลากจากโซนหนึ่งไปอีกโซนตามลำดับเวลา ไม่ใช่เส้นทางเดินจริง · ระบบเก็บประวัติ 14 วัน เฉพาะตอนเปลี่ยน AP" }));
+}
+async function trkRouteLoad(serial, range) {
+  const seq = ++trkSeq;
+  let rows = [], err = "";
+  try { rows = await auth.apiGet("/api/tracker/hist?serial=" + encodeURIComponent(serial) + "&since=" + TRK_RANGES[range][1]()); } catch (e) { err = e.message; }
+  if (seq !== trkSeq) return;
+  trkHistC = { serial, range, err, steps: err ? [] : trkSteps(rows) };
+  const x = (trkList || []).find((y) => y.serial === serial);
+  const cz = x && trkZoneOf(x);
+  if (cz && trkHistC.steps.length && trkHistC.steps[trkHistC.steps.length - 1].z !== cz.n) trkHistC.steps.push({ t: x.last_at, z: cz.n });
+  trkRender();
+}
+function trkAlerts(rows) {
+  const bad = rows.filter((r) => r.kind === "bad").sort((a, b) => (a.x.last_at || 0) - (b.x.last_at || 0)), low = rows.filter((r) => r.kind === "low").sort((a, b) => a.x.battery - b.x.battery);
+  const all = [...bad, ...low];
+  trkFill($("tAlerts"), el("h3", {}, "🚨 ต้องดู", el("small", { text: all.length ? all.length + " เครื่อง" : "" })),
+    ...(all.length ? all.slice(0, 8).map((r) => {
+      const why = trkWhy(r);
+      return el("button", { class: "tal" + (r.kind === "low" ? " w" : ""), onclick: () => trkSelect(r.x.serial) }, el("span", { text: r.kind === "bad" ? "📴" : "🔋" }),
+        el("div", {}, el("b", { text: trkName(r.x) + " · " + (r.kind === "bad" ? "เงียบ " + trkDur(Date.now() - r.x.last_at) : "แบต " + r.x.battery + "%") }), el("small", { text: `ล่าสุด ${zoneName(r.z)}${r.kind === "bad" && r.x.battery != null ? " · แบต " + r.x.battery + "%" : ""}${why ? " · " + why : ""}` })));
+    }) : [el("div", { class: "tnote", text: rows.length ? "ไม่มีเครื่องที่ต้องดู ✓" : "ยังไม่มีเครื่องที่ลงแอปติดตาม · ไปที่ 📲 ลงแอป" })]),
+    all.length > 8 ? el("div", { class: "tnote", text: `…และอีก ${all.length - 8} เครื่อง (ดูทั้งหมดที่ 📋 รายชื่อเครื่อง)` }) : null);
+}
+function trkListDraw(rows) {
+  document.querySelectorAll("#tFilt button").forEach((b) => b.classList.toggle("on", b.dataset.f === trkUi.filt));
+  const q = trkUi.listQ.trim().toLowerCase();
+  const l = rows.filter((r) => (trkUi.filt === "all" || (trkUi.filt === "nz" ? !r.z : r.kind === trkUi.filt)) && (!q || (trkName(r.x) + " " + r.x.serial).toLowerCase().includes(q)))
+    .sort((a, b) => ((b.kind === "bad") - (a.kind === "bad")) || (b.x.last_at || 0) - (a.x.last_at || 0));
+  $("trkTable").replaceChildren(...(l.length ? l.slice(0, 500).map((r) => {
+    const { x } = r, ap = trkAp(x.bssid), why = trkWhy(r);
     return el("tr", {},
-      el("td", {}, el("b", { text: trkName(x) }), el("div", { class: "mut", text: x.serial.slice(-6) + (x.app_ver ? " · v" + x.app_ver : "") })),
-      el("td", {}, el("span", { class: "tag " + cls, text: txt })),
-      el("td", { text: zoneName(trkZoneOf(x)) }),
-      el("td", { text: x.loc === 0 ? "Location ปิด" : x.wifi === 0 ? "Wi-Fi ปิด" : r ? r.ap.name : x.bssid || "-", title: (x.bssid || "") + (x.rssi != null ? " · สัญญาณ " + x.rssi + " dBm" : "") }),
+      el("td", {}, el("b", { text: trkName(x) }), el("div", { class: "tnote", style: "margin:0", text: x.serial.slice(-6) + (x.app_ver ? " · v" + x.app_ver : "") })),
+      el("td", {}, el("span", { class: "ttag " + r.kind, text: TRK_KIND[r.kind] }), why ? el("div", { class: "tnote", style: "margin:2px 0 0", text: why }) : null),
+      el("td", { text: zoneName(r.z) }),
+      el("td", { text: x.loc === 0 ? "Location ปิด" : x.wifi === 0 ? "Wi-Fi ปิด" : ap ? ap.ap.name : x.bssid || "-", title: (x.bssid || "") + (x.rssi != null ? " · สัญญาณ " + x.rssi + " dBm" : "") }),
       el("td", { text: x.battery != null ? x.battery + "%" : "-" }),
       el("td", { text: trkAgo(x.last_at) }),
       el("td", { text: x.ev ? `${TRK_EV[x.ev] || x.ev} · ${trkAgo(x.ev_at)}` : "-" }),
-      el("td", {}, el("button", { text: "ประวัติ", onclick: () => trkHist(x, trkName(x)) })));
-  }));
+      el("td", {}, el("button", { text: "ดูบนแผนที่", onclick: () => trkSelect(x.serial) })));
+  }) : [el("tr", {}, el("td", { colspan: "8", class: "tnote", text: (trkList || []).length ? "ไม่มีเครื่องในหมวดนี้" : "ยังไม่มีเครื่องที่ลงแอปติดตาม · ไปที่ 📲 ลงแอป" }))]));
 }
-/* owner: drag a zone to move it, drag its corner to resize */
-function trkDragable(box, z) {
+function trkSelect(serial) {
+  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = "";
+  const x = (trkList || []).find((y) => y.serial === serial);
+  $("tQ").value = x ? trkName(x) : "";
+  trkPaneShow("map"); trkRender();
+}
+function trkSearch(raw) {
+  const q = String(raw || "").trim().toLowerCase();
+  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0;
+  if (q) {
+    const m = (trkList || []).filter((x) => (trkName(x) + " " + x.serial).toLowerCase().includes(q));
+    if (m.length === 1) trkUi.serial = m[0].serial; else if (m.length > 1) trkUi.matches = m.map((x) => x.serial);
+  }
+  if (!trkUi.serial) { trkUi.route = false; syncRouteChip(); }
+  trkRender();
+}
+function syncRouteChip() { const b = document.querySelector('#tChips [data-o="route"]'); if (b) b.classList.toggle("on", trkUi.route); }
+
+/* AP positions: the owner's x/y (in % of the map), else spread inside the zone it belongs to */
+function trkApPos() {
+  const M = trkMapNow(), out = new Map(), by = {};
+  for (const ap of M.aps) if (ap.x != null && ap.y != null) out.set(ap, [ap.x, ap.y]); else (by[ap.zone] = by[ap.zone] || []).push(ap);
+  for (const [zn, l] of Object.entries(by)) {
+    const z = trkZ(+zn); if (!z) continue;
+    l.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    const tall = z.h * 3.46 > z.w * 4.62 * 1.2;
+    l.forEach((ap, k) => { const f = (k + 1) / (l.length + 1); out.set(ap, tall ? [z.x + z.w / 2, z.y + z.h * f] : [z.x + z.w * f, z.y + z.h / 2]); });
+  }
+  return out;
+}
+function trkZonesInto(map, withNames) {
+  map.querySelectorAll(".tz").forEach((e) => e.remove());
+  return trkMapNow().zones.map((z) => { const b = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%` }, el("span", { class: "tn" }, String(z.n), el("i", { text: withNames ? z.name || "" : "" }))); map.append(b); return [b, z]; });
+}
+function trkApOpen() {
+  const M = trkMapNow(), pos = trkApPos(), rows = trkRows(), map = $("apMap");
+  const cnt = new Map(); for (const r of rows) { const a = trkAp(r.x.bssid); if (a) cnt.set(a.ap, (cnt.get(a.ap) || 0) + 1); }
+  trkZonesInto(map, true);
+  map.querySelectorAll(".ap").forEach((e) => e.remove());
+  const els = new Map();
+  for (const ap of M.aps) {
+    const p = pos.get(ap); if (!p) continue;
+    const e = el("div", { class: "ap" + (cnt.get(ap) ? "" : " off"), style: `left:${p[0]}%;top:${p[1]}%` }, el("div", { class: "r" }), el("div", { class: "p" }), el("span", { class: "k", text: String(cnt.get(ap) || 0) }), el("span", { class: "t", text: ap.name.replace(/^21AP\s*/i, "AP") }));
+    map.append(e); els.set(ap, e);
+  }
+  const quiet = M.aps.filter((a) => !cnt.get(a)).length;
+  $("apSub").textContent = `${M.aps.length} ตัว · ตำแหน่งที่ยังไม่ได้ลากวางจะกระจายในโซนของมันเอง (แก้ที่ ✏️ โซน / AP)`;
+  $("apSum").replaceChildren(...[[M.aps.length, "AP ทั้งหมด", ""], [M.aps.length - quiet, "มีเครื่องต่อ", "var(--ok)"], [quiet, "ไม่มีเครื่องต่อ", quiet ? "var(--bd)" : ""]].map(([v, l, c]) => el("div", {}, el("b", { text: String(v), style: c ? "color:" + c : "" }), el("small", { text: l }))));
+  const groups = new Map(); for (const ap of M.aps) { (groups.get(ap.zone) || groups.set(ap.zone, []).get(ap.zone)).push(ap); }
+  $("apList").replaceChildren(...(M.aps.length ? [...groups.keys()].sort((a, b) => a - b).map((zn) => el("div", { class: "tzg" },
+    el("h4", {}, zn ? zoneName(trkZ(zn)) : "ยังไม่กำหนดโซน", el("span", { text: groups.get(zn).length + " AP" })),
+    ...groups.get(zn).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })).map((ap) => el("button", { class: "tapr" + (cnt.get(ap) ? "" : " off"), onclick: (ev) => { els.forEach((e, k) => e.classList.toggle("on", k === ap)); document.querySelectorAll("#apList .tapr").forEach((b) => b.classList.toggle("on", b === ev.currentTarget)); } },
+      el("i"), el("div", {}, el("b", { text: ap.name }), el("small", { text: ap.mac })), el("em", { text: cnt.get(ap) ? cnt.get(ap) + " เครื่อง" : "ไม่มีเครื่องต่อ" }))))) : [el("div", { class: "tnote", text: "ยังไม่มีตาราง AP · เจ้าของใส่ได้ที่ ✏️ โซน / AP" })]));
+  $("apOv").classList.add("show");
+}
+
+/* owner: drag a zone to move it, drag its corner to resize; drag an AP square to where it hangs */
+function trkDragable(box, z, map) {
   box.classList.add("edit");
-  const grip = el("i", { class: "fgrip" });
+  const grip = el("i", { class: "tgrip" });
   box.append(grip);
   box.addEventListener("pointerdown", (e) => {
-    const r = $("findMap").getBoundingClientRect(), sx = e.clientX, sy = e.clientY, o = { ...z }, size = e.target === grip;
+    if (e.target.closest(".tap")) return;
+    const r = map.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, o = { ...z }, size = e.target === grip;
     box.setPointerCapture(e.pointerId);
     const mv = (ev) => {
       const dx = (ev.clientX - sx) / r.width * 100, dy = (ev.clientY - sy) / r.height * 100;
@@ -3135,37 +3319,58 @@ function trkDragable(box, z) {
     box.addEventListener("pointermove", mv); box.addEventListener("pointerup", up);
   });
 }
+function trkEditDraw() {
+  const map = $("tEditMap"), M = trkMap;
+  if (!M) return;
+  map.querySelectorAll(".tap").forEach((e) => e.remove());
+  trkZonesInto(map, true).forEach(([b, z]) => trkDragable(b, z, map));
+  const pos = trkApPos();
+  for (const ap of M.aps) {
+    const p = pos.get(ap); if (!p) continue;
+    const e = el("div", { class: "tap", style: `left:${p[0]}%;top:${p[1]}%`, title: ap.name + " · ลากไปวางตรงที่ติดตั้ง" }, el("span", { text: ap.name.replace(/^21AP\s*/i, "AP") }));
+    e.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation(); e.setPointerCapture(ev.pointerId);
+      const r = map.getBoundingClientRect();
+      const mv = (m) => { ap.x = +Math.max(0, Math.min(100, (m.clientX - r.left) / r.width * 100)).toFixed(1); ap.y = +Math.max(0, Math.min(100, (m.clientY - r.top) / r.height * 100)).toFixed(1); e.style.left = ap.x + "%"; e.style.top = ap.y + "%"; };
+      const up = () => { e.removeEventListener("pointermove", mv); e.removeEventListener("pointerup", up); };
+      e.addEventListener("pointermove", mv); e.addEventListener("pointerup", up);
+    });
+    map.append(e);
+  }
+  trkEditor();
+}
 function trkEditStart() {
   if (auth.me.role !== "admin") return;
   trkEdit = true;
   trkMap = JSON.parse(JSON.stringify(trkMapNow()));
   trkMap.alias = trkMap.alias || {};
-  $("findEdit").hidden = false;
-  trkRender();
+  trkEditDraw();
 }
 function trkEditor() {
   const M = trkMap;
   $("feZones").replaceChildren(...M.zones.map((z) => el("div", { class: "fezone" },
-    el("span", { class: "fzn", text: String(z.n) }),
-    (() => { const i = el("input", { type: "text", placeholder: "ชื่อโซน", maxlength: "30" }); i.value = z.name || ""; i.addEventListener("input", () => { z.name = i.value.trim(); }); i.addEventListener("change", trkRender); return i; })(),
-    (() => { const c = el("input", { type: "checkbox" }); c.checked = !!z.door; c.addEventListener("change", () => { z.door = c.checked; trkRender(); }); return el("label", {}, c, "ประตูรถ"); })(),
-    el("button", { class: "red", text: "ลบ", onclick: () => { M.zones = M.zones.filter((y) => y !== z); M.aps.forEach((a) => { if (a.zone === z.n) a.zone = 0; }); trkRender(); } }))));
-  const zSel = (ap) => { const sel = el("select", {}, el("option", { value: "0", text: "-" }), ...M.zones.map((z) => el("option", { value: String(z.n), text: zoneName(z) }))); sel.value = String(ap.zone || 0); sel.addEventListener("change", () => { ap.zone = +sel.value; trkRender(); }); return sel; };
+    el("span", { class: "tfn", text: String(z.n) }),
+    (() => { const i = el("input", { type: "text", placeholder: "ชื่อโซน", maxlength: "30" }); i.value = z.name || ""; i.addEventListener("input", () => { z.name = i.value.trim(); }); i.addEventListener("change", trkEditDraw); return i; })(),
+    (() => { const c = el("input", { type: "checkbox" }); c.checked = !!z.door; c.addEventListener("change", () => { z.door = c.checked; trkEditDraw(); }); return el("label", {}, c, " ประตูรถ"); })(),
+    (() => { const c = el("input", { type: "checkbox" }); c.checked = trkOffice(z); c.addEventListener("change", () => { z.office = c.checked; trkEditDraw(); }); return el("label", {}, c, " ออฟฟิศ (ไม่เตือน)"); })(),
+    el("button", { class: "red", text: "ลบ", onclick: () => { M.zones = M.zones.filter((y) => y !== z); M.aps.forEach((a) => { if (a.zone === z.n) a.zone = 0; }); trkEditDraw(); } }))));
+  const zSel = (ap) => { const sel = el("select", {}, el("option", { value: "0", text: "-" }), ...M.zones.map((z) => el("option", { value: String(z.n), text: zoneName(z) }))); sel.value = String(ap.zone || 0); sel.addEventListener("change", () => { ap.zone = +sel.value; delete ap.x; delete ap.y; trkEditDraw(); }); return sel; };
   $("feAps").replaceChildren(...(M.aps.length ? M.aps.map((ap) => el("tr", {}, el("td", { text: ap.name }), el("td", { class: "mono", text: ap.mac }), el("td", {}, zSel(ap)),
-    el("td", {}, el("button", { class: "red", text: "ลบ", onclick: () => { M.aps = M.aps.filter((y) => y !== ap); trkRender(); } })))) : [el("tr", {}, el("td", { colspan: "4", class: "mut", text: "ยังไม่มี: วางรายการด้านบนแล้วกด นำเข้า" }))]));
+    el("td", {}, el("button", { class: "red", text: "ลบ", onclick: () => { M.aps = M.aps.filter((y) => y !== ap); trkEditDraw(); } })))) : [el("tr", {}, el("td", { colspan: "4", class: "tnote", text: "ยังไม่มี: วางรายการด้านบนแล้วกด นำเข้า" }))]));
   // access point numbers devices report that are not in the table: match them by hand
   const unk = [...new Set((trkList || []).map((x) => x.bssid).filter((b) => b && !trkAp(b)))];
   $("feUnk").hidden = !unk.length;
   $("feUnkList").replaceChildren(...unk.map((b) => {
     const sel = el("select", {}, el("option", { value: "", text: "เลือก AP" }), ...M.aps.map((a) => el("option", { value: a.name, text: a.name })));
-    sel.addEventListener("change", () => { if (sel.value) { M.alias[b] = sel.value; trkRender(); } });
+    sel.addEventListener("change", () => { if (sel.value) { M.alias[b] = sel.value; trkEditDraw(); } });
     const who = (trkList || []).filter((x) => x.bssid === b).map(trkName).join(", ");
-    return el("div", { class: "row" }, el("span", { class: "mono", text: b }), el("span", { class: "mut", text: who }), sel);
+    return el("div", { class: "row" }, el("span", { class: "mono", text: b }), el("span", { class: "tnote", style: "margin:0", text: who }), sel);
   }));
 }
 /** "BPL_AP-04 78:45:58:13:BA:1B" per line (any separator); a name already in the table gets the new number */
 function trkImport() {
   const M = trkMap, txt = $("feImport").value;
+  if (!M) return;
   let n = 0;
   for (const line of txt.split(/\n/)) {
     const m = line.match(/([0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5})/);
@@ -3181,26 +3386,64 @@ function trkImport() {
   }
   M.aps.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
   $("feImport").value = "";
-  log(n ? `นำเข้า AP ${n} ตัว (ยังไม่บันทึก: กด บันทึกโซน)` : "ไม่เจอรายการ AP: แต่ละบรรทัดต้องมีชื่อ AP และเลข MAC");
-  trkRender();
+  log(n ? `นำเข้า AP ${n} ตัว (ยังไม่บันทึก: กด บันทึก)` : "ไม่เจอรายการ AP: แต่ละบรรทัดต้องมีชื่อ AP และเลข MAC");
+  trkEditDraw();
 }
 const clipName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 40);
 async function trkSave() {
+  if (!trkEdit) return;
   try {
     await auth.apiPost("/api/tracker/map", trkMap);
-    trkEdit = false; $("findEdit").hidden = true;
+    trkEdit = false;
     log("บันทึกโซนและตาราง AP แล้ว");
+    trkPaneShow("map");
     trkLoad(true);
   } catch (e) { log("บันทึกโซนไม่ได้: " + e.message); }
 }
-function trkEditCancel() { trkEdit = false; trkMap = null; $("findEdit").hidden = true; trkLoad(true); }
-function trkAddZone() { const M = trkMap; const n = Math.max(0, ...M.zones.map((z) => z.n)) + 1; M.zones.push({ n, name: "", x: 40, y: 40, w: 12, h: 12, door: false }); trkRender(); }
-setInterval(() => { if (tabNow() === "find" && !trkEdit && auth.me.role !== "local") trkLoad(true); }, 60000);
-async function trkHist(x, name) {
-  let h = [];
-  try { h = await auth.apiGet("/api/tracker/hist?serial=" + encodeURIComponent(x.serial)); } catch (e) { return log("โหลดประวัติไม่ได้: " + e.message); }
-  const lines = h.slice(0, 40).map((r) => `${new Date(r.at).toLocaleString("th-TH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${TRK_EV[r.ev] || r.ev}${r.bssid ? " · AP " + r.bssid : ""}${r.battery != null ? " · แบต " + r.battery + "%" : ""}`);
-  await confirmBox(`ประวัติ ${name} (${x.serial.slice(-6)}) · เก็บ 14 วัน เฉพาะตอนเปลี่ยน\n\n${lines.join("\n") || "ยังไม่มี"}`);
+function trkEditCancel() { trkEdit = false; trkMap = null; trkPaneShow("map"); trkLoad(true); }
+function trkAddZone() { const M = trkMap; if (!M) return; const n = Math.max(0, ...M.zones.map((z) => z.n)) + 1; M.zones.push({ n, name: "", x: 40, y: 40, w: 12, h: 12, door: false, office: false }); trkEditDraw(); }
+
+/* page switching: 🛠 เครื่องมือ ⇄ 📍 Tracker, and the four panes inside Tracker */
+function trkPaneShow(name) {
+  if (name === "edit" && auth.me.role !== "admin") name = "map";
+  if (trkPane === "edit" && name !== "edit" && trkEdit) { trkEdit = false; trkMap = null; trkLoad(true); }   // leaving the editor unsaved drops the changes
+  trkPane = name;
+  document.querySelectorAll("#tSub button").forEach((b) => b.classList.toggle("on", b.dataset.ts === name));
+  document.querySelectorAll(".tpane").forEach((p) => (p.hidden = p.dataset.tp !== name));
+  if (name === "edit") trkEditStart();
+  if (name === "map" || name === "list") trkLoad();
+}
+function setMode(m) {
+  if (m === "trk" && auth.me.role === "local") m = "tools";
+  document.body.classList.toggle("mode-trk", m === "trk");
+  document.querySelectorAll("#modeSw button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  try { history.replaceState(null, "", m === "trk" ? "#tracker" : location.pathname + location.search); } catch (e) {}
+  const br = document.querySelector(".brand > div");
+  if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : "IDATA TOOLS";
+  if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
+}
+setInterval(() => { if (document.body.classList.contains("mode-trk") && trkPane !== "edit" && !trkEdit && !document.hidden && auth.me.role !== "local") trkLoad(true); }, 60000);
+function trkInit() {
+  document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", () => trkPaneShow(b.dataset.ts)));
+  let tm = 0;
+  $("tQ").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => trkSearch($("tQ").value), 250); });
+  $("tQ").addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(tm); trkSearch($("tQ").value); } });
+  document.querySelectorAll("#tChips [data-o]").forEach((b) => b.addEventListener("click", () => {
+    const o = b.dataset.o;
+    if (o === "ap") return trkApOpen();
+    if (o === "route") {
+      if (!trkUi.serial) { $("tPanel").append(el("div", { class: "tnote", style: "color:var(--wn)", text: "ค้นหาเครื่องก่อน แล้วค่อยเปิดเส้นทาง" })); return; }
+      trkUi.route = !trkUi.route; syncRouteChip(); return trkRender();
+    }
+    b.classList.toggle("on"); $("tMap").classList.toggle(o === "dots" ? "nodots" : "nonames", !b.classList.contains("on"));
+  }));
+  document.querySelectorAll("#tFilt button").forEach((b) => b.addEventListener("click", () => { trkUi.filt = b.dataset.f; trkRender(); }));
+  $("tListQ").addEventListener("input", () => { trkUi.listQ = $("tListQ").value; trkRender(); });
+  $("apX").addEventListener("click", () => $("apOv").classList.remove("show"));
+  $("apOv").addEventListener("click", (e) => { if (e.target === $("apOv")) $("apOv").classList.remove("show"); });
+  document.querySelectorAll("#apChips button").forEach((b) => b.addEventListener("click", () => { b.classList.toggle("on"); $("apOv").classList.toggle("no" + b.dataset.a, !b.classList.contains("on")); }));
+  if (location.hash === "#tracker") setMode("trk");
 }
 
 const actions = {
@@ -3475,7 +3718,6 @@ const actions = {
   apk: () => $("apkFile").click(),
   tracker: () => trackerInstall(),
   trkLoad: () => trkLoad(true),
-  findEdit: () => trkEditStart(),
   findSave: () => trkSave(),
   findCancel: () => trkEditCancel(),
   findImport: () => trkImport(),
@@ -3978,8 +4220,6 @@ function showTab(name) {
   if (name === "apps") renderApps(devices.get(selected));
   if (name === "files") openFilesTab();
   if (name === "records") renderRegistry();
-  document.body.classList.toggle("tab-find", name === "find");
-  if (name === "find") trkLoad();
   if (name === "home") renderRecent();
 }
 
@@ -4139,10 +4379,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   applyRole(await auth.initAuth());
   keyMigration();
   document.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => actions[b.dataset.act]()));
-  if ($("findQ")) {
-    $("findQ").addEventListener("input", () => { trkPick = ""; trkRender(); });
-    document.querySelectorAll("#findFilt button").forEach((b) => b.addEventListener("click", () => { trkFilt = b.dataset.f; trkRender(); }));
-  }
+  trkInit();
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   renderIl();
   setInterval(renderIl, 10 * 60 * 1000);   // a page left open over midnight moves to the new day's code

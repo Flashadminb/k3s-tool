@@ -106,7 +106,7 @@ const TRK_INTERVAL = 180;              // seconds between heartbeats the app is 
 const TRK_HIST_DAYS = 14;              // history kept this long
 let schemaReady = null;
 // columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
-const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"] };
+const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"], trk: ["near TEXT"] };
 async function addColumns(env) {
   for (const [t, cols] of Object.entries(ADDED)) {
     const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((r) => r.name));
@@ -454,10 +454,10 @@ async function api(req, env, url, s, body) {
     return json({ ok: true });
   }
   if (p === "/api/tracker" && m === "GET")
-    return json(await many(env, `SELECT t.serial, t.enrolled_at, t.enrolled_by, t.app_ver, t.last_at, t.dev_at, t.bssid, t.rssi, t.battery, t.charging, t.screen, t.wifi, t.loc, t.ev, t.ev_at,
+    return json(await many(env, `SELECT t.serial, t.enrolled_at, t.enrolled_by, t.app_ver, t.last_at, t.dev_at, t.bssid, t.rssi, t.battery, t.charging, t.screen, t.wifi, t.loc, t.ev, t.ev_at, t.near,
       d.name, d.model FROM trk t LEFT JOIN devices d ON d.serial = t.serial ORDER BY t.last_at DESC LIMIT 1000`));
   if (p === "/api/tracker/hist" && m === "GET")
-    return json(await many(env, "SELECT at, bssid, rssi, battery, ev FROM trk_hist WHERE serial=? ORDER BY at DESC LIMIT 200", url.searchParams.get("serial") || ""));
+    return json(await many(env, "SELECT at, bssid, rssi, battery, ev FROM trk_hist WHERE serial=? AND at>=? ORDER BY at DESC LIMIT 400", url.searchParams.get("serial") || "", Math.max(0, Number(url.searchParams.get("since")) || 0)));
   if (p === "/api/tracker/map" && m === "GET") {
     const r = await one(env, "SELECT v FROM settings WHERE k='trkMap'");
     let v = null; try { v = r ? JSON.parse(r.v) : null; } catch (e) {}
@@ -468,9 +468,9 @@ async function api(req, env, url, s, body) {
     if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
     const pct = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.max(0, Math.min(100, n)) * 10) / 10 : 0; };
     const macOk = (v) => { const x = String(v || "").toUpperCase(); return /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(x) ? x : null; };
-    const zones = (Array.isArray(body.zones) ? body.zones : []).slice(0, 60).map((z) => ({ n: Math.round(Number(z && z.n)) || 0, name: clip(z && z.name, 30), x: pct(z.x), y: pct(z.y), w: pct(z.w), h: pct(z.h), door: !!z.door }))
+    const zones = (Array.isArray(body.zones) ? body.zones : []).slice(0, 60).map((z) => ({ n: Math.round(Number(z && z.n)) || 0, name: clip(z && z.name, 30), x: pct(z.x), y: pct(z.y), w: pct(z.w), h: pct(z.h), door: !!z.door, office: !!z.office }))
       .filter((z, i, a) => z.n > 0 && z.n < 1000 && a.findIndex((y) => y.n === z.n) === i);
-    const aps = (Array.isArray(body.aps) ? body.aps : []).slice(0, 300).map((x) => ({ name: clip(x && x.name, 40), mac: macOk(x && x.mac), zone: Math.round(Number(x && x.zone)) || 0 }))
+    const aps = (Array.isArray(body.aps) ? body.aps : []).slice(0, 300).map((x) => ({ name: clip(x && x.name, 40), mac: macOk(x && x.mac), zone: Math.round(Number(x && x.zone)) || 0, ...(x && x.x != null && x.y != null ? { x: pct(x.x), y: pct(x.y) } : {}) }))
       .filter((x, i, a) => x.name && x.mac && a.findIndex((y) => y.mac === x.mac) === i);
     const alias = {};
     for (const [k, v] of Object.entries(body.alias && typeof body.alias === "object" ? body.alias : {}).slice(0, 300)) { const mk = macOk(k); if (mk && aps.some((x) => x.name === v)) alias[mk] = v; }
@@ -639,7 +639,8 @@ async function trackerReport(env, body) {
   const items = (Array.isArray(body.items) ? body.items : []).slice(-60).filter((x) => x && typeof x === "object").map((x) => {
     let at = num(x.t, 0, 9e15) || t;
     if (at > t + 60e3) at = t;             // a device clock ahead of the server
-    return { at, ev: clip(x.ev, 12) || "beat", bssid: mac(x.bssid), rssi: num(x.rssi, -127, 0), bat: num(x.bat, 0, 100), chg: bit(x.chg), scr: bit(x.scr), wifi: bit(x.wifi), loc: bit(x.loc) };
+    return { at, ev: clip(x.ev, 12) || "beat", bssid: mac(x.bssid), rssi: num(x.rssi, -127, 0), bat: num(x.bat, 0, 100), chg: bit(x.chg), scr: bit(x.scr), wifi: bit(x.wifi), loc: bit(x.loc),
+      near: (Array.isArray(x.near) ? x.near : []).slice(0, 4).map((y) => ({ b: mac(y && y.b), r: num(y && y.r, -127, 0) })).filter((y) => y.b && y.r != null) };
   }).sort((a, b) => a.at - b.at);
   if (!items.length) return json({ ok: true, next: TRK_INTERVAL });
   const st = [];
@@ -652,8 +653,9 @@ async function trackerReport(env, body) {
   }
   const L = items[items.length - 1], evs = items.filter((x) => x.ev !== "beat"), E = evs[evs.length - 1];
   const B = items.filter((x) => x.bssid).pop();   // newest report that knew its access point
+  const N = L.near.length ? JSON.stringify(L.near.map((y) => [y.b, y.r])) : null;   // other access points heard just now: [[mac, dBm], ...]
   st.push(env.DB.prepare(`UPDATE trk SET app_ver=COALESCE(?,app_ver), last_at=?, dev_at=?, bssid=COALESCE(?,bssid), rssi=COALESCE(?,rssi), battery=COALESCE(?,battery), charging=?, screen=?, wifi=?, loc=?,
-    ev=COALESCE(?,ev), ev_at=COALESCE(?,ev_at) WHERE serial=?`).bind(clip(body.v, 20) || null, t, L.at, B ? B.bssid : null, B ? B.rssi : null, L.bat, L.chg, L.scr, L.wifi, L.loc, E ? E.ev : null, E ? E.at : null, d.serial));
+    ev=COALESCE(?,ev), ev_at=COALESCE(?,ev_at), near=? WHERE serial=?`).bind(clip(body.v, 20) || null, t, L.at, B ? B.bssid : null, B ? B.rssi : null, L.bat, L.chg, L.scr, L.wifi, L.loc, E ? E.ev : null, E ? E.at : null, N, d.serial));
   if (Math.random() < 0.01) st.push(env.DB.prepare("DELETE FROM trk_hist WHERE at<?").bind(t - TRK_HIST_DAYS * 86400e3));
   await env.DB.batch(st);
   return json({ ok: true, next: TRK_INTERVAL });

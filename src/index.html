@@ -329,37 +329,132 @@ body:not(.role-admin) .owner-only{display:none!important}
 #busy{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:15;padding:12px 22px;border-radius:22px;white-space:pre-line;text-align:center;max-width:92vw;font:600 17px/1.3 var(--body);background:rgba(10,14,26,.92);border:1px solid var(--line-2);box-shadow:0 12px 30px -10px rgba(0,0,0,.8)}
 
 
-/* ---------- ตามหาเครื่อง: full width (the device stage steps aside) ---------- */
-body.tab-find main{grid-template-columns:minmax(0,1fr)}
-body.tab-find main>.stage{display:none}
-.findwrap{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;align-items:start}
-.findwrap .card{margin:0}
-#findQ{width:100%;font:inherit;color:var(--tx);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(5,7,13,.6)}
-.fhit{border:1px solid var(--line-2);background:rgba(227,180,106,.07);border-radius:12px;padding:10px 12px;margin-top:10px}
-.fhit .fsn{font:700 18px var(--display)}.fhit .fbig{font:700 21px var(--display);color:var(--gold)}.fhit button{margin-top:6px;min-height:38px}
-.fstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.fstat{border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center}.fstat b{display:block;font:700 22px var(--display)}.fstat span{font-size:13px;color:var(--mut)}
-.fstat .ok{color:var(--ok)}.fstat .bad{color:var(--bad)}
-.panel .ffilt{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}.panel .ffilt button{min-height:34px;padding:4px 12px;font-size:14px;border-radius:999px}.panel .ffilt .on{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
-.flist{max-height:52vh;overflow:auto}
-.panel .frow{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;min-height:0;padding:8px 6px;border-radius:10px;border:0;border-top:1px solid var(--line);background:none;font-weight:400}
-.frow .fmain b{font-weight:700}.frow small{display:block;color:var(--mut);font-size:13px}.frow .ftime{font-size:13px;color:var(--mut);text-align:right}
-.fdot{width:10px;height:10px;border-radius:50%;background:var(--ok)}.fdot.bad{background:var(--bad)}.fdot.sys{background:var(--dim)}
-.fmap{position:relative;aspect-ratio:462/346;width:min(100%,calc((100vh - 420px) * 1.335));margin-inline:auto;border:1px solid var(--line);border-radius:12px;background:#0a101e;margin-top:10px;touch-action:none}
-.fz{position:absolute;border:1.5px solid rgba(227,180,106,.5);border-radius:8px;background:rgba(227,180,106,.05);padding:3px 5px;overflow:hidden;cursor:pointer;font-size:12px}
-.fz:hover{background:rgba(227,180,106,.12)}
-.fz.door{border-color:rgba(255,122,107,.6)}.fz.warn .fzc{color:var(--bad)}
-.fz.sel{background:rgba(227,180,106,.16)}.fz.hit{border-color:var(--gold);background:rgba(227,180,106,.2);box-shadow:0 0 0 3px rgba(227,180,106,.25)}
-.fzh{display:flex;align-items:center;gap:5px}.fzn{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:50%;background:var(--gold);color:var(--gold-ink);font:700 12px var(--display)}
-.fzname{color:var(--tx);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fzc{margin-left:auto;color:var(--gold)}
-.fzd{color:var(--mut);font:600 11px/1.35 var(--display);margin-top:2px}
-.fz.edit{cursor:move;border-style:dashed}.fgrip{position:absolute;right:0;bottom:0;width:14px;height:14px;background:var(--gold);cursor:nwse-resize;border-radius:4px 0 6px 0}
-.fzone{border:1px solid var(--line-2);border-radius:12px;padding:10px 12px;margin-top:10px}
-.fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.panel .fchips button{min-height:32px;padding:2px 10px;font:600 14px var(--display);border-radius:8px}.panel .fchips .warn{color:var(--warn);border-color:rgba(242,193,78,.6)}
-.fedit{margin-top:10px}.fedit textarea{width:100%;font:15px/1.4 ui-monospace,monospace}
-.fezones{display:grid;gap:6px;margin-bottom:8px}.fezone{display:flex;gap:8px;align-items:center}.fezone input[type=text]{flex:1;min-width:0}
-.fezone button{min-height:36px}.feunk .row{gap:10px;margin:4px 0}.mono{font-family:ui-monospace,monospace}
-@media (max-width:980px){.findwrap{grid-template-columns:1fr}.fzd{display:none}}
+/* ---------- Tracker: its own page (header switch 🛠 เครื่องมือ ⇄ 📍 Tracker) ---------- */
+.modesw{display:inline-flex;padding:3px;border-radius:14px;background:rgba(13,18,32,.8);border:1px solid var(--line);white-space:nowrap}
+.modesw button{min-height:0;padding:7px 14px;border:0;border-radius:11px;background:none;color:var(--mut);font:600 15px var(--body);cursor:pointer}
+.modesw button.on{background:var(--gold);color:var(--gold-ink)}
+body.mode-trk .modesw button[data-mode=trk].on{background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff}
+#trkApp{display:none;grid-row:2 / 4;min-height:0;overflow:auto}
+body.mode-trk #trkApp{display:block}
+body.mode-trk main,body.mode-trk .dock,body.mode-trk .tabs,body.mode-trk .flash-link{display:none}
+body.mode-trk .top{justify-content:space-between}
+body.mode-trk .brand{color:#c4b5fd}
+.trk{--p:rgba(14,16,38,.78);--p2:rgba(22,24,56,.85);--ln:rgba(150,160,255,.18);--ln2:rgba(150,160,255,.32);--t:#eef0ff;--m:#b4b9dc;--d:#9aa0c8;--cy:#7cc8ff;--vi:#a78bfa;--ok:#5eead4;--wn:#fcd34d;--bd:#fb7185;--of:#60a5fa;color:var(--t);padding-bottom:20px}
+.trk button,.trk input{min-height:0}
+.tsub{display:flex;gap:8px;margin:0 0 14px;overflow:auto}
+.tsub button{padding:8px 16px;border-radius:999px;border:1px solid var(--ln);background:var(--p);color:var(--m);font:600 16px var(--body);white-space:nowrap;cursor:pointer}
+.tsub button.on{color:#fff;border-color:var(--vi);background:rgba(124,58,237,.3)}
+.tbar{display:grid;grid-template-columns:1fr auto;gap:14px;margin-bottom:14px;align-items:center}
+.tsearch{display:flex;align-items:center;gap:10px;padding:0 16px;height:52px;border-radius:16px;background:var(--p2);border:1px solid var(--ln2)}
+.tsearch input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--t);font:17px var(--body)}
+.tsearch input::placeholder{color:var(--d)}
+.tkpis{display:flex;gap:8px}
+.tkpi{min-width:84px;padding:6px 12px;border-radius:14px;background:var(--p);border:1px solid var(--ln)}
+.tkpi b{display:block;font:700 22px/1.2 var(--display)}.tkpi small{color:var(--d);font-size:13px}
+.tmain{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;align-items:start}
+.tcard{background:var(--p);border:1px solid var(--ln);border-radius:20px;padding:16px;backdrop-filter:blur(8px)}
+.tcard h3{margin:0 0 10px;font:700 17px var(--body);display:flex;align-items:center;gap:8px}.tcard h3 small{margin-left:auto;color:var(--d);font-weight:400;font-size:13px}
+.tmh{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}.tmh h2{margin:0;font:600 17px var(--body)}
+.tchips{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.tchips button,.trng button,.tfilt button{padding:5px 12px;border-radius:999px;border:1px solid var(--ln);background:none;color:var(--m);font:600 14px var(--body);cursor:pointer}
+.tchips button.on,.trng button.on,.tfilt button.on{border-color:var(--vi);color:#fff;background:rgba(124,58,237,.25)}
+.tchips button.rt.on{border-color:var(--cy);background:rgba(124,200,255,.18)}
+.tmap{position:relative;aspect-ratio:462/346;width:min(100%,calc((100vh - 330px) * 1.335));margin-inline:auto;border-radius:14px;overflow:hidden;border:1px solid var(--ln);container-type:inline-size;touch-action:none;
+background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,rgba(150,160,255,.045) 0 1px,transparent 1px 28px),rgba(6,7,20,.8)}
+.tz{position:absolute;border:1.5px solid rgba(124,200,255,.4);background:rgba(124,200,255,.05);border-radius:8px;cursor:pointer;container-type:inline-size;transition:background .2s}
+.tz:hover{background:rgba(124,200,255,.13);border-color:rgba(124,200,255,.7)}
+.tz.door{border-color:rgba(240,171,252,.5);background:rgba(240,171,252,.05)}
+.tz.office{border-color:rgba(96,165,250,.6);background:rgba(96,165,250,.08)}
+.tz .tn{position:absolute;left:7px;top:4px;font:700 13px var(--display);max-width:calc(100% - 38px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tz .tn i{font-style:normal;font-weight:400;color:var(--m);margin-left:4px}
+.tz .tc{position:absolute;right:5px;top:4px;min-width:22px;text-align:center;border-radius:999px;padding:0 6px;font:700 12px var(--display);background:rgba(10,12,32,.9);border:1px solid var(--ln2);color:var(--cy)}
+.tz .td{position:absolute;left:7px;right:7px;bottom:6px;display:flex;flex-wrap:wrap;gap:3px}
+.tdot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}.tdot.low{background:var(--wn)}.tdot.bad{background:var(--bd)}.tdot.of{background:var(--of)}
+.tmap.nodots .td{display:none}.tmap.nonames .tn i{display:none}
+.tz.sel{border-color:var(--cy);background:rgba(124,200,255,.2);box-shadow:inset 0 0 0 1px var(--cy)}
+.tmap.finding .tz{opacity:.25}.tmap.finding .tz.hit,.tmap.finding .tz.weak{opacity:1}
+.tz.hit{border:2px solid var(--ok);background:rgba(94,234,212,.18);animation:thit 1s ease-in-out infinite}
+.tz.weak{border:2px dashed var(--wn);background:rgba(252,211,77,.1);animation:tweak 1.6s ease-in-out infinite}
+@keyframes thit{50%{background:rgba(94,234,212,.45)}}@keyframes tweak{50%{background:rgba(252,211,77,.24)}}
+@container (max-width:72px){.tz .tn i{display:none}.tz .tn{max-width:none;overflow:visible}.tz .tc{top:auto;bottom:20px;right:auto;left:5px}}
+.tpin{position:absolute;transform:translate(-50%,-100%);pointer-events:none;z-index:5;animation:tbob 1.2s ease-in-out infinite}
+.tpin span{position:absolute;left:50%;top:-24px;transform:translateX(-50%);background:var(--ok);color:#03201b;font:700 12px var(--display);border-radius:999px;padding:1px 8px;white-space:nowrap}
+@keyframes tbob{50%{transform:translate(-50%,-112%)}}
+.troute{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.tmap.routing .tz{opacity:.35}.tmap.routing .tz.rt{opacity:1}.tmap.routing .td{opacity:.25}
+.rseg{fill:none;stroke:#7cc8ff;stroke-width:2.2;stroke-linecap:round;stroke-dasharray:5 4;animation:rflow 1.4s linear infinite}
+@keyframes rflow{to{stroke-dashoffset:-9}}
+.rn circle{fill:#0b0a24;stroke:#7cc8ff;stroke-width:1.6}.rn text{fill:#fff;font:700 8px var(--display);text-anchor:middle;dominant-baseline:central}
+.rn.f circle{stroke:#5eead4;fill:#0f3d37}.rn.l circle{stroke:#fb7185;fill:#4a1420}
+.tlg{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--d);font-size:13px;margin-top:10px;align-items:center}
+.tlg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tside{display:flex;flex-direction:column;gap:16px}
+.tal{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 12px;border-radius:12px;background:rgba(251,113,133,.08);border:1px solid rgba(251,113,133,.28);margin-bottom:8px;cursor:pointer;color:var(--t);font:400 15px var(--body)}
+.tal.w{background:rgba(252,211,77,.07);border-color:rgba(252,211,77,.28)}
+.tal b{display:block;font-size:15px}.tal small{color:var(--d);font-size:13px}
+.tzchips{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:340px;overflow:auto}
+.tzchips button{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--ln);cursor:pointer;color:var(--t);font:400 14px var(--body);text-align:left}
+.tzchips button:hover{border-color:var(--cy)}.tzchips small{margin-left:auto;color:var(--d);font-size:12px}
+.toffn{font-size:14px;line-height:1.6;color:#bff5ea;background:rgba(94,234,212,.08);border:1px solid rgba(94,234,212,.3);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.tfound{text-align:center}.tfound .tsn{font:700 24px var(--display);letter-spacing:.03em}
+.tzl{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;border-radius:12px;margin-top:8px}
+.tzl.s{background:rgba(94,234,212,.1);border:1px solid rgba(94,234,212,.4)}.tzl.y{background:rgba(252,211,77,.08);border:1px dashed rgba(252,211,77,.45)}
+.tzl b{display:block}.tzl small{color:var(--d);font-size:13px}
+.tbars{margin-left:auto;display:flex;gap:2px;align-items:flex-end;height:16px}.tbars i{width:4px;border-radius:1px;background:rgba(255,255,255,.18)}
+.tmeta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.tmeta div{padding:7px;border-radius:10px;background:var(--p2);border:1px solid var(--ln)}.tmeta b{display:block}.tmeta small{color:var(--d);font-size:12px}
+.thint{color:var(--d);font-size:13px;margin-top:8px;text-align:center}
+.tback{display:inline-block;margin-bottom:8px;color:var(--cy);cursor:pointer;font-size:15px;background:none;border:0;padding:0}
+.trng{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.ttl{margin:4px 0 0 12px;padding-left:22px;border-left:2px solid rgba(124,200,255,.3)}
+.ttl .st{position:relative;padding:0 0 12px}
+.ttl .st:before{content:attr(data-i);position:absolute;left:-34px;top:0;width:20px;height:20px;border-radius:50%;background:#0b0a24;border:1.6px solid var(--cy);font:700 11px var(--display);display:grid;place-items:center}
+.ttl .st.f:before{border-color:var(--ok)}.ttl .st.l:before{border-color:var(--bd)}
+.ttl b{display:block;font-size:15px}.ttl small{color:var(--d);font-size:13px}.ttl .tm{float:right;color:var(--m);font-size:14px}
+.tnote{font-size:13px;color:var(--d);margin-top:8px;line-height:1.6}
+/* list pane */
+.tlist .tfilt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.tlist input[type=search]{flex:1;min-width:160px;background:var(--p2);border:1px solid var(--ln2);border-radius:12px;color:var(--t);padding:8px 12px;font:16px var(--body)}
+.tlist table{width:100%;border-collapse:collapse;font-size:15px}.tlist th{text-align:left;color:var(--d);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--ln)}.tlist td{padding:7px 8px;border-bottom:1px solid var(--ln)}
+.ttag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;border:1px solid var(--ln2)}.ttag.ok{color:var(--ok);border-color:rgba(94,234,212,.4)}.ttag.bad{color:var(--bd);border-color:rgba(251,113,133,.45)}.ttag.low{color:var(--wn);border-color:rgba(252,211,77,.45)}.ttag.of{color:var(--of);border-color:rgba(96,165,250,.45)}
+.tlist td button{padding:3px 10px;border-radius:8px;border:1px solid var(--ln2);background:none;color:var(--t);font:14px var(--body);cursor:pointer}
+/* install pane */
+.tinst{max-width:760px}.tinst ol{padding-left:22px;line-height:1.9}.tinst .row{gap:10px;flex-wrap:wrap;margin:10px 0}
+.tinst button,.tedit .row button{padding:8px 16px;border-radius:12px;border:1px solid var(--ln2);background:rgba(124,58,237,.22);color:#fff;font:600 16px var(--body);cursor:pointer}
+/* edit pane */
+.tedit .tmap.edit .tz{cursor:move;border-style:dashed}.tgrip{position:absolute;right:0;bottom:0;width:14px;height:14px;background:var(--vi);cursor:nwse-resize;border-radius:4px 0 6px 0}
+.tedit h3{margin:14px 0 8px}.tedit textarea{width:100%;font:15px/1.4 ui-monospace,monospace;background:var(--p2);border:1px solid var(--ln2);border-radius:10px;color:var(--t);padding:8px}
+.tedit .fezones{display:grid;gap:6px}.tedit .fezone{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tedit .fezone input[type=text]{flex:1;min-width:120px;background:var(--p2);border:1px solid var(--ln2);border-radius:8px;color:var(--t);padding:5px 8px;font:15px var(--body)}
+.tedit .tfn{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:50%;background:var(--vi);color:#0b0a24;font:700 13px var(--display)}
+.tedit select{background:var(--p2);border:1px solid var(--ln2);border-radius:8px;color:var(--t);padding:4px 6px;font:14px var(--body)}
+.tedit table{width:100%;border-collapse:collapse}.tedit td,.tedit th{padding:5px 8px;border-bottom:1px solid var(--ln);text-align:left}
+.tedit .tap{position:absolute;width:12px;height:12px;border-radius:3px;background:var(--vi);border:1px solid #0b0a24;transform:translate(-50%,-50%);cursor:grab;z-index:3}
+.tedit .tap span{position:absolute;left:50%;top:14px;transform:translateX(-50%);font:700 9px var(--display);color:#e6defe;background:rgba(10,12,32,.85);padding:0 3px;border-radius:5px;white-space:nowrap}
+/* AP sheet */
+.tov{position:fixed;inset:0;z-index:60;background:rgba(3,4,12,.75);backdrop-filter:blur(6px);padding:24px;display:none}
+.tov.show{display:block}
+.tsheet{max-width:1240px;height:100%;margin:0 auto;display:flex;flex-direction:column;background:rgba(12,14,34,.97);border:1px solid var(--ln2);border-radius:22px;overflow:hidden;color:var(--t)}
+.tsh{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--ln)}.tsh h2{margin:0;font:700 19px var(--body)}.tsh small{color:var(--d)}
+.tsh .x{margin-left:auto;width:38px;height:38px;border-radius:10px;border:1px solid var(--ln2);background:none;color:var(--t);cursor:pointer;font-size:16px}
+.tsb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+.tsmap{padding:14px;overflow:auto;border-right:1px solid var(--ln)}.tsl{overflow:auto;padding:14px 16px}
+.tsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.tsum div{padding:7px 10px;border-radius:12px;background:var(--p2);border:1px solid var(--ln)}.tsum b{display:block;font:700 19px var(--display)}.tsum small{color:var(--d);font-size:12px}
+.tov .tz{cursor:default;opacity:.55}.tov .tz .td,.tov .tz .tc{display:none}.tov .tz .tn{max-width:none;overflow:visible}
+.tov .tmap{width:min(100%,calc((100vh - 220px) * 1.335))}
+.tov .ap{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
+.tov .ap .r{position:absolute;left:50%;top:50%;width:12cqw;height:12cqw;transform:translate(-50%,-50%);border-radius:50%;border:1px dashed rgba(167,139,250,.5);background:rgba(167,139,250,.06)}
+.tov .ap .p{position:relative;width:10px;height:10px;border-radius:3px;background:var(--vi)}
+.tov .ap .k{position:absolute;left:8px;top:-13px;min-width:16px;text-align:center;font:700 10px var(--display);border-radius:999px;background:var(--ok);color:#03201b;padding:0 4px}
+.tov .ap .t{position:absolute;left:50%;top:12px;transform:translateX(-50%);font:700 10px var(--display);color:#e6defe;background:rgba(10,12,32,.85);border-radius:6px;padding:0 4px;white-space:nowrap}
+.tov .ap.off .p{background:var(--bd)}.tov .ap.off .k{background:var(--bd);color:#fff}.tov .ap.on .r{border-style:solid;border-color:var(--vi);background:rgba(167,139,250,.22)}.tov .ap.on .t{background:var(--vi);color:#fff}
+.tov.nor .ap .r{display:none}.tov.not .ap .t{display:none}.tov.nok .ap .k{display:none}
+.tzg{margin-bottom:12px}.tzg h4{margin:0 0 6px;font:600 14px var(--body);color:var(--m);display:flex}.tzg h4 span{margin-left:auto;color:var(--d);font-weight:400}
+.tapr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--ln);margin-bottom:5px;cursor:pointer;color:var(--t);font:400 14px var(--body)}
+.tapr.on,.tapr:hover{border-color:var(--vi)}.tapr i{width:10px;height:10px;border-radius:3px;background:var(--vi)}.tapr.off i{background:var(--bd)}
+.tapr small{display:block;color:var(--d);font:12px ui-monospace,monospace}.tapr em{font-style:normal;font-size:13px;color:var(--ok)}.tapr.off em{color:var(--bd)}
+@media (max-width:980px){.tmain{grid-template-columns:1fr}.tbar{grid-template-columns:1fr}.tkpis{overflow:auto}.tkpi{flex:1}.tsb{grid-template-columns:1fr;overflow:auto}.tsmap{border-right:0;border-bottom:1px solid var(--ln);overflow:visible}.tsl{overflow:visible}.tov{padding:0}.tsheet{border-radius:0}.tlist{overflow:auto}.tlist table{min-width:640px}}
+@media (max-width:600px){.tz .tn{font-size:10px;left:4px;top:3px}.tz .tc{font-size:10px;padding:0 4px;min-width:18px;right:3px;top:3px}.tdot{width:5px;height:5px}.tz .td{gap:2px;left:4px;bottom:4px}.tmh h2{display:none}.modesw button{padding:6px 10px;font-size:14px}.tzchips{grid-template-columns:1fr 1fr}}
+
 
 /* ---------- smaller screens: one column, page scrolls ---------- */
 @media (max-width:1500px){.stat svg{display:none}.stat{padding:6px 12px}
@@ -490,11 +585,11 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 <div class="app">
   <header class="top">
     <div class="brand"><svg><use href="#i-logo"/></svg><div>IDATA TOOLS<small>BPL HUB · FLASH KIT</small></div></div>
+    <div class="modesw login-only" id="modeSw"><button data-mode="tools" class="on">🛠 เครื่องมือ</button><button data-mode="trk">📍 Tracker</button></div>
     <nav class="tabs" id="tabs" aria-label="เมนูหลัก">
       <button data-tab="home" class="on"><svg class="i"><use href="#i-home"/></svg>หน้าแรก</button>
       <button data-tab="data"><svg class="i"><use href="#i-broom"/></svg>ลบข้อมูล</button>
       <button data-tab="device"><svg class="i"><use href="#i-phone"/></svg>เครื่อง</button>
-      <button data-tab="find" class="login-only"><svg class="i"><use href="#i-pin"/></svg>ตามหาเครื่อง</button>
       <button data-tab="apps"><svg class="i"><use href="#i-apps"/></svg>แอป</button>
       <button data-tab="files"><svg class="i"><use href="#i-folder"/></svg>ไฟล์</button>
       <button data-tab="wifi"><svg class="i"><use href="#i-wifi"/></svg>Wi-Fi</button>
@@ -658,7 +753,6 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
           <button data-act="logcat">บันทึก log ส่งไอที</button>
           <button data-act="apk">ติดตั้ง / อัปเดต APK</button>
           <button data-act="wall">ส่งรูปหน้าจอ</button>
-          <button class="login-only" data-act="tracker" title="ลงแอปที่ส่งว่าเครื่องเกาะ Wi-Fi ตัวไหน ทุก 3 นาที (ดูที่แท็บ ตามหาเครื่อง)">📍 ลงแอปติดตาม (ทดลอง)</button>
         </div>
         <div class="row" style="margin-top:8px"><label>ความยาววิดีโอ <select id="recSec"><option value="10">10 วินาที</option><option value="30" selected>30 วินาที</option><option value="60">1 นาที</option><option value="180">3 นาที (สูงสุด)</option></select></label></div>
         <div class="list" id="kbBox" hidden style="margin-top:8px"></div>
@@ -920,40 +1014,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="row end" style="margin-top:8px"><button class="admin-only" data-act="profAdd">+ เพิ่มรุ่น</button><button class="admin-only blue" data-act="profSave">บันทึก</button></div>
     </div>
   </section>
-<section class="tab" id="tab-find" hidden>
-    <div class="findwrap">
-      <div class="card findside">
-        <h2>ค้นหาเครื่อง</h2>
-        <input id="findQ" type="search" name="find-dev" placeholder="ชื่อเครื่อง หรือเลขท้าย serial" autocomplete="off" aria-label="ค้นหาเครื่อง">
-        <div id="findHit" class="fhit" hidden></div>
-        <div id="findStats" class="fstats"></div>
-        <div class="row" style="justify-content:space-between;margin-top:10px"><h2 style="margin:0">รายการเครื่อง</h2></div>
-        <div id="findFilt" class="ffilt"><button data-f="silent" class="on">เงียบ</button><button data-f="online">ส่งข้อมูลอยู่</button><button data-f="all">ทั้งหมด</button></div>
-        <div id="findList" class="flist"></div>
-        <div class="mut" style="font-size:14px;margin-top:8px">เงียบ = ไม่ส่งข้อมูลเกิน 6 นาที (จอดับไม่ชาร์จ 15 นาที) · "น่าจะไปกับรถ" = เงียบหลังอยู่โซนประตูรถ เป็นการเดา ไม่ยืนยัน · แบตหมด/ปิดเครื่อง ก็เงียบเหมือนกัน</div>
-      </div>
-      <div class="card findmain">
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">ผังฮับ ฝั่ง 21 <span class="mut" style="font:400 15px var(--body)">· กดโซนเพื่อดูรายชื่อเครื่อง</span></h2>
-          <div class="row"><button data-act="trkLoad">อัปเดต</button><button class="admin-only" data-act="findEdit">✏️ แก้โซน</button></div></div>
-        <div id="findMap" class="fmap"></div>
-        <div id="findZone" class="fzone" hidden></div>
-        <div id="findEdit" class="fedit" hidden>
-          <div class="warnbox">โหมดแก้โซน (เจ้าของ): ลากกรอบเพื่อย้าย · ลากมุมขวาล่างเพื่อย่อ/ขยาย · แก้แล้วกด <b>บันทึกโซน</b></div>
-          <h3>โซน</h3><div id="feZones" class="fezones"></div>
-          <button data-act="findAddZone">+ เพิ่มโซน</button>
-          <h3>ตาราง AP (ชื่อ · MAC · อยู่โซนไหน)</h3>
-          <textarea id="feImport" rows="4" placeholder="วางรายการ AP บรรทัดละตัว เช่น&#10;BPL_AP-01 78:45:58:13:89:60&#10;BPL_AP-02 18:E8:29:FD:47:C1"></textarea>
-          <div class="row"><button data-act="findImport">นำเข้า</button><span class="mut" style="font-size:14px">AP ที่มีชื่อเดิมจะอัปเดตเลข · โซนเริ่มต้นตามที่ร่างไว้ (แก้ได้)</span></div>
-          <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>AP</th><th>MAC</th><th>โซน</th><th></th></tr></thead><tbody id="feAps"></tbody></table></div>
-          <div id="feUnk" hidden><h3>เลข AP ที่เครื่องส่งมา แต่ไม่อยู่ในตาราง</h3><div id="feUnkList" class="feunk"></div></div>
-          <div class="row end" style="margin-top:10px"><button data-act="findCancel">ยกเลิก</button><button class="blue" data-act="findSave">บันทึกโซน</button></div>
-        </div>
-        <details class="fold" style="margin-top:10px"><summary>รายการทั้งหมด (ตาราง)</summary>
-          <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>โซน</th><th>AP</th><th>แบต</th><th>ส่งล่าสุด</th><th>เหตุการณ์ล่าสุด</th><th></th></tr></thead><tbody id="trkTable"></tbody></table></div>
-        </details>
-      </div>
-    </div>
-  </section>
+
 <section class="tab" id="tab-records" hidden>
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">ทะเบียนเครื่อง</h2><button data-act="regCsv">โหลดเป็น Excel (CSV)</button></div>
@@ -1116,6 +1177,68 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <details><summary>บันทึกการทำงาน (Log)</summary><pre id="log"></pre></details>
     </aside>
   </main>
+
+  <section id="trkApp" aria-label="IDATA Tracker"><div class="trk">
+    <nav class="tsub" id="tSub"><button data-ts="map" class="on">🗺 แผนที่</button><button data-ts="list">📋 รายชื่อเครื่อง</button><button data-ts="install">📲 ลงแอป</button><button data-ts="edit" class="admin-only">✏️ โซน / AP</button></nav>
+
+    <div class="tpane" data-tp="map">
+      <div class="tbar">
+        <label class="tsearch">🔍<input id="tQ" type="search" name="trk-find" placeholder="พิมพ์ชื่อหรือเลขเครื่อง เช่น 0142 แล้วกด Enter" autocomplete="off" aria-label="ค้นหาเครื่อง"></label>
+        <div class="tkpis" id="tKpis"></div>
+      </div>
+      <div class="tmain">
+        <section class="tcard">
+          <div class="tmh"><h2>ผังฮับ BPL ฝั่ง 21</h2>
+            <div class="tchips" id="tChips"><button data-o="dots" class="on">● จุดเครื่อง</button><button data-o="ap">📶 แผนที่ AP</button><button data-o="names" class="on">🏷 ชื่อโซน</button><button data-o="route" class="rt">🧭 เส้นทางเครื่อง</button><button data-act="trkLoad" title="อัปเดต">⟳</button></div></div>
+          <div class="tmap" id="tMap"><svg class="troute" id="tRoute" viewBox="0 0 462 346" preserveAspectRatio="none"></svg><div class="tpin" id="tPin" hidden><span id="tPinTag"></span><svg width="30" height="48" viewBox="0 0 34 54"><use href="#tpda"/></svg></div></div>
+          <div class="tlg"><span><i style="background:var(--ok)"></i>ปกติ</span><span><i style="background:var(--wn)"></i>แบตต่ำ</span><span><i style="background:var(--bd)"></i>เงียบ</span><span><i style="background:var(--of)"></i>อยู่ออฟฟิศ (ไม่เตือน)</span><span><i style="background:transparent;border:2px solid var(--ok);border-radius:3px"></i>น่าจะอยู่ตรงนี้</span><span><i style="background:transparent;border:2px dashed var(--wn);border-radius:3px"></i>สัญญาณอ่อนติดมา</span><span id="tUpd" style="margin-left:auto"></span></div>
+          <div id="tNoAp" class="tnote" hidden></div>
+        </section>
+        <aside class="tside">
+          <div class="tcard" id="tPanel"></div>
+          <div class="tcard" id="tAlerts"></div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="tpane tlist" data-tp="list" hidden><div class="tcard">
+      <div class="tfilt" id="tFilt"><button data-f="all" class="on">ทั้งหมด</button><button data-f="bad">เงียบ</button><button data-f="low">แบตต่ำ</button><button data-f="of">ออฟฟิศ</button><button data-f="nz">ไม่รู้โซน</button><input id="tListQ" type="search" placeholder="ค้นหาชื่อ / เลขเครื่อง" autocomplete="off"></div>
+      <div class="tblwrap"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>โซน</th><th>AP</th><th>แบต</th><th>ส่งล่าสุด</th><th>เหตุการณ์ล่าสุด</th><th></th></tr></thead><tbody id="trkTable"></tbody></table></div>
+      <div class="tnote">เงียบ = ไม่ส่งข้อมูลเกิน 6 นาที (จอดับไม่ชาร์จ 15 นาที) · "น่าจะไปกับรถ" = เงียบหลังอยู่โซนประตูรถ เป็นการเดา · เครื่องในโซนออฟฟิศไม่นับว่าหาย</div>
+    </div></div>
+
+    <div class="tpane" data-tp="install" hidden><div class="tcard tinst">
+      <h3>📲 ลงแอปติดตามบนเครื่อง</h3>
+      <ol>
+        <li>เสียบเครื่องเข้าคอมด้วยสาย USB แล้วกด <b>เชื่อมต่อเครื่อง</b></li>
+        <li>กด <b>ลงแอปบนเครื่องที่เสียบ</b> · ระบบลงแอป ให้สิทธิ์อ่าน Wi-Fi เปิด Location และกันระบบประหยัดแบตปิดแอปให้เอง</li>
+        <li>รอประมาณ 40 วินาที เครื่องจะขึ้นในแผนที่ · ถอดสายได้เลย</li>
+      </ol>
+      <div class="row"><button data-act="connect">🔌 เชื่อมต่อเครื่อง</button><button data-act="tracker">📲 ลงแอปบนเครื่องที่เสียบ</button><a href="/tracker/idata-tracker.apk" download style="color:var(--cy)">โหลดไฟล์แอป (APK)</a></div>
+      <div class="tnote">แอปส่งแค่: AP ที่เครื่องเกาะอยู่ + AP ข้างเคียงที่ได้ยิน · แบต · ชาร์จ/จอ · ทุก 3 นาที · ไม่เก็บ GPS รูป หรือข้อมูลส่วนตัว · ไม่ล็อกเครื่อง ไม่แตะ MDM / iLauncher · ลงแล้วเครื่องที่ถูกลงแอปมีกี่เครื่อง ดูที่เลข "ทั้งหมด" ในหน้าแผนที่</div>
+    </div></div>
+
+    <div class="tpane tedit" data-tp="edit" hidden><div class="tcard">
+      <div class="tmh"><h2>แก้โซน / AP (เจ้าของ)</h2><div class="tchips"><button data-act="findCancel">ยกเลิก</button><button class="on" data-act="findSave">💾 บันทึก</button></div></div>
+      <div class="tnote" style="margin:0 0 8px">ลากกรอบเพื่อย้าย · ลากมุมขวาล่างเพื่อย่อ/ขยาย · ลากจุด AP (สี่เหลี่ยมม่วง) ไปวางตรงที่ติดตั้งจริง · แก้แล้วกด <b>บันทึก</b></div>
+      <div class="tmap edit" id="tEditMap"></div>
+      <h3>โซน</h3><div id="feZones" class="fezones"></div>
+      <div class="row" style="margin-top:8px"><button data-act="findAddZone">+ เพิ่มโซน</button></div>
+      <h3>ตาราง AP (ชื่อ · MAC · อยู่โซนไหน)</h3>
+      <textarea id="feImport" rows="4" placeholder="วางรายการ AP บรรทัดละตัว เช่น&#10;BPL_AP-01 78:45:58:13:89:60&#10;BPL_AP-02 18:E8:29:FD:47:C1"></textarea>
+      <div class="row" style="margin-top:8px"><button data-act="findImport">นำเข้า</button><span class="tnote" style="margin:0">AP ที่มีชื่อเดิมจะอัปเดตเลข · โซนเริ่มต้นตามที่ร่างไว้ (แก้ได้)</span></div>
+      <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>AP</th><th>MAC</th><th>โซน</th><th></th></tr></thead><tbody id="feAps"></tbody></table></div>
+      <div id="feUnk" hidden><h3>เลข AP ที่เครื่องส่งมา แต่ไม่อยู่ในตาราง</h3><div id="feUnkList" class="feunk"></div></div>
+    </div></div>
+
+    <div class="tov" id="apOv"><div class="tsheet">
+      <div class="tsh"><span style="font-size:22px">📶</span><div><h2>แผนที่ AP</h2><small id="apSub"></small></div><button class="x" id="apX" aria-label="ปิด">✕</button></div>
+      <div class="tsb"><div class="tsmap"><div class="tchips" id="apChips" style="margin:0 0 10px"><button data-a="r" class="on">◯ วงสัญญาณ</button><button data-a="t" class="on">🏷 ชื่อ AP</button><button data-a="k" class="on">● จำนวนเครื่อง</button></div><div class="tmap" id="apMap"></div>
+        <div class="tlg"><span><i style="background:var(--vi);border-radius:3px"></i>AP</span><span><i style="background:var(--bd);border-radius:3px"></i>ตอนนี้ไม่มีเครื่องต่อ (ไม่ได้แปลว่า AP เสียเสมอไป)</span><span><i style="background:var(--ok)"></i>เลข = เครื่องที่ต่ออยู่</span></div></div>
+        <div class="tsl"><div class="tsum" id="apSum"></div><div id="apList"></div></div></div>
+    </div></div>
+    <svg width="0" height="0" style="position:absolute"><symbol id="tpda" viewBox="0 0 34 54"><rect x="2" y="2" width="30" height="50" rx="7" fill="#1f2547" stroke="#7cc8ff" stroke-width="2"/><rect x="6" y="7" width="22" height="18" rx="2" fill="#5eead4"/><rect x="13" y="0" width="8" height="4" rx="1.5" fill="#fcd34d"/><g fill="#9aa0c8"><circle cx="10" cy="31" r="2"/><circle cx="17" cy="31" r="2"/><circle cx="24" cy="31" r="2"/><circle cx="10" cy="38" r="2"/><circle cx="17" cy="38" r="2"/><circle cx="24" cy="38" r="2"/><circle cx="10" cy="45" r="2"/><circle cx="17" cy="45" r="2"/><circle cx="24" cy="45" r="2"/></g></symbol></svg>
+  </div></section>
 
   <footer class="dock glass" aria-label="คำสั่งสำคัญ">
     <span id="dockScope"></span>

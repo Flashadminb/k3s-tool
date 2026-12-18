@@ -2639,6 +2639,27 @@ function renderIl() {
     : left <= 2 ? `⚠️ รหัส iLauncher เหลืออีก ${left} วัน (ถึง ${new Date(now.getFullYear(), now.getMonth(), now.getDate() + left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}) · วางรายการสัปดาห์ใหม่ที่ ตั้งค่า` : "";
   for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
 }
+/** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
+async function ilauncherExit(d) {
+  const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
+  const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
+  let nodes = [];
+  for (let i = 0; i < 3; i++) { nodes = await screen(); if (nodes.some((n) => /^exit\s*ilauncher$/i.test(n.text))) break; await sleep(800); }
+  const ex = nodes.find((n) => /^exit\s*ilauncher$/i.test(n.text));
+  if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กดที่เครื่องเอง"); }
+  // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
+  say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
+  await d.sh(`input tap ${ex.x} ${ex.y}`);
+  await sleep(1800);
+  nodes = await screen();
+  // a "are you sure" box after Exit: press its OK / Confirm (never Cancel)
+  const yes = nodes.find((n) => /^(ok|confirm|yes|exit|ยืนยัน|ตกลง|ใช่|ออก)$/i.test(n.text) && n.w > 0);
+  if (yes && nodes.some((n) => /^(cancel|no|ยกเลิก)$/i.test(n.text))) { say(`กด ${yes.text} ยืนยันการออก`); await d.sh(`input tap ${yes.x} ${yes.y}`); await sleep(1800); nodes = await screen(); }
+  const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";
+  say(`หลังออก หน้าจอ: ${top} · ${[...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 8).join(" · ")}`);
+  if (/ilauncher/i.test(top) && nodes.some((n) => /^exit\s*ilauncher$/i.test(n.text))) throw new Error("กด Exit แล้วเมนูยังอยู่ · กดที่เครื่องเอง");
+  return top;
+}
 async function ilauncherAdvanced(d, pass) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
   // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
@@ -3489,14 +3510,18 @@ const actions = {
     if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
     if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
     const ts = targets(), fails = [], rows = [];
+    const doExit = $("ilExit").checked;
+    let entered = 0;
     $("ilResult").replaceChildren();
     await Promise.all(ts.map(async (d) => {
       setStatus(d, { title: "เปิดหน้าใส่รหัส iLauncher", big: "…" });
       try {
         const seen = await ilauncherAdvanced(d, pass);
         log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
-        setStatus(d, { title: "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
-        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: "✓ เข้าได้" })));
+        entered++;
+        if (doExit) await ilauncherExit(d);
+        setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
+        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: doExit ? "✓ ออกจาก iLauncher แล้ว" : "✓ เข้าได้" })));
       } catch (e) {
         if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
         fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "เข้าไม่ได้", err: true, done: true });
@@ -3505,7 +3530,7 @@ const actions = {
     }));
     $("ilResult").replaceChildren(...rows);
     // a typed code that worked on at least one device is kept as today's code
-    if (typed && rows.length > fails.length && $("ilKeep").checked) {
+    if (typed && entered && $("ilKeep").checked) {
       const k = ilpw.dayKey();
       if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: typed }));
       else st.save("ilPwLocal", { [k]: typed });

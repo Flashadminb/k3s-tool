@@ -170,6 +170,19 @@ const accept = async () => { await page.waitForSelector("#dlg:not([hidden])"); a
 const trashCount = () => execFileSync("sh", ["-c", `find -H "${SD}" -type f -name '.trashed-*' | wc -l`]).toString().trim();
 const count = (d) => existsSync(join(SD, d)) ? execFileSync("sh", ["-c", `find "${join(SD, d)}" -type f | wc -l`]).toString().trim() : "missing";
 
+console.log("iLauncher daily codes: reading the IT page text");
+{
+  const il = await import("../src/ilpw.js");
+  const now = new Date(2026, 11, 18);
+  const m = il.parseIlPw("สำหรับวันที่ 16/12/2026 - 22/12/2026\nวันที่ 16: 100016\nวันที่ 17: 100017\nวันที่ 22: 100022", now);
+  ok(m["2026-12-16"] === "100016" && m["2026-12-22"] === "100022" && Object.keys(m).length === 3, "week list read by date");
+  const x = il.parseIlPw("สำหรับวันที่ 29/12/2026 - 04/01/2027\nวันที่ 31: 1\nวันที่ 1: 222222", now);
+  ok(x["2027-01-01"] === "222222" && !x["2026-12-31"], "days after the month end go to the next month (short codes ignored)");
+  ok(Object.keys(il.parseIlPw("hello", now)).length === 0, "text without codes gives nothing");
+  ok(il.daysLeft(m, now) === 0 && il.daysLeft({ "2026-12-18": "a", "2026-12-19": "b" }, now) === 2, "days left counted from today");
+  ok(!("2026-12-01" in il.mergeIlPw({ "2026-12-01": "1" }, { "2026-12-18": "2" }, now)), "old days dropped on save");
+}
+
 console.log("first visit");
 ok(await page.isVisible("#tab-guide"), "first visit opens the setup guide");
 await page.click("button[data-tab=data]");
@@ -189,6 +202,20 @@ await page.waitForFunction(() => !document.getElementById("cSuccess").textConten
 ok((await page.textContent("#cSuccess")).startsWith("60 ไฟล์"), "success count = 60: " + await page.textContent("#cSuccess"));
 ok((await page.textContent("#cFail")).startsWith("5 ไฟล์"), "fail count = 5");
 ok((await page.textContent("#cTrash")).startsWith("3 ไฟล์"), "trash count = 3");
+
+console.log("iLauncher code card");
+await page.click("button[data-tab=setup]");
+{
+  const d = new Date(), y = d.getFullYear(), mo = String(d.getMonth() + 1).padStart(2, "0"), dd = d.getDate();
+  await page.fill("#ilPwText", `สำหรับวันที่ ${String(dd).padStart(2, "0")}/${mo}/${y} - xx\nวันที่ ${dd}: 765432`);
+}
+await click("ilPwSave");
+ok((await page.textContent("#ilPwTable")).includes("765432") && (await page.$$("#ilPwTable tr.today")).length === 1, "pasted list saved, today marked");
+await page.click("button[data-tab=device]");
+ok((await page.textContent("#ilToday")).includes("ใช้อัตโนมัติ") && !(await page.textContent("#ilToday")).includes("765432"), "device card uses today's code, hidden until asked");
+await page.click("#ilToday button");
+ok((await page.textContent("#ilToday")).includes("765432"), "show button reveals today's code");
+await page.click("button[data-tab=data]");
 
 console.log("home tab (shortcuts)");
 await page.click("button[data-tab=home]");

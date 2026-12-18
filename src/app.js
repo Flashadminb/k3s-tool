@@ -2640,10 +2640,14 @@ function renderIl() {
   for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
 }
 async function ilauncherAdvanced(d, pass) {
+  const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
+  // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
+  const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
+  const btn = (ns, re) => ns.find((n) => re.test(n.text) && n.w > 0);
+  const has = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && !!btn(ns, /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i));
   await d.sh("input keyevent 224");
   await sleep(600);
-  let nodes = await readScreen(d);
-  const has = (ns) => ns.some((n) => IL_PW.test(n.text));
+  let nodes = await screen();
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
@@ -2655,22 +2659,33 @@ async function ilauncherAdvanced(d, pass) {
     const y = Math.round(low + (barTop - low) / 2);
     const busy = (x) => nodes.some((n) => n.click && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
     const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9].find((f) => !busy(W * f)) || 0.5));
-    for (const n of [6, 10, 14]) {
-      await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep 0.12; done; wait`);
-      await sleep(1200);
-      nodes = await readScreen(d);
+    // taps one after another (never several at once: a late tap landing after the box opened would close it again)
+    for (const n of [10, 12]) {
+      const t0 = Date.now();
+      await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
+      await sleep(1500);
+      nodes = await screen();
+      say(`แตะ ${n} ครั้งที่ ${x},${y} ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
       if (has(nodes)) break;
+      await sleep(3000);   // let iLauncher's tap counter start over before the second try
     }
-    if (!has(nodes)) throw new Error(`หน้าใส่รหัสไม่ขึ้น (แตะที่ ${x},${y}) · ให้เครื่องอยู่หน้าหลัก iLauncher แล้วลองใหม่`);
+    if (!has(nodes)) {
+      say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
+      throw new Error(`หน้าใส่รหัสไม่ขึ้น (แตะที่ ${x},${y}) · ให้เครื่องอยู่หน้าหลัก iLauncher แล้วลองใหม่`);
+    }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));
-  if (field) { await d.sh(`input tap ${field.x} ${field.y}`); await sleep(300); }
+  if (field && !field.focus) { await d.sh(`input tap ${field.x} ${field.y}`); await sleep(500); }
   await d.shOk(`input text ${q(typeable(pass))}`);
-  await sleep(300);
-  const ok = nodes.find((n) => /^(confirm|ยืนยัน|ok|ตกลง)$/i.test(n.text));
+  await sleep(700);
+  // the keyboard pushes the box up: find Confirm again where it is now (the old spot may be Cancel or outside)
+  nodes = await screen();
+  if (!has(nodes)) throw new Error("หน้าใส่รหัสปิดไปเองระหว่างพิมพ์ · ลองใหม่อีกครั้ง");
+  const ok = btn(nodes, /^(confirm|ยืนยัน|ok|ตกลง)$/i);
+  say(ok ? `พิมพ์รหัสแล้ว กด ${ok.text} ที่ ${ok.x},${ok.y}` : "พิมพ์รหัสแล้ว ไม่เจอปุ่ม Confirm จึงกด Enter");
   await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
   await sleep(1800);
-  const after = await readScreen(d);
+  const after = await screen();
   if (has(after)) { await d.sh("input keyevent 4"); throw new Error("กด Confirm แล้วหน้าใส่รหัสยังอยู่: รหัสอาจไม่ถูก (ไม่ลองซ้ำ กันเครื่องล็อก)"); }
   return [...new Set(after.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · ");
 }

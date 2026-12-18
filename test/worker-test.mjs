@@ -268,7 +268,7 @@ try {
   await page.click("button[data-tab=wifi]");
   ok((await page.textContent("#wifiSaved")).includes("Hub"), "Wi-Fi list arrives from the server on a fresh browser");
   // the device register shows devices connected from other computers, with their name and whether any computer can reach them
-  await post("/api/devices", { serial: "K3S0042", name: "BG 07", model: "K3S", android: "12", hubKey: false }, nokC);
+  await post("/api/devices", { serial: "K3S0042", name: "BG 07", model: "K3S", android: "12", hubKey: false, wifiMac: "A0:B1:C2:00:00:42", macSeenAt: 5000 }, nokC);
   const tk3 = (await post("/api/tracker/enroll", { serial: "K3S0042" }, nokC)).j.key;
   await post("/api/t/report", { key: tk3, items: [{ ev: "install", bssid: "AA:00:00:00:00:33", rssi: -52, bat: 64, chg: 1, near: [{ b: "AA:00:00:00:00:60", r: -70 }] }] });
   // saved through the page's own owner session (the earlier owner cookie ended with the recovery test)
@@ -303,6 +303,8 @@ try {
   await page.click("#tSub button[data-ts=list]");
   const trkTxt = await page.$eval("#trkTable", (e) => e.textContent);
   ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ลงแอป"), "device list: name, battery, last event");
+  // the Wi-Fi MAC read over USB (BG 07 was registered with one) shows in the device list to copy to IT
+  ok(trkTxt.includes("A0:B1:C2:00:00:42"), "device list shows the Wi-Fi MAC for IT to search");
   ok(await page.isVisible("#tSub button[data-ts=edit]"), "owner sees the zone / AP editor tab");
   await page.click("#tSub button[data-ts=edit]");
   ok(await page.isVisible("#tEditMap") && (await page.$$("#tEditMap .tap")).length === 2, "editor shows zones and a draggable square per AP");

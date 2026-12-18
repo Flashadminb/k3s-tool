@@ -3190,7 +3190,7 @@ async function trkLoad(force) {
   if (!$("tMap") || auth.me.role === "local") return;
   if (!force && trkList && Date.now() - trkAt < 30000) return trkRender();
   try {
-    const [l, m] = await Promise.all([auth.apiGet("/api/tracker"), auth.apiGet("/api/tracker/map")]);
+    const [l, m] = await Promise.all([auth.apiGet("/api/tracker"), auth.apiGet("/api/tracker/map"), loadCloudDevs().catch(() => {})]);
     trkList = l; trkAt = Date.now();
     if (!trkEdit) trkMap = m && Array.isArray(m.zones) ? m : null;
   } catch (e) { $("tUpd").textContent = "โหลดไม่ได้: " + e.message; return; }
@@ -3343,12 +3343,14 @@ function trkAlerts(rows) {
 function trkListDraw(rows) {
   document.querySelectorAll("#tFilt button").forEach((b) => b.classList.toggle("on", b.dataset.f === trkUi.filt));
   const q = trkUi.listQ.trim().toLowerCase();
+  const macBy = new Map(registryRows().map((r) => [r.serial, r]));
   const l = rows.filter((r) => (trkUi.filt === "all" || (trkUi.filt === "nz" ? !r.z : r.kind === trkUi.filt)) && (!q || (trkName(r.x) + " " + r.x.serial).toLowerCase().includes(q)))
     .sort((a, b) => ((b.kind === "bad") - (a.kind === "bad")) || (b.x.last_at || 0) - (a.x.last_at || 0));
   $("trkTable").replaceChildren(...(l.length ? l.slice(0, 500).map((r) => {
     const { x } = r, ap = trkAp(x.bssid), why = trkWhy(r);
     return el("tr", {},
       el("td", {}, el("b", { text: trkName(x) }), el("div", { class: "tnote", style: "margin:0", text: x.serial.slice(-6) + (x.app_ver ? " · v" + x.app_ver : "") })),
+      trkMacCell(macBy.get(x.serial)),
       el("td", {}, el("span", { class: "ttag " + r.kind, text: TRK_KIND[r.kind] }), why ? el("div", { class: "tnote", style: "margin:2px 0 0", text: why }) : null),
       el("td", { text: zoneName(r.z) }),
       el("td", { text: x.loc === 0 ? "Location ปิด" : x.wifi === 0 ? "Wi-Fi ปิด" : ap ? ap.ap.name : x.bssid || "-", title: (x.bssid || "") + (x.rssi != null ? " · สัญญาณ " + x.rssi + " dBm" : "") }),
@@ -3356,7 +3358,17 @@ function trkListDraw(rows) {
       el("td", { text: trkAgo(x.last_at) }),
       el("td", { text: x.ev ? `${TRK_EV[x.ev] || x.ev} · ${trkAgo(x.ev_at)}` : "-" }),
       el("td", {}, el("button", { text: "ดูบนแผนที่", onclick: () => trkSelect(x.serial) })));
-  }) : [el("tr", {}, el("td", { colspan: "8", class: "tnote", text: (trkList || []).length ? "ไม่มีเครื่องในหมวดนี้" : "ยังไม่มีเครื่องที่ลงแอปติดตาม · ไปที่ 📲 ลงแอป" }))]));
+  }) : [el("tr", {}, el("td", { colspan: "9", class: "tnote", text: (trkList || []).length ? "ไม่มีเครื่องในหมวดนี้" : "ยังไม่มีเครื่องที่ลงแอปติดตาม · ไปที่ 📲 ลงแอป" }))]));
+}
+// Wi-Fi MAC kept in the device register (read over USB at the desk, from any computer); shown here to copy to Flash IT
+function trkMacCell(r) {
+  r = r || {};
+  const copy = (m) => el("button", { class: "mini", text: "📋", title: "คัดลอก " + m, onclick: () => navigator.clipboard.writeText(m).then(() => log("คัดลอก MAC " + m + " แล้ว")).catch(() => log("คัดลอกไม่ได้ · MAC " + m)) });
+  const lines = [];
+  if (r.wifiMac) lines.push(el("div", {}, el("b", { text: r.wifiMac }), copy(r.wifiMac)));
+  if (r.wifiMacUsed && r.wifiMacUsed !== r.wifiMac) lines.push(el("div", { class: "tnote", style: "margin:2px 0 0" }, el("span", { text: "ต่อ Wi-Fi: " + r.wifiMacUsed }), copy(r.wifiMacUsed)));
+  if (lines.length) return el("td", {}, ...lines);
+  return el("td", {}, el("span", { class: "tnote", style: "margin:0", text: (r.macTried || r.macSeenAt) ? "อ่านไม่ได้ · เสียบอีกครั้ง" : "เสียบสายที่โต๊ะอ่าน" }));
 }
 function trkSelect(serial) {
   trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0;

@@ -458,6 +458,27 @@ async function api(req, env, url, s, body) {
       d.name, d.model FROM trk t LEFT JOIN devices d ON d.serial = t.serial ORDER BY t.last_at DESC LIMIT 1000`));
   if (p === "/api/tracker/hist" && m === "GET")
     return json(await many(env, "SELECT at, bssid, rssi, battery, ev FROM trk_hist WHERE serial=? ORDER BY at DESC LIMIT 200", url.searchParams.get("serial") || ""));
+  if (p === "/api/tracker/map" && m === "GET") {
+    const r = await one(env, "SELECT v FROM settings WHERE k='trkMap'");
+    let v = null; try { v = r ? JSON.parse(r.v) : null; } catch (e) {}
+    return json(v);
+  }
+  if (p === "/api/tracker/map" && m === "POST") {
+    // zones the owner drew (name, box in % of the map, truck-door flag) + access point table (name, MAC, zone)
+    if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
+    const pct = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.max(0, Math.min(100, n)) * 10) / 10 : 0; };
+    const macOk = (v) => { const x = String(v || "").toUpperCase(); return /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(x) ? x : null; };
+    const zones = (Array.isArray(body.zones) ? body.zones : []).slice(0, 60).map((z) => ({ n: Math.round(Number(z && z.n)) || 0, name: clip(z && z.name, 30), x: pct(z.x), y: pct(z.y), w: pct(z.w), h: pct(z.h), door: !!z.door }))
+      .filter((z, i, a) => z.n > 0 && z.n < 1000 && a.findIndex((y) => y.n === z.n) === i);
+    const aps = (Array.isArray(body.aps) ? body.aps : []).slice(0, 300).map((x) => ({ name: clip(x && x.name, 40), mac: macOk(x && x.mac), zone: Math.round(Number(x && x.zone)) || 0 }))
+      .filter((x, i, a) => x.name && x.mac && a.findIndex((y) => y.mac === x.mac) === i);
+    const alias = {};
+    for (const [k, v] of Object.entries(body.alias && typeof body.alias === "object" ? body.alias : {}).slice(0, 300)) { const mk = macOk(k); if (mk && aps.some((x) => x.name === v)) alias[mk] = v; }
+    const v = JSON.stringify({ zones, aps, alias });
+    await exec(env, "INSERT INTO settings(k,v,updated_at,updated_by) VALUES('trkMap',?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at, updated_by=excluded.updated_by", v, now(), s.username);
+    await logEv(env, req, { user: me, type: "action", detail: `แก้โซนติดตามเครื่อง · ${zones.length} โซน · AP ${aps.length} ตัว` });
+    return json({ ok: true, zones: zones.length, aps: aps.length });
+  }
   if (p === "/api/tracker/enroll" && m === "POST") {
     // a fresh key for one device each time the web installs the app on it (an older key stops working)
     const serial = String(body.serial || "");
@@ -478,14 +499,14 @@ async function api(req, env, url, s, body) {
   }
   if (p === "/api/settings" && m === "GET") {
     const out = {};
-    for (const r of await many(env, "SELECT k, v FROM settings")) { try { out[r.k] = JSON.parse(r.v); } catch (e) {} }
+    for (const r of await many(env, "SELECT k, v FROM settings WHERE k<>'trkMap'")) { try { out[r.k] = JSON.parse(r.v); } catch (e) {} }
     return json(out);
   }
   if (p === "/api/settings" && m === "PUT") {
     if (!owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
     if (!body || typeof body !== "object" || Array.isArray(body)) return bad("ข้อมูลไม่ถูกต้อง");
     const cur = new Map((await many(env, "SELECT k, v FROM settings")).map((r) => [r.k, r.v]));
-    const changed = Object.keys(body).filter((k) => /^[\w-]{1,40}$/.test(k) && cur.get(k) !== JSON.stringify(body[k]));
+    const changed = Object.keys(body).filter((k) => /^[\w-]{1,40}$/.test(k) && k !== "trkMap" && cur.get(k) !== JSON.stringify(body[k]));
     if (!changed.length) return json({ ok: true });
     const important = changed.filter((k) => !LIGHT_KEYS.has(k));
     if (important.length && !verified(s) && !(await useTicket(env, s, req.headers.get("x-idt-ticket")))) return bad("ต้องยืนยันรหัสผ่านก่อนเปลี่ยนค่าหลังบ้าน", 403, { verify: true });

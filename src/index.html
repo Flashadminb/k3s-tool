@@ -328,6 +328,39 @@ body:not(.role-admin) .owner-only{display:none!important}
 .busy-stop{padding:5px 14px;font-size:14px;border-radius:999px;background:#c2413b;color:#fff;border:0;cursor:pointer;flex:none}
 #busy{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:15;padding:12px 22px;border-radius:22px;white-space:pre-line;text-align:center;max-width:92vw;font:600 17px/1.3 var(--body);background:rgba(10,14,26,.92);border:1px solid var(--line-2);box-shadow:0 12px 30px -10px rgba(0,0,0,.8)}
 
+
+/* ---------- ตามหาเครื่อง: full width (the device stage steps aside) ---------- */
+body.tab-find main{grid-template-columns:minmax(0,1fr)}
+body.tab-find main>.stage{display:none}
+.findwrap{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;align-items:start}
+.findwrap .card{margin:0}
+#findQ{width:100%;font:inherit;color:var(--tx);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(5,7,13,.6)}
+.fhit{border:1px solid var(--line-2);background:rgba(227,180,106,.07);border-radius:12px;padding:10px 12px;margin-top:10px}
+.fhit .fsn{font:700 18px var(--display)}.fhit .fbig{font:700 21px var(--display);color:var(--gold)}.fhit button{margin-top:6px;min-height:38px}
+.fstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.fstat{border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center}.fstat b{display:block;font:700 22px var(--display)}.fstat span{font-size:13px;color:var(--mut)}
+.fstat .ok{color:var(--ok)}.fstat .bad{color:var(--bad)}
+.panel .ffilt{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}.panel .ffilt button{min-height:34px;padding:4px 12px;font-size:14px;border-radius:999px}.panel .ffilt .on{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+.flist{max-height:52vh;overflow:auto}
+.panel .frow{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;min-height:0;padding:8px 6px;border-radius:10px;border:0;border-top:1px solid var(--line);background:none;font-weight:400}
+.frow .fmain b{font-weight:700}.frow small{display:block;color:var(--mut);font-size:13px}.frow .ftime{font-size:13px;color:var(--mut);text-align:right}
+.fdot{width:10px;height:10px;border-radius:50%;background:var(--ok)}.fdot.bad{background:var(--bad)}.fdot.sys{background:var(--dim)}
+.fmap{position:relative;aspect-ratio:462/346;width:min(100%,calc((100vh - 420px) * 1.335));margin-inline:auto;border:1px solid var(--line);border-radius:12px;background:#0a101e;margin-top:10px;touch-action:none}
+.fz{position:absolute;border:1.5px solid rgba(227,180,106,.5);border-radius:8px;background:rgba(227,180,106,.05);padding:3px 5px;overflow:hidden;cursor:pointer;font-size:12px}
+.fz:hover{background:rgba(227,180,106,.12)}
+.fz.door{border-color:rgba(255,122,107,.6)}.fz.warn .fzc{color:var(--bad)}
+.fz.sel{background:rgba(227,180,106,.16)}.fz.hit{border-color:var(--gold);background:rgba(227,180,106,.2);box-shadow:0 0 0 3px rgba(227,180,106,.25)}
+.fzh{display:flex;align-items:center;gap:5px}.fzn{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:50%;background:var(--gold);color:var(--gold-ink);font:700 12px var(--display)}
+.fzname{color:var(--tx);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fzc{margin-left:auto;color:var(--gold)}
+.fzd{color:var(--mut);font:600 11px/1.35 var(--display);margin-top:2px}
+.fz.edit{cursor:move;border-style:dashed}.fgrip{position:absolute;right:0;bottom:0;width:14px;height:14px;background:var(--gold);cursor:nwse-resize;border-radius:4px 0 6px 0}
+.fzone{border:1px solid var(--line-2);border-radius:12px;padding:10px 12px;margin-top:10px}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.panel .fchips button{min-height:32px;padding:2px 10px;font:600 14px var(--display);border-radius:8px}.panel .fchips .warn{color:var(--warn);border-color:rgba(242,193,78,.6)}
+.fedit{margin-top:10px}.fedit textarea{width:100%;font:15px/1.4 ui-monospace,monospace}
+.fezones{display:grid;gap:6px;margin-bottom:8px}.fezone{display:flex;gap:8px;align-items:center}.fezone input[type=text]{flex:1;min-width:0}
+.fezone button{min-height:36px}.feunk .row{gap:10px;margin:4px 0}.mono{font-family:ui-monospace,monospace}
+@media (max-width:980px){.findwrap{grid-template-columns:1fr}.fzd{display:none}}
+
 /* ---------- smaller screens: one column, page scrolls ---------- */
 @media (max-width:1500px){.stat svg{display:none}.stat{padding:6px 12px}
   .top{gap:16px}.tabs{gap:2px}.tabs button{padding:10px 11px;font-size:16px}.brand{font-size:21px}}
@@ -441,6 +474,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11 16.7 7"/><path d="m7.3 13 9.4 4"/><path d="M19 8.5v7"/></symbol>
   <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/><path d="m14 9 2 2"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></symbol>
@@ -453,6 +487,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <button data-tab="home" class="on"><svg class="i"><use href="#i-home"/></svg>หน้าแรก</button>
       <button data-tab="data"><svg class="i"><use href="#i-broom"/></svg>ลบข้อมูล</button>
       <button data-tab="device"><svg class="i"><use href="#i-phone"/></svg>เครื่อง</button>
+      <button data-tab="find" class="login-only"><svg class="i"><use href="#i-pin"/></svg>ตามหาเครื่อง</button>
       <button data-tab="apps"><svg class="i"><use href="#i-apps"/></svg>แอป</button>
       <button data-tab="files"><svg class="i"><use href="#i-folder"/></svg>ไฟล์</button>
       <button data-tab="wifi"><svg class="i"><use href="#i-wifi"/></svg>Wi-Fi</button>
@@ -615,7 +650,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
           <button data-act="logcat">บันทึก log ส่งไอที</button>
           <button data-act="apk">ติดตั้ง / อัปเดต APK</button>
           <button data-act="wall">ส่งรูปหน้าจอ</button>
-          <button class="login-only" data-act="tracker" title="ลงแอปที่ส่งว่าเครื่องเกาะ Wi-Fi ตัวไหน ทุก 3 นาที (ดูที่ ประวัติ > ติดตามเครื่อง)">📍 ลงแอปติดตาม (ทดลอง)</button>
+          <button class="login-only" data-act="tracker" title="ลงแอปที่ส่งว่าเครื่องเกาะ Wi-Fi ตัวไหน ทุก 3 นาที (ดูที่แท็บ ตามหาเครื่อง)">📍 ลงแอปติดตาม (ทดลอง)</button>
         </div>
         <div class="row" style="margin-top:8px"><label>ความยาววิดีโอ <select id="recSec"><option value="10">10 วินาที</option><option value="30" selected>30 วินาที</option><option value="60">1 นาที</option><option value="180">3 นาที (สูงสุด)</option></select></label></div>
         <div class="list" id="kbBox" hidden style="margin-top:8px"></div>
@@ -859,13 +894,41 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="row end" style="margin-top:8px"><button class="admin-only" data-act="profAdd">+ เพิ่มรุ่น</button><button class="admin-only blue" data-act="profSave">บันทึก</button></div>
     </div>
   </section>
-<section class="tab" id="tab-records" hidden>
-    <div class="card login-only">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">📍 ติดตามเครื่อง (ทดลอง)</h2><button data-act="trkLoad">อัปเดต</button></div>
-      <div class="mut">เครื่องที่ลงแอปติดตามจะส่งว่าเกาะ Wi-Fi (AP) ตัวไหน ทุก 3 นาที · เงียบเกิน 6 นาที = ปิดเครื่อง แบตหมด หลุด Wi-Fi หรือออกนอกคลัง (เดา ไม่ยืนยัน) · ชื่อ AP/โซน มาในขั้นถัดไป</div>
-      <div class="mut" id="trkSum" style="margin-top:6px"></div>
-      <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>AP (MAC)</th><th>แบต</th><th>ส่งล่าสุด</th><th>เหตุการณ์ล่าสุด</th><th></th></tr></thead><tbody id="trkTable"></tbody></table></div>
+<section class="tab" id="tab-find" hidden>
+    <div class="findwrap">
+      <div class="card findside">
+        <h2>ค้นหาเครื่อง</h2>
+        <input id="findQ" type="search" name="find-dev" placeholder="ชื่อเครื่อง หรือเลขท้าย serial" autocomplete="off" aria-label="ค้นหาเครื่อง">
+        <div id="findHit" class="fhit" hidden></div>
+        <div id="findStats" class="fstats"></div>
+        <div class="row" style="justify-content:space-between;margin-top:10px"><h2 style="margin:0">รายการเครื่อง</h2></div>
+        <div id="findFilt" class="ffilt"><button data-f="silent" class="on">เงียบ</button><button data-f="online">ส่งข้อมูลอยู่</button><button data-f="all">ทั้งหมด</button></div>
+        <div id="findList" class="flist"></div>
+        <div class="mut" style="font-size:14px;margin-top:8px">เงียบ = ไม่ส่งข้อมูลเกิน 6 นาที (จอดับไม่ชาร์จ 15 นาที) · "น่าจะไปกับรถ" = เงียบหลังอยู่โซนประตูรถ เป็นการเดา ไม่ยืนยัน · แบตหมด/ปิดเครื่อง ก็เงียบเหมือนกัน</div>
+      </div>
+      <div class="card findmain">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">ผังฮับ ฝั่ง 21 <span class="mut" style="font:400 15px var(--body)">· กดโซนเพื่อดูรายชื่อเครื่อง</span></h2>
+          <div class="row"><button data-act="trkLoad">อัปเดต</button><button class="admin-only" data-act="findEdit">✏️ แก้โซน</button></div></div>
+        <div id="findMap" class="fmap"></div>
+        <div id="findZone" class="fzone" hidden></div>
+        <div id="findEdit" class="fedit" hidden>
+          <div class="warnbox">โหมดแก้โซน (เจ้าของ): ลากกรอบเพื่อย้าย · ลากมุมขวาล่างเพื่อย่อ/ขยาย · แก้แล้วกด <b>บันทึกโซน</b></div>
+          <h3>โซน</h3><div id="feZones" class="fezones"></div>
+          <button data-act="findAddZone">+ เพิ่มโซน</button>
+          <h3>ตาราง AP (ชื่อ · MAC · อยู่โซนไหน)</h3>
+          <textarea id="feImport" rows="4" placeholder="วางรายการ AP บรรทัดละตัว เช่น&#10;BPL_AP-01 78:45:58:13:89:60&#10;BPL_AP-02 18:E8:29:FD:47:C1"></textarea>
+          <div class="row"><button data-act="findImport">นำเข้า</button><span class="mut" style="font-size:14px">AP ที่มีชื่อเดิมจะอัปเดตเลข · โซนเริ่มต้นตามที่ร่างไว้ (แก้ได้)</span></div>
+          <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>AP</th><th>MAC</th><th>โซน</th><th></th></tr></thead><tbody id="feAps"></tbody></table></div>
+          <div id="feUnk" hidden><h3>เลข AP ที่เครื่องส่งมา แต่ไม่อยู่ในตาราง</h3><div id="feUnkList" class="feunk"></div></div>
+          <div class="row end" style="margin-top:10px"><button data-act="findCancel">ยกเลิก</button><button class="blue" data-act="findSave">บันทึกโซน</button></div>
+        </div>
+        <details class="fold" style="margin-top:10px"><summary>รายการทั้งหมด (ตาราง)</summary>
+          <div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>โซน</th><th>AP</th><th>แบต</th><th>ส่งล่าสุด</th><th>เหตุการณ์ล่าสุด</th><th></th></tr></thead><tbody id="trkTable"></tbody></table></div>
+        </details>
+      </div>
     </div>
+  </section>
+<section class="tab" id="tab-records" hidden>
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">ทะเบียนเครื่อง</h2><button data-act="regCsv">โหลดเป็น Excel (CSV)</button></div>
       <div class="mut">ทุกเครื่องที่เคยเสียบคอมนี้ <span class="login-only">รวมกับทุกเครื่องที่เคยต่อเว็บนี้จากคอมไหนก็ได้ (☁ ในระบบ) · <b>✓ ต่อได้ทุกคอม</b> = กด Allow กับกุญแจของฮับแล้ว · <b>⚠ คอมเดียว</b> = ปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้ อย่าล็อกปิด Settings</span></div>

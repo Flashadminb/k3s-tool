@@ -223,6 +223,15 @@ try {
   ok(hist.length === 3 && hist.map((h) => h.ev).join() === "off,ap,install", "history keeps changes only, not plain heartbeats");
   const tk2 = (await post("/api/tracker/enroll", { serial: "K3S0001" }, owner)).j.key;
   ok((await post("/api/t/report", { key: tk1, items: [{ ev: "beat" }] })).status === 404 && (await post("/api/t/report", { key: tk2, items: [{ ev: "beat" }] })).status === 200, "installing again replaces the key");
+  ok((await req("/api/tracker/map", { cookie: nokC })).j === null, "no zone map yet");
+  ok((await post("/api/tracker/map", { zones: [{ n: 1, name: "A", x: 1, y: 2, w: 30, h: 20 }] }, nokC)).status === 403, "members cannot change zones");
+  r = await post("/api/tracker/map", { zones: [{ n: 1, name: "Bulky", x: 1, y: 2, w: 30, h: 20, door: false }, { n: 1, name: "dup" }, { n: 2, name: "ประตู", x: 150, y: -5, w: 10, h: 10, door: true }],
+    aps: [{ name: "BPL_AP-01", mac: "aa:00:00:00:00:10", zone: 1 }, { name: "BPL_AP-02", mac: "bad", zone: 2 }, { name: "BPL_AP-22", mac: "AA:00:00:00:00:22", zone: 2 }],
+    alias: { "AB:00:00:00:00:99": "BPL_AP-22", "CC:00:00:00:00:01": "nobody" } }, owner);
+  ok(r.status === 200 && r.j.zones === 2 && r.j.aps === 2, "owner saves zones and the AP table (bad rows dropped)");
+  const mp = (await req("/api/tracker/map", { cookie: nokC })).j;
+  ok(mp.zones[1].x === 100 && mp.zones[1].y === 0 && mp.zones[1].door === true && mp.aps[0].mac === "AA:00:00:00:00:10" && mp.alias["AB:00:00:00:00:99"] === "BPL_AP-22" && !mp.alias["CC:00:00:00:00:01"], "members read the map; values clamped, MAC in capitals, bad matches dropped");
+  ok(!("trkMap" in (await req("/api/settings", { cookie: owner })).j), "the zone map is not mixed into the shared settings");
   ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot remove a tracked device");
   ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/tracker", { cookie: owner })).j.length === 0, "owner removes it");
   ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/devices", { cookie: owner })).j.length === 0, "owner deletes from the register");
@@ -255,10 +264,19 @@ try {
   await post("/api/devices", { serial: "K3S0042", name: "BG 07", model: "K3S", android: "12", hubKey: false }, nokC);
   const tk3 = (await post("/api/tracker/enroll", { serial: "K3S0042" }, nokC)).j.key;
   await post("/api/t/report", { key: tk3, items: [{ ev: "install", bssid: "AA:00:00:00:00:33", bat: 64, chg: 1 }] });
+  // saved through the page's own owner session (the earlier owner cookie ended with the recovery test)
+  ok(await page.evaluate(async () => (await fetch("/api/tracker/map", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ zones: [{ n: 5, name: "Bulky", x: 10, y: 10, w: 30, h: 30 }, { n: 12, name: "", x: 10, y: 60, w: 30, h: 30, door: true }], aps: [{ name: "21AP9", mac: "AA:00:00:00:00:30", zone: 5 }] }) })).ok), "owner saves the zone map from the page");
+  await page.click("button[data-tab=find]");
+  await page.waitForFunction(() => document.getElementById("findMap").textContent.includes("BG 07"), null, { timeout: 10000 });
+  ok((await page.textContent("#findMap")).includes("Bulky"), "zone map: device shown in its zone by the nearest AP number");
+  await page.fill("#findQ", "0042");
+  const hitTxt = await page.textContent("#findHit");
+  ok(hitTxt.includes("โซน 5 · Bulky") && hitTxt.includes("21AP9") && hitTxt.includes("ชาร์จ"), "search shows the zone, AP name and state");
+  ok(await page.isVisible("button[data-act=findEdit]") && !(await page.isVisible(".stage")), "owner sees the zone editor button; the page uses the full width");
+  const trkTxt = await page.$eval("#trkTable", (e) => e.textContent);
+  ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ลงแอป"), "full table lists the device: name, battery, last event");
   await page.click("button[data-tab=records]");
-  await page.waitForFunction(() => document.getElementById("trkTable").textContent.includes("AA:00:00:00:00:33"), null, { timeout: 10000 });
-  const trkTxt = await page.textContent("#trkTable");
-  ok(trkTxt.includes("BG 07") && trkTxt.includes("64%") && trkTxt.includes("ชาร์จ") && trkTxt.includes("ลงแอป"), "tracker card lists the device: name, AP, battery, charging, last event");
   await page.waitForFunction(() => document.getElementById("regList").textContent.includes("BG 07"), null, { timeout: 10000 });
   const reg = await page.textContent("#regList");
   ok(reg.includes("K3S0042") && reg.includes("คอมเดียว") && reg.includes("ในระบบ") && reg.includes("โดย nok"), "register lists cloud devices: name, key status, who connected last");

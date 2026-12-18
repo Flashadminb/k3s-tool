@@ -2640,64 +2640,11 @@ function renderIl() {
   for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
 }
 /**
- * Many quick taps on one spot. `input tap` starts a Java program each time (about half a second on a K3S), and
- * `sendevent` is one program per touch event (a tap is 7–8 of them: about 1 s a tap on IN FD 07, 2026-12-18), both
- * too slow for iLauncher's tap count. First choice: one small file holding the raw touch events of a tap (the same
- * events a finger makes), copied to the touch screen with `cat` once per tap: one program a tap. Then monkey (one
- * program for every tap, with a time limit: it can hang), then plain input taps.
+ * Quick taps on one spot: `input tap` started in the background every 0.12 s, so the taps land close together even
+ * though each one is slow. This is the first way, the one that opened the password box on IN FD 07 (2026-12-18);
+ * sendevent / raw touch writes were refused or too slow there, so they are gone.
  */
-async function touchDev(d) {
-  if (d._touch !== undefined) return d._touch;
-  const out = (await d.sh("getevent -pl 2>/dev/null")).out;
-  d._touch = null;
-  for (const blk of out.split(/(?=add device)/)) {
-    const dev = (blk.match(/add device \d+:\s*(\S+)/) || [])[1];
-    const mx = blk.match(/ABS_MT_POSITION_X\s*:.*?max (\d+)/), my = blk.match(/ABS_MT_POSITION_Y\s*:.*?max (\d+)/);
-    if (dev && mx && my) { d._touch = { dev, mx: +mx[1], my: +my[1], pressure: /ABS_MT_PRESSURE/.test(blk), major: /ABS_MT_TOUCH_MAJOR/.test(blk) }; break; }
-  }
-  if (d._touch) d._touch.wide = /64/.test((await d.sh("getprop ro.product.cpu.abi")).out);
-  return d._touch;
-}
-/** One tap as raw input_event records: 24 bytes each for 64-bit programs, 16 for 32-bit (the time is left 0: the kernel stamps it) */
-function tapBytes(t, X, Y) {
-  const E = [[3, 47, 0], [3, 57, 4321], [3, 53, X], [3, 54, Y], ...(t.major ? [[3, 48, 5]] : []), ...(t.pressure ? [[3, 58, 50]] : []), [1, 330, 1], [0, 0, 0],
-    [3, 57, -1], [1, 330, 0], [0, 0, 0]];
-  const sz = t.wide ? 24 : 16, buf = new Uint8Array(E.length * sz), dv = new DataView(buf.buffer);
-  E.forEach(([a, b, c], i) => { const o = i * sz + sz - 8; dv.setUint16(o, a, true); dv.setUint16(o + 2, b, true); dv.setInt32(o + 4, c, true); });
-  return buf;
-}
-async function fastTaps(d, x, y, n, W, H, skip = "") {
-  const why = [], cut = (s) => String(s || "").trim().split("\n").pop().slice(0, 60);
-  const t = await touchDev(d).catch((e) => { why.push("หาจอสัมผัส: " + cut(e.message)); return null; });
-  if (!t && !why.length) why.push("ไม่เจอจอสัมผัส");
-  if (t && skip !== "evdev") {
-    const X = Math.round((x * t.mx) / Math.max(1, W - 1)), Y = Math.round((y * t.my) / Math.max(1, H - 1)), f = "/data/local/tmp/idt-tap.bin";
-    // the record size depends on the program writing it: try the guess first, then the other size
-    for (const wide of [t.wide, !t.wide]) {
-      try {
-        await d.push(tapBytes({ ...t, wide }, X, Y), f);
-        const r = await d.sh(`ok=1; i=0; while [ $i -lt ${n} ]; do cat ${f} > ${t.dev} || { ok=0; break; }; sleep 0.07; i=$((i+1)); done 2>&1; rm -f ${f}; [ $ok = 1 ]`);
-        if (!r.code) { t.wide = wide; return `evdev ${t.dev}`; }
-        why.push(`evdev ${wide ? 24 : 16}: ${cut(r.out || r.err) || "code " + r.code}`);
-      } catch (e) { why.push(`evdev: ${cut(e.message)}`); }
-    }
-  }
-  // Android 11+: `cmd input` talks to the running system, no new Java program per tap
-  if (skip !== "cmd") {
-    const r = await d.sh(`i=0; while [ $i -lt ${n} ]; do cmd input tap ${x} ${y} || exit 1; i=$((i+1)); done 2>&1`);
-    if (!r.code && !/unknown|usage|error|exception/i.test(r.out)) return "cmd input" + (why.length ? " · " + why.join(" · ") : "");
-    why.push("cmd input: " + (cut(r.out || r.err) || "code " + r.code));
-  }
-  const f = "/data/local/tmp/idt-taps.txt";
-  const lines = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", ...Array.from({ length: n }, () => [`Tap(${x},${y},40)`, "UserWait(70)"]).flat()];
-  await d.sh(`printf '%s\\n' ${lines.map((l) => q(l)).join(" ")} > ${f}`);
-  // the count is events, a tap is two (down + up): the script can never add more taps than asked
-  const r = await d.sh(`timeout 6 monkey -f ${f} ${n * 2} 2>&1; rm -f ${f}`);
-  if (!r.code && /Events injected:\s*[1-9]/.test(r.out)) return "monkey · " + why.join(" · ");
-  why.push("monkey: " + (cut(r.out) || "code " + r.code));
-  await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
-  return "input · " + why.join(" · ");
-}
+const quickTaps = (d, x, y, n) => d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep 0.12; done; wait`);
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
@@ -2731,35 +2678,24 @@ async function ilauncherAdvanced(d, pass) {
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    // the spot from the owner's video: the empty green area under the app-name row (Messages · Phone · …) and above
-    // the "SN:… K3S IP:…" bar. Never the clock: tapping it opens Date & time.
-    const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
-    const snRaw = txt.find((n) => /^SN\s*[:：]/i.test(n.text));
-    const sn = snRaw && snRaw.y > H * 0.5 ? snRaw : null;          // a bar reported at the top of the screen is not real
-    const barTop = sn ? sn.y - sn.h / 2 : H * 0.95;     // IN FD 07 (480x800) gives no SN bar: it sits at the very bottom
-    const clock = txt.filter((n) => /\d{1,2}:\d{2}/.test(n.text));
-    const names = txt.filter((n) => n !== sn && !/^(SN|IP)\s*[:：]|^K3S$/i.test(n.text) && n.y > H * 0.35 && n.y < barTop && n.h < H * 0.15);
-    const rowBottom = names.length ? Math.max(...names.map((n) => n.y + n.h / 2)) : H * 0.7;
-    const y = Math.round(Math.min(rowBottom + 40, barTop - 25));
-    const hit = (n, x, yy) => Math.abs(n.x - x) < n.w / 2 + 12 && Math.abs(n.y - yy) < n.h / 2 + 12;
-    const busy = (x, yy) => nodes.some((n) => n.w > 0 && n.w < W * 0.6 && (n.click || clock.includes(n)) && hit(n, x, yy));
-    const spot = (yy) => ({ x: Math.round(W * ([0.5, 0.75, 0.9, 0.25, 0.1].find((f) => !busy(W * f, yy)) || 0.5)), y: yy });
-    // first under the last app row; then the empty slot under Phone inside that row (the owner's video), when there is one
-    const A = spot(y), last = names.filter((n) => n.y + n.h / 2 >= rowBottom - 5);
-    const B = last.length && !last.some((n) => hit(n, W / 2, last[0].y)) ? { x: Math.round(W / 2), y: Math.round(last[0].y) } : null;
-    say(`จอ ${W}x${H} · แถบ SN ${sn ? "y " + Math.round(barTop) : "ไม่เจอ"} · ชื่อแอปล่างสุด y ${Math.round(rowBottom)} · นาฬิกา ${clock.map((n) => n.y).join(",") || "-"} · จะแตะที่ ${A.x},${A.y}${B ? " แล้ว " + B.x + "," + B.y : ""}`);
-    say("บนจอ: " + txt.slice(0, 16).map((n) => `${n.text.slice(0, 14)}@${n.y}`).join(" · "));
-    const tries = [{ ...A, n: 10 }, ...(B ? [{ ...B, n: 10 }] : [{ ...A, n: 12 }]), { ...A, n: 12, skip: "evdev" }];
-    for (const [k, p] of tries.entries()) {
+    // the first way's spot (it worked): halfway between the lowest thing on the home screen and the SN / IP bar,
+    // not on anything that can be tapped, never the clock (it opens Date & time)
+    const sn = nodes.find((n) => /^SN\s*[:：]/i.test(n.text));
+    const barTop = sn ? sn.y - sn.h / 2 : H * 0.8;
+    const above = nodes.filter((n) => (n.text || n.desc) && n.y < barTop && n.h < H * 0.25);
+    const low = Math.max(H * 0.45, ...above.map((n) => n.y + n.h / 2));
+    const y = Math.round(low + (barTop - low) / 2);
+    const busy = (x) => nodes.some((n) => (n.click || /\d{1,2}:\d{2}/.test(n.text)) && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
+    const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9].find((f) => !busy(W * f)) || 0.5));
+    say(`จอ ${W}x${H} · แถบ SN ${sn ? "y " + Math.round(barTop) : "ไม่เจอ"} · จะแตะที่ ${x},${y}`);
+    for (const n of [6, 10, 14]) {
       const t0 = Date.now();
-      const how = await fastTaps(d, p.x, p.y, p.n, W, H, p.skip);
-      await sleep(1500);
+      await quickTaps(d, x, y, n);
+      await sleep(1200);
       nodes = await screen();
-      say(`รอบ ${k + 1}: แตะ ${p.n} ครั้งที่ ${p.x},${p.y} (${how}) ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
+      say(`แตะ ${n} ครั้ง ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
       if (has(nodes)) break;
       if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
-      if (!nodes.some((n) => /^SN\s*[:：]|^Settings$|^Phone$/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะแล้วออกจากหน้าหลัก iLauncher (อาจโดนแอป) · กด Home ให้แล้ว ลองใหม่"); }
-      await sleep(3000);   // let iLauncher's tap counter start over before the next try
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));

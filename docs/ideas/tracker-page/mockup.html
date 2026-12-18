@@ -40,7 +40,9 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 .z{position:absolute;border:1.5px solid rgba(124,200,255,.38);background:rgba(124,200,255,.05);border-radius:8px;cursor:pointer;transition:.25s}
 .z:hover{background:rgba(124,200,255,.13);border-color:rgba(124,200,255,.7)}
 .z.door{border-color:rgba(240,171,252,.45);background:rgba(240,171,252,.05)}
-.z .n{position:absolute;left:7px;top:5px;font-weight:700;font-size:12px;max-width:calc(100% - 44px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.z{container-type:inline-size}.z .n{position:absolute;left:7px;top:5px;font-weight:700;font-size:12px;max-width:calc(100% - 40px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.z.office{border-color:rgba(94,234,212,.55);background:rgba(94,234,212,.07)}.z.office .ic{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-size:18px;opacity:.9}
+.dot.o{background:#60a5fa}
 .z .nm{font-weight:400;color:var(--mut);margin-left:4px}
 .z .c{position:absolute;right:6px;top:5px;min-width:24px;text-align:center;border-radius:999px;padding:0 7px;font-size:12px;font-weight:700;background:rgba(10,12,32,.9);border:1px solid var(--line2);color:var(--cy)}
 .z .dots{position:absolute;left:7px;right:7px;bottom:6px;display:flex;flex-wrap:wrap;gap:3px}
@@ -87,6 +89,27 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 .meta div{padding:8px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
 .meta b{display:block}.meta small{color:var(--dim);font-size:11px}
 .btn{display:block;width:100%;margin-top:12px;padding:10px;border-radius:12px;border:1px solid var(--line2);background:rgba(124,58,237,.18);color:#fff;font:inherit;cursor:pointer}
+
+.route{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none;z-index:4}
+.map.routing .route{display:block}
+.map.routing .z{opacity:.35}.map.routing .z.rt{opacity:1}
+.map.routing .dots{opacity:.25}
+.rseg{fill:none;stroke:#7cc8ff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:5 4;animation:flow 1.4s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-9}}
+.rn circle{fill:#0b0a24;stroke:#7cc8ff;stroke-width:1.6}.rn text{fill:#fff;font-size:8px;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:inherit}
+.rn.first circle{stroke:#5eead4;fill:#0f3d37}.rn.last circle{stroke:#fb7185;fill:#4a1420}
+.rng{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+.rng span{padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mut);font-size:12px;cursor:pointer}
+.rng .on{border-color:var(--cy);color:#fff;background:rgba(124,200,255,.16)}
+.tl{position:relative;margin:4px 0 0 12px;padding-left:22px;border-left:2px solid rgba(124,200,255,.3)}
+.tl .st{position:relative;padding:0 0 12px;cursor:pointer}
+.tl .st:before{content:attr(data-i);position:absolute;left:-34px;top:0;width:20px;height:20px;border-radius:50%;background:#0b0a24;border:1.6px solid var(--cy);font-size:10px;font-weight:700;display:grid;place-items:center}
+.tl .st.f:before{border-color:var(--ok)}.tl .st.l:before{border-color:var(--bad)}
+.tl b{display:block;font-size:13px}.tl small{color:var(--dim)}
+.tl .tm{float:right;color:var(--mut);font-size:12px}
+.back{display:inline-block;margin-bottom:8px;color:var(--cy);cursor:pointer;font-size:13px}
+.rnote{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.6}
+.offnote{font-size:12px;line-height:1.6;color:#bff5ea;background:rgba(94,234,212,.08);border:1px solid rgba(94,234,212,.3);border-radius:10px;padding:8px 10px;margin-bottom:10px}
 .hint{color:var(--dim);font-size:12px;margin-top:8px;text-align:center}
 
 .ov{position:fixed;inset:0;z-index:20;display:none;background:rgba(3,4,12,.72);backdrop-filter:blur(6px);padding:28px}
@@ -126,6 +149,7 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 .note{position:fixed;right:16px;bottom:16px;z-index:9;background:var(--warn);color:#1b1306;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700}
 @media (max-width:900px){.main{grid-template-columns:1fr}.bar{grid-template-columns:1fr}.kpis{overflow:auto}.kpi{min-width:84px;flex:1}}
 @media (max-width:600px){.app{padding:0 10px 20px}.brand small{display:none}.brand b{font-size:14px}.modes span{padding:7px 9px;font-size:13px}.z .nm{display:none}.z .n,.z .c{font-size:10px}.z .n{left:4px;top:3px}.z .c{padding:0 4px;min-width:18px;right:3px;top:3px}.dot{width:5px;height:5px}.z .dots{gap:2px;left:4px;bottom:4px}.tg span{padding:4px 8px}.mhead h2{display:none}.legend span:last-child{margin-left:0}}
+@container (max-width:72px){.z .n .nm{display:none}.z .n{max-width:none;overflow:visible}.z span.c{top:auto;bottom:20px;right:auto;left:5px}}
 </style></head><body>
 <canvas id="stars"></canvas><div class="neb a"></div><div class="neb b"></div><div class="neb c"></div>
 <div class="app">
@@ -142,14 +166,15 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
     <div class="kpi"><b style="color:var(--ok)">104</b><small>ออนไลน์</small></div>
     <div class="kpi"><b style="color:var(--warn)">9</b><small>แบตต่ำ</small></div>
     <div class="kpi"><b style="color:var(--bad)">5</b><small>เงียบ</small></div>
+    <div class="kpi"><b style="color:#93c5fd">6</b><small>🏢 ออฟฟิศ</small></div>
   </div>
 </div>
 <main class="main">
   <section class="card">
     <div class="mhead"><h2>ผังฮับ BPL</h2>
       <div class="tg"><span class="on" data-t="dots">● จุดเครื่อง</span><span data-t="aps">📶 แผนที่ AP</span><span class="on" data-t="names">🏷 ชื่อโซน</span></div></div>
-    <div class="map" id="map"><div class="pin" id="pin"><span class="tag" id="pinTag"></span><svg width="34" height="54" viewBox="0 0 34 54"><use href="#pda"/></svg></div></div>
-    <div class="legend"><span><i style="background:var(--ok)"></i>ปกติ</span><span><i style="background:var(--warn)"></i>แบตต่ำ</span><span><i style="background:var(--bad)"></i>เงียบ</span>
+    <div class="map" id="map"><svg class="route" id="route" viewBox="0 0 462 346" preserveAspectRatio="none"></svg><div class="pin" id="pin"><span class="tag" id="pinTag"></span><svg width="34" height="54" viewBox="0 0 34 54"><use href="#pda"/></svg></div></div>
+    <div class="legend"><span><i style="background:var(--ok)"></i>ปกติ</span><span><i style="background:var(--warn)"></i>แบตต่ำ</span><span><i style="background:var(--bad)"></i>เงียบ</span><span><i style="background:#60a5fa"></i>อยู่ออฟฟิศ (ไม่เตือน)</span>
       <span><i style="background:transparent;border:2px solid var(--ok);border-radius:3px"></i>น่าจะอยู่ตรงนี้</span><span><i style="background:transparent;border:2px dashed var(--warn);border-radius:3px"></i>สัญญาณอ่อนติดมา</span>
       <span style="margin-left:auto">อัปเดตทุก 60 วิ · 14:32</span></div>
   </section>
@@ -191,12 +216,12 @@ const MODELS=["K3S","K3S","K3S","Q9","95W","CT48"];let id=1,s2=3;const rnd=()=>(
 const DEV=[];CNT.forEach((c,i)=>{for(let k=0;k<c;k++)DEV.push({sn:MODELS[(rnd()*6)|0]+"-"+String(id++).padStart(4,"0"),z:i+1,bat:20+(rnd()*80|0),st:"ok",ago:1+(rnd()*3|0)})});
 const fix=(sn,o)=>{const d=DEV.find(x=>x.z===o.z&&!x.fixed);Object.assign(d,{sn},o,{fixed:1})};
 fix("K3S-0142",{z:13,st:"bad",bat:34,ago:12,weak:[12,14]});fix("Q9-0071",{z:14,st:"bad",ago:8,weak:[13]});
-fix("K3S-0088",{z:7,st:"w",bat:9,weak:[2]});fix("K3S-0131",{z:13,bat:76,weak:[]});fix("95W-0019",{z:9,bat:58,weak:[8,5]});
+fix("K3S-0088",{z:7,st:"w",bat:9,weak:[2]});fix("K3S-0131",{z:13,bat:76,weak:[]});fix("95W-0019",{z:9,bat:58,weak:[8,5]});fix("K3S-0107",{z:11,bat:12,ago:40,charging:1});fix("Q9-0063",{z:11,bat:88,ago:25});
 const zoneLabel=n=>`โซน ${n}${NAMES[n]?" · "+NAMES[n]:""}`;
-const dotCls=v=>v.st==="bad"?"b":v.st==="w"?"w":"";
-const map=document.getElementById("map"),pin=document.getElementById("pin"),panel=document.getElementById("panel");
-const zEls=Z.map(([x,y,w,h],i)=>{const n=i+1,d=document.createElement("div");d.className="z"+(i>=11?" door":"");Object.assign(d.style,pct(x,y,w,h));
-const l=DEV.filter(v=>v.z===n);d.innerHTML=`<span class="n">${n}<span class="nm">${NAMES[n]||""}</span></span>${l.length?`<span class="c">${l.length}</span>`:""}<div class="dots">${l.map(v=>`<i class="dot ${dotCls(v)}"></i>`).join("")}</div>`;
+const dotCls=v=>v.z===11?"o":v.st==="bad"?"b":v.st==="w"?"w":"";
+const routeSvg=document.getElementById("route"),map=document.getElementById("map"),pin=document.getElementById("pin"),panel=document.getElementById("panel");
+const zEls=Z.map(([x,y,w,h],i)=>{const n=i+1,d=document.createElement("div");d.className="z"+(n===11?" office":i>=11?" door":"");Object.assign(d.style,pct(x,y,w,h));
+const l=DEV.filter(v=>v.z===n);d.innerHTML=`<span class="n">${n}<span class="nm">${NAMES[n]||""}</span></span>${l.length?`<span class="c">${l.length}</span>`:""}${n===11?`<span class="ic">🏢</span>`:""}<div class="dots">${l.map(v=>`<i class="dot ${dotCls(v)}"></i>`).join("")}</div>`;
 d.onclick=()=>showZone(n);map.appendChild(d);return d});
 const AZ={1:10,2:7,3:1,4:1,5:1,6:3,7:4,8:4,9:5,10:7,11:7,12:6,13:8,14:12,15:12,16:13,17:14,18:14,19:5,20:9,21:9,22:14},per={};
 Object.entries(AZ).forEach(([a,z])=>(per[z]=per[z]||[]).push(+a));
@@ -204,10 +229,10 @@ Object.entries(per).forEach(([z,l])=>{const[x,y,w,h]=Z[z-1];l.forEach((a,k)=>{co
 e.style.left=(x+w*(k+1)/(l.length+1)-105)/462*100+"%";e.style.top=(y+h*.5-28)/346*100+"%";e.innerHTML=`<div class="r"></div><div class="p"></div>`;map.appendChild(e)})});
 document.querySelectorAll(".tg span").forEach(t=>t.onclick=()=>{t.classList.toggle("on");const on=t.classList.contains("on"),k=t.dataset.t;
 if(k==="aps"){t.classList.remove("on");openAp();return}if(k==="dots")map.querySelectorAll(".dots").forEach(e=>e.style.display=on?"":"none");if(k==="names")map.querySelectorAll(".nm").forEach(e=>e.style.display=on?"":"none")});
-function clear(){map.classList.remove("finding");zEls.forEach(e=>e.classList.remove("hit","weak","sel"));pin.classList.remove("show")}
+function clear(){map.classList.remove("finding","routing");routeSvg.innerHTML="";zEls.forEach(e=>e.classList.remove("rt"));zEls.forEach(e=>e.classList.remove("hit","weak","sel"));pin.classList.remove("show")}
 function home(){clear();panel.innerHTML=`<h3>🗺 ดูเครื่องในโซน</h3><p style="color:var(--mut);margin:0;line-height:1.7">กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น<br>หรือพิมพ์เลขเครื่องในช่องค้นหาด้านบน</p>`}
 function showZone(n){clear();zEls[n-1].classList.add("sel");const l=DEV.filter(v=>v.z===n);
-panel.innerHTML=`<h3>${zoneLabel(n)}<small>${l.length} เครื่อง</small></h3>`+(l.length?`<div class="chips">${l.map(v=>`<div class="chip" data-sn="${v.sn}"><i class="dot ${dotCls(v)}"></i>${v.sn}<small>${v.st==="bad"?"เงียบ":v.bat+"%"}</small></div>`).join("")}</div><div class="hint">กดชื่อเครื่องเพื่อดูตำแหน่ง</div>`:`<p style="color:var(--dim)">ไม่มีเครื่องในโซนนี้</p>`);
+panel.innerHTML=`<h3>${n===11?"🏢 ":""}${zoneLabel(n)}<small>${l.length} เครื่อง</small></h3>`+(n===11?`<div class="offnote">เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน<br>ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ</div>`:"")+(l.length?`<div class="chips">${l.map(v=>`<div class="chip" data-sn="${v.sn}"><i class="dot ${dotCls(v)}"></i>${v.sn}<small>${v.z===11?(v.charging?"⚡ ":"")+v.bat+"% · "+v.ago+" น.":v.st==="bad"?"เงียบ":v.bat+"%"}</small></div>`).join("")}</div><div class="hint">กดชื่อเครื่องเพื่อดูตำแหน่ง</div>`:`<p style="color:var(--dim)">ไม่มีเครื่องในโซนนี้</p>`);
 panel.querySelectorAll(".chip").forEach(c=>c.onclick=()=>find(c.dataset.sn))}
 const bars=(n,c)=>`<span class="bars">${[6,10,14,16].map((h,i)=>`<i style="height:${h}px;${i<n?"background:"+c:""}"></i>`).join("")}</span>`;
 function find(q){q=String(q).trim().toUpperCase();if(!q)return home();const d=DEV.find(v=>v.sn===q)||DEV.find(v=>v.sn.endsWith(q.replace(/\D/g,"").padStart(4,"0")));
@@ -215,21 +240,37 @@ clear();if(!d){panel.innerHTML=`<h3>ไม่พบเครื่อง “${q}
 map.classList.add("finding");zEls[d.z-1].classList.add("hit");(d.weak||[]).forEach(w=>zEls[w-1].classList.add("weak"));
 const[x,y,w,h]=Z[d.z-1];pin.style.left=(x+w/2-105)/462*100+"%";pin.style.top=(y+h*.7-28)/346*100+"%";document.getElementById("pinTag").textContent=d.sn;pin.classList.add("show");
 panel.innerHTML=`<div class="found"><svg width="46" height="72" viewBox="0 0 34 54"><use href="#pda"/></svg>
-<div class="sn">${d.sn}</div><div style="color:${d.st==="bad"?"var(--bad)":"var(--ok)"}">${d.st==="bad"?`เงียบ ${d.ago} นาที · ตำแหน่งล่าสุด`:`ออนไลน์ · ${d.ago} นาทีที่แล้ว`}</div>
-<div class="zl s"><span>🎯</span><div><b>${zoneLabel(d.z)}</b><small>สัญญาณแรงสุด · น่าจะอยู่ตรงนี้</small></div>${bars(4,"var(--ok)")}</div>
+<div class="sn">${d.sn}</div><div style="color:${d.z===11?"#93c5fd":d.st==="bad"?"var(--bad)":"var(--ok)"}">${d.z===11?`เข้าออฟฟิศแล้ว · ไม่แจ้งเตือน`:d.st==="bad"?`เงียบ ${d.ago} นาที · ตำแหน่งล่าสุด`:`ออนไลน์ · ${d.ago} นาทีที่แล้ว`}</div>
+<div class="zl s"><span>${d.z===11?"🏢":"🎯"}</span><div><b>${zoneLabel(d.z)}</b><small>${d.z===11?"อยู่ในออฟฟิศ · เก็บ/ชาร์จ/ส่งแอดมิน":"สัญญาณแรงสุด · น่าจะอยู่ตรงนี้"}</small></div>${bars(4,"var(--ok)")}</div>
 ${(d.weak||[]).map((w,i)=>`<div class="zl y"><span>⚠️</span><div><b>${zoneLabel(w)}</b><small>สัญญาณอ่อนติดมา · อาจอยู่แถวรอยต่อ</small></div>${bars(i?1:2,"var(--warn)")}</div>`).join("")}
 <div class="meta"><div><b>${d.bat}%</b><small>แบต</small></div><div><b>${d.st==="bad"?"—":"เปิด"}</b><small>จอ</small></div><div><b>${d.sn.split("-")[0]}</b><small>รุ่น</small></div></div>
-<button class="btn">🕘 ดูเส้นทางย้อนหลัง</button></div>`}
+<button class="btn" id="rtBtn">🕘 ดูเส้นทางย้อนหลัง</button></div>`;document.getElementById("rtBtn").onclick=()=>showRoute(d,"ชม8")}
+
+const RT0={"K3S-0142":[["06:02",11],["06:15",1],["06:50",7],["08:10",8],["09:30",9],["10:45",14],["11:30",13],["12:05",14],["13:40",13]]};
+function mkRoute(d){if(RT0[d.sn])return RT0[d.sn];const zs=[11,1,7,d.z].filter((z,i,a)=>a.indexOf(z)===i);return zs.map((z,i)=>[["06:05","06:30","08:15","10:20"][i],z])}
+function showRoute(d,rng){const steps=mkRoute(d);clear();map.classList.add("routing");
+const ctr=z=>{const[x,y,w,h]=Z[z-1];return[x+w/2-105,y+h/2-28]},seen={},pts=steps.map(([t,z])=>{seen[z]=(seen[z]||0)+1;const[cx,cy]=ctr(z),o=(seen[z]-1)*14;return[cx+o,cy+o*.6]});
+steps.forEach(([t,z])=>zEls[z-1].classList.add("rt"));
+let g=`<defs><marker id="ar" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7cc8ff"/></marker></defs>`;
+pts.forEach((pt,i)=>{if(i){const a=pts[i-1],m=[(a[0]+pt[0])/2,(a[1]+pt[1])/2-10-Math.min(14,Math.hypot(pt[0]-a[0],pt[1]-a[1])/6)];g+=`<path class="rseg" marker-end="url(#ar)" d="M${a[0]} ${a[1]} Q${m[0]} ${m[1]} ${pt[0]} ${pt[1]}"/>`}});
+pts.forEach((pt,i)=>g+=`<g class="rn${i===0?" first":i===pts.length-1?" last":""}"><circle cx="${pt[0]}" cy="${pt[1]}" r="7"/><text x="${pt[0]}" y="${pt[1]}">${i+1}</text></g>`);
+routeSvg.innerHTML=g;
+const mins=(a,b)=>{const f=x=>x.split(":").reduce((p,c)=>p*60+ +c,0);return f(b)-f(a)},end="14:32";
+panel.innerHTML=`<span class="back" id="rtBack">‹ กลับไปผลค้นหา</span><h3>🕘 เส้นทาง ${d.sn}<small>${steps.length} จุด</small></h3>
+<div class="rng"><span>1 ชม.</span><span class="on">วันนี้ 06:00–14:32</span><span>เมื่อวาน</span><span>7 วัน</span></div>
+<div class="tl">${steps.map(([t,z],i)=>{const nx=steps[i+1]?steps[i+1][0]:end,m=mins(t,nx);return`<div class="st${i===0?" f":i===steps.length-1?" l":""}" data-i="${i+1}"><span class="tm">${t}</span><b>${zoneLabel(z)}</b><small>${i===steps.length-1?(d.st==="bad"?"เงียบ · ตำแหน่งล่าสุด":"ตอนนี้อยู่ตรงนี้"):"อยู่ "+(m>=60?Math.floor(m/60)+" ชม. "+m%60+" น.":m+" น.")}${z===11?" · ออฟฟิศ":""}</small></div>`}).join("")}</div>
+<div class="rnote">เส้นลากจากโซนหนึ่งไปอีกโซนตามลำดับเวลา ไม่ใช่เส้นทางเดินจริง · เก็บย้อนหลังได้ 14 วัน</div>`;
+document.getElementById("rtBack").onclick=()=>find(d.sn)}
 const q=document.getElementById("q");q.onkeydown=e=>{if(e.key==="Enter")find(q.value)};
 document.querySelectorAll(".al").forEach(a=>a.onclick=()=>{q.value=a.dataset.sn;find(a.dataset.sn)});
 home();
-const st=new URLSearchParams(location.search);if(st.get("zone"))showZone(+st.get("zone"));if(st.get("q")){q.value=st.get("q");find(st.get("q"))}
+const st=new URLSearchParams(location.search);if(st.get("zone"))showZone(+st.get("zone"));if(st.get("q")){q.value=st.get("q");find(st.get("q"));if(st.get("route"))showRoute(DEV.find(v=>v.sn===q.value.toUpperCase()||v.sn.endsWith(q.value.padStart(4,"0"))))}
 
 // AP overlay
 const ov=document.getElementById("ov"),map2=document.getElementById("map2"),apList=document.getElementById("apList");
 const apCnt={};DEV.forEach(v=>{const l=per[v.z];if(l){const a=l[(v.sn.charCodeAt(v.sn.length-1))%l.length];apCnt[a]=(apCnt[a]||0)+1}});
 const OFF=new Set([10]);
-Z.forEach(([x,y,w,h],i)=>{const d=document.createElement("div");d.className="z"+(i>=11?" door":"");Object.assign(d.style,pct(x,y,w,h));d.innerHTML=`<span class="n">${i+1}<span class="nm">${NAMES[i+1]||""}</span></span>`;map2.appendChild(d)});
+Z.forEach(([x,y,w,h],i)=>{const d=document.createElement("div");d.className="z"+(i===10?" office":i>=11?" door":"");Object.assign(d.style,pct(x,y,w,h));d.innerHTML=`<span class="n">${i+1}<span class="nm">${NAMES[i+1]||""}</span></span>`;map2.appendChild(d)});
 const apEl={};Object.entries(per).forEach(([z,l])=>{const[x,y,w,h]=Z[z-1];l.forEach((a,k)=>{const e=document.createElement("div");e.className="ap"+(OFF.has(a)?" off":"");
 const tall=h>w*1.2,fx=tall?.5:(k+1)/(l.length+1),fy=tall?(k+1)/(l.length+1):.5;e.style.left=(x+w*fx-105)/462*100+"%";e.style.top=(y+h*fy-28)/346*100+"%";
 e.innerHTML=`<div class="r"></div><div class="p"></div><span class="k">${OFF.has(a)?0:apCnt[a]||0}</span><span class="t">AP${a}</span>`;map2.appendChild(e);apEl[a]=e})});

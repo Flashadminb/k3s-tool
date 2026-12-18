@@ -38,4 +38,4 @@
 
 - Tracker ติดตามสด: เปิดดูเครื่องเดียวบนหน้า Tracker -> POST /api/tracker/live ตั้ง trk.live_until (+3 นาที) -> เครื่องถูกสั่ง next=15 วิ (รู้ตอนส่งรอบถัดไป) หน้าเว็บรีเฟรชทุก 10 วิ ปิดหน้าแล้วกลับเป็น 3 นาทีเอง · แอปใหม่ (ต่ำสุด 10 วิ + startScan) ต้องลงใหม่
 
-- ปุ่ม 🔎 หาว่าใครบล็อก (หน้า Tracker > ลงแอป): อ่านอย่างเดียว (dumpsys window/activity, pm list packages คำว่า launcher/mdm/kiosk, device_policy) สรุปให้คัดลอกส่ง Flash IT · เหตุ: เครื่อง 95W ขึ้น "ต้องถอนแอป IDATA Tracker" จากระบบคุมเครื่องของบริษัท รอ IT ใส่ th.flashbpl.idatatracker ในรายการอนุญาต
+- ปุ่ม 🔎 หาว่าใครบล็อก (หน้า Tracker > ลงแอป): อ่านอย่างเดียว (dumpsys window/activity, pm list packages คำว่า launcher/mdm/kiosk, device_policy) สรุปให้คัดลอกส่ง Flash IT · เหตุ: เครื่อง 95W ขึ้น "ต้องถอนแอป IDATA Tracker" จากระบบคุมเครื่องของบริษัท รอ IT ใส่ th.flashbpl.idatatracker ในรายการอนุญาต · 2026-12-18 ทำ workflow กุญแจเซ็นถาวร (`tracker-key.yml`) รอเจ้าของกดสร้าง แล้วลงแอปใหม่ที่ 95W ทดสอบ

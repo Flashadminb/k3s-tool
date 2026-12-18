@@ -26,6 +26,7 @@ jobs:
   # IDATA Tracker app (tracker-app/): built and signed here, served behind the login as /tracker/idata-tracker.apk.
   # Signing key: TRACKER_KEYSTORE_B64 (base64 of a .jks) + TRACKER_KS_PASS secrets. Without them a throw-away key is
   # used, so each new build cannot update the old one in place (the web then removes the old copy and installs again).
+  # Make the fixed key once with the "Make tracker signing key" workflow (tracker-key.yml).
   apk:
     runs-on: ubuntu-latest
     continue-on-error: true

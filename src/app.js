@@ -2639,6 +2639,42 @@ function renderIl() {
     : left <= 2 ? `⚠️ รหัส iLauncher เหลืออีก ${left} วัน (ถึง ${new Date(now.getFullYear(), now.getMonth(), now.getDate() + left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}) · วางรายการสัปดาห์ใหม่ที่ ตั้งค่า` : "";
   for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
 }
+/**
+ * Many quick taps on one spot. `input tap` starts a Java program each time (about half a second on a K3S), too slow
+ * for iLauncher's tap count. monkey reads a small script and does every tap from one program, about 0.1 s apart.
+ * Falls back to input taps one after another when monkey is missing or refuses.
+ */
+async function fastTaps(d, x, y, n) {
+  const f = "/data/local/tmp/idt-taps.txt";
+  const lines = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", ...Array.from({ length: n }, () => [`Tap(${x},${y},40)`, "UserWait(70)"]).flat()];
+  await d.sh(`printf '%s\\n' ${lines.map((l) => q(l)).join(" ")} > ${f}`);
+  // the count is events, a tap is two (down + up): the script can never add more taps than asked
+  const r = await d.sh(`monkey -f ${f} ${n * 2} 2>&1; rm -f ${f}`);
+  if (!r.code && /Events injected:\s*[1-9]/.test(r.out)) return "monkey";
+  await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
+  return "input";
+}
+/** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
+async function ilauncherExit(d) {
+  const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
+  const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
+  let nodes = [];
+  for (let i = 0; i < 3; i++) { nodes = await screen(); if (nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) break; await sleep(800); }
+  const ex = nodes.find((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc));
+  if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กดที่เครื่องเอง"); }
+  // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
+  say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
+  await d.sh(`input tap ${ex.x} ${ex.y}`);
+  await sleep(1800);
+  nodes = await screen();
+  // a "are you sure" box after Exit: press its OK / Confirm (never Cancel)
+  const yes = nodes.find((n) => /^(ok|confirm|yes|exit|ยืนยัน|ตกลง|ใช่|ออก)$/i.test(n.text) && n.w > 0);
+  if (yes && nodes.some((n) => /^(cancel|no|ยกเลิก)$/i.test(n.text))) { say(`กด ${yes.text} ยืนยันการออก`); await d.sh(`input tap ${yes.x} ${yes.y}`); await sleep(1800); nodes = await screen(); }
+  const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";
+  say(`หลังออก หน้าจอ: ${top} · ${[...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 8).join(" · ")}`);
+  if (/ilauncher/i.test(top) && nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) throw new Error("กด Exit แล้วเมนูยังอยู่ · กดที่เครื่องเอง");
+  return top;
+}
 async function ilauncherAdvanced(d, pass) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
   // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
@@ -2651,22 +2687,30 @@ async function ilauncherAdvanced(d, pass) {
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    // an empty spot: below the lowest app icon and above the SN / IP bar, not on anything that can be tapped
-    const sn = nodes.find((n) => /^SN\s*[:：]/i.test(n.text));
-    const barTop = sn ? sn.y - sn.h / 2 : H * 0.8;
-    const above = nodes.filter((n) => (n.text || n.desc) && n.y < barTop && n.h < H * 0.25);
-    const low = Math.max(H * 0.45, ...above.map((n) => n.y + n.h / 2));
-    const y = Math.round(low + (barTop - low) / 2);
-    const busy = (x) => nodes.some((n) => n.click && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
-    const x = Math.round(W * ([0.5, 0.75, 0.25, 0.9].find((f) => !busy(W * f)) || 0.5));
-    // taps one after another (never several at once: a late tap landing after the box opened would close it again)
+    // the spot from the owner's video: the empty green area under the app-name row (Messages · Phone · …) and above
+    // the "SN:… K3S IP:…" bar. Never the clock: tapping it opens Date & time.
+    const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
+    const snRaw = txt.find((n) => /^SN\s*[:：]/i.test(n.text));
+    const sn = snRaw && snRaw.y > H * 0.5 ? snRaw : null;          // a bar reported at the top of the screen is not real
+    const barTop = sn ? sn.y - sn.h / 2 : H * 0.88;
+    const clock = txt.filter((n) => /\d{1,2}:\d{2}/.test(n.text));
+    const names = txt.filter((n) => n !== sn && !/^(SN|IP)\s*[:：]|^K3S$/i.test(n.text) && n.y > H * 0.35 && n.y < barTop && n.h < H * 0.15);
+    const rowBottom = names.length ? Math.max(...names.map((n) => n.y + n.h / 2)) : H * 0.7;
+    const y = Math.round(Math.min(rowBottom + 40, barTop - 25));
+    const hit = (n, x) => Math.abs(n.x - x) < n.w / 2 + 12 && Math.abs(n.y - y) < n.h / 2 + 12;
+    const busy = (x) => nodes.some((n) => n.w > 0 && n.w < W * 0.6 && (n.click || clock.includes(n)) && hit(n, x));
+    const x = Math.round(W * ([0.5, 0.75, 0.9, 0.25, 0.1].find((f) => !busy(W * f)) || 0.5));
+    say(`จอ ${W}x${H} · แถบ SN ${sn ? "y " + Math.round(barTop) : "ไม่เจอ"} · ชื่อแอปล่างสุด y ${Math.round(rowBottom)} · นาฬิกา ${clock.map((n) => n.y).join(",") || "-"} · จะแตะที่ ${x},${y}`);
+    say("บนจอ: " + txt.slice(0, 16).map((n) => `${n.text.slice(0, 14)}@${n.y}`).join(" · "));
     for (const n of [10, 12]) {
       const t0 = Date.now();
-      await d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y}; done`);
+      const how = await fastTaps(d, x, y, n);
       await sleep(1500);
       nodes = await screen();
-      say(`แตะ ${n} ครั้งที่ ${x},${y} ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
+      say(`แตะ ${n} ครั้งที่ ${x},${y} (${how}) ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
       if (has(nodes)) break;
+      if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
+      if (!nodes.some((n) => /^SN\s*[:：]/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะแล้วออกจากหน้าหลัก iLauncher (อาจโดนแอป) · กด Home ให้แล้ว ลองใหม่"); }
       await sleep(3000);   // let iLauncher's tap counter start over before the second try
     }
     if (!has(nodes)) {
@@ -3499,14 +3543,18 @@ const actions = {
     if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
     if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
     const ts = targets(), fails = [], rows = [];
+    const doExit = $("ilExit").checked;
+    let entered = 0;
     $("ilResult").replaceChildren();
     await Promise.all(ts.map(async (d) => {
       setStatus(d, { title: "เปิดหน้าใส่รหัส iLauncher", big: "…" });
       try {
         const seen = await ilauncherAdvanced(d, pass);
         log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
-        setStatus(d, { title: "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
-        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: "✓ เข้าได้" })));
+        entered++;
+        if (doExit) await ilauncherExit(d);
+        setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
+        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: doExit ? "✓ ออกจาก iLauncher แล้ว" : "✓ เข้าได้" })));
       } catch (e) {
         if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
         fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "เข้าไม่ได้", err: true, done: true });
@@ -3515,7 +3563,7 @@ const actions = {
     }));
     $("ilResult").replaceChildren(...rows);
     // a typed code that worked on at least one device is kept as today's code
-    if (typed && rows.length > fails.length && $("ilKeep").checked) {
+    if (typed && entered && $("ilKeep").checked) {
       const k = ilpw.dayKey();
       if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: typed }));
       else st.save("ilPwLocal", { [k]: typed });

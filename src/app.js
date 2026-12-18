@@ -2640,10 +2640,11 @@ function renderIl() {
   for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
 }
 /**
- * Many quick taps on one spot. `input tap` starts a Java program each time (about half a second on a K3S), too slow
- * for iLauncher's tap count. First choice: write the touches straight to the touch screen with sendevent (a tiny
- * program, a few ms each), the same events a finger makes. Then monkey (one program for every tap, with a time
- * limit: it can hang), then plain input taps.
+ * Many quick taps on one spot. `input tap` starts a Java program each time (about half a second on a K3S), and
+ * `sendevent` is one program per touch event (a tap is 7–8 of them: about 1 s a tap on IN FD 07, 2026-12-18), both
+ * too slow for iLauncher's tap count. First choice: one small file holding the raw touch events of a tap (the same
+ * events a finger makes), copied to the touch screen with `cat` once per tap: one program a tap. Then monkey (one
+ * program for every tap, with a time limit: it can hang), then plain input taps.
  */
 async function touchDev(d) {
   if (d._touch !== undefined) return d._touch;
@@ -2654,17 +2655,26 @@ async function touchDev(d) {
     const mx = blk.match(/ABS_MT_POSITION_X\s*:.*?max (\d+)/), my = blk.match(/ABS_MT_POSITION_Y\s*:.*?max (\d+)/);
     if (dev && mx && my) { d._touch = { dev, mx: +mx[1], my: +my[1], pressure: /ABS_MT_PRESSURE/.test(blk), major: /ABS_MT_TOUCH_MAJOR/.test(blk) }; break; }
   }
+  if (d._touch) d._touch.wide = /64/.test((await d.sh("getprop ro.product.cpu.abi")).out);
   return d._touch;
 }
-async function fastTaps(d, x, y, n, W, H) {
+/** One tap as raw input_event records: 24 bytes each for 64-bit programs, 16 for 32-bit (the time is left 0: the kernel stamps it) */
+function tapBytes(t, X, Y) {
+  const E = [[3, 47, 0], [3, 57, 4321], [3, 53, X], [3, 54, Y], ...(t.major ? [[3, 48, 5]] : []), ...(t.pressure ? [[3, 58, 50]] : []), [1, 330, 1], [0, 0, 0],
+    [3, 57, -1], [1, 330, 0], [0, 0, 0]];
+  const sz = t.wide ? 24 : 16, buf = new Uint8Array(E.length * sz), dv = new DataView(buf.buffer);
+  E.forEach(([a, b, c], i) => { const o = i * sz + sz - 8; dv.setUint16(o, a, true); dv.setUint16(o + 2, b, true); dv.setInt32(o + 4, c, true); });
+  return buf;
+}
+async function fastTaps(d, x, y, n, W, H, skip = "") {
   const t = await touchDev(d).catch(() => null);
-  if (t) {
-    const X = Math.round((x * t.mx) / Math.max(1, W - 1)), Y = Math.round((y * t.my) / Math.max(1, H - 1)), D = t.dev;
-    const ev = (a, b, c) => `sendevent ${D} ${a} ${b} ${c}`;
-    const one = (i) => [ev(3, 57, 100 + i), ev(3, 53, X), ev(3, 54, Y), t.major ? ev(3, 48, 5) : "", t.pressure ? ev(3, 58, 50) : "", ev(1, 330, 1), ev(0, 0, 0),
-      "sleep 0.04", ev(3, 57, -1), ev(1, 330, 0), ev(0, 0, 0), "sleep 0.06"].filter(Boolean).join("; ");
-    const r = await d.sh(`${Array.from({ length: n }, (_, i) => one(i)).join("; ")} 2>&1`);
-    if (!r.code && !/denied|not permitted|could not|fail/i.test(r.out)) return "sendevent";
+  if (t && skip !== "evdev") {
+    const X = Math.round((x * t.mx) / Math.max(1, W - 1)), Y = Math.round((y * t.my) / Math.max(1, H - 1)), f = "/data/local/tmp/idt-tap.bin";
+    try {
+      await d.push(tapBytes(t, X, Y), f);
+      const r = await d.sh(`ok=1; i=0; while [ $i -lt ${n} ]; do cat ${f} > ${t.dev} || { ok=0; break; }; sleep 0.07; i=$((i+1)); done 2>&1; rm -f ${f}; [ $ok = 1 ]`);
+      if (!r.code && !/denied|not permitted|no such|fail/i.test(r.out)) return "evdev";
+    } catch (e) { /* try the next way */ }
   }
   const f = "/data/local/tmp/idt-taps.txt";
   const lines = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", ...Array.from({ length: n }, () => [`Tap(${x},${y},40)`, "UserWait(70)"]).flat()];
@@ -2713,30 +2723,34 @@ async function ilauncherAdvanced(d, pass) {
     const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
     const snRaw = txt.find((n) => /^SN\s*[:：]/i.test(n.text));
     const sn = snRaw && snRaw.y > H * 0.5 ? snRaw : null;          // a bar reported at the top of the screen is not real
-    const barTop = sn ? sn.y - sn.h / 2 : H * 0.88;
+    const barTop = sn ? sn.y - sn.h / 2 : H * 0.95;     // IN FD 07 (480x800) gives no SN bar: it sits at the very bottom
     const clock = txt.filter((n) => /\d{1,2}:\d{2}/.test(n.text));
     const names = txt.filter((n) => n !== sn && !/^(SN|IP)\s*[:：]|^K3S$/i.test(n.text) && n.y > H * 0.35 && n.y < barTop && n.h < H * 0.15);
     const rowBottom = names.length ? Math.max(...names.map((n) => n.y + n.h / 2)) : H * 0.7;
     const y = Math.round(Math.min(rowBottom + 40, barTop - 25));
-    const hit = (n, x) => Math.abs(n.x - x) < n.w / 2 + 12 && Math.abs(n.y - y) < n.h / 2 + 12;
-    const busy = (x) => nodes.some((n) => n.w > 0 && n.w < W * 0.6 && (n.click || clock.includes(n)) && hit(n, x));
-    const x = Math.round(W * ([0.5, 0.75, 0.9, 0.25, 0.1].find((f) => !busy(W * f)) || 0.5));
-    say(`จอ ${W}x${H} · แถบ SN ${sn ? "y " + Math.round(barTop) : "ไม่เจอ"} · ชื่อแอปล่างสุด y ${Math.round(rowBottom)} · นาฬิกา ${clock.map((n) => n.y).join(",") || "-"} · จะแตะที่ ${x},${y}`);
+    const hit = (n, x, yy) => Math.abs(n.x - x) < n.w / 2 + 12 && Math.abs(n.y - yy) < n.h / 2 + 12;
+    const busy = (x, yy) => nodes.some((n) => n.w > 0 && n.w < W * 0.6 && (n.click || clock.includes(n)) && hit(n, x, yy));
+    const spot = (yy) => ({ x: Math.round(W * ([0.5, 0.75, 0.9, 0.25, 0.1].find((f) => !busy(W * f, yy)) || 0.5)), y: yy });
+    // first under the last app row; then the empty slot under Phone inside that row (the owner's video), when there is one
+    const A = spot(y), last = names.filter((n) => n.y + n.h / 2 >= rowBottom - 5);
+    const B = last.length && !last.some((n) => hit(n, W / 2, last[0].y)) ? { x: Math.round(W / 2), y: Math.round(last[0].y) } : null;
+    say(`จอ ${W}x${H} · แถบ SN ${sn ? "y " + Math.round(barTop) : "ไม่เจอ"} · ชื่อแอปล่างสุด y ${Math.round(rowBottom)} · นาฬิกา ${clock.map((n) => n.y).join(",") || "-"} · จะแตะที่ ${A.x},${A.y}${B ? " แล้ว " + B.x + "," + B.y : ""}`);
     say("บนจอ: " + txt.slice(0, 16).map((n) => `${n.text.slice(0, 14)}@${n.y}`).join(" · "));
-    for (const n of [10, 12]) {
+    const tries = [{ ...A, n: 10 }, ...(B ? [{ ...B, n: 10 }] : [{ ...A, n: 12 }]), { ...A, n: 12, skip: "evdev" }];
+    for (const [k, p] of tries.entries()) {
       const t0 = Date.now();
-      const how = await fastTaps(d, x, y, n, W, H);
+      const how = await fastTaps(d, p.x, p.y, p.n, W, H, p.skip);
       await sleep(1500);
       nodes = await screen();
-      say(`แตะ ${n} ครั้งที่ ${x},${y} (${how}) ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
+      say(`รอบ ${k + 1}: แตะ ${p.n} ครั้งที่ ${p.x},${p.y} (${how}) ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
       if (has(nodes)) break;
       if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
-      if (!nodes.some((n) => /^SN\s*[:：]/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะแล้วออกจากหน้าหลัก iLauncher (อาจโดนแอป) · กด Home ให้แล้ว ลองใหม่"); }
-      await sleep(3000);   // let iLauncher's tap counter start over before the second try
+      if (!nodes.some((n) => /^SN\s*[:：]|^Settings$|^Phone$/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะแล้วออกจากหน้าหลัก iLauncher (อาจโดนแอป) · กด Home ให้แล้ว ลองใหม่"); }
+      await sleep(3000);   // let iLauncher's tap counter start over before the next try
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
-      throw new Error(`หน้าใส่รหัสไม่ขึ้น (แตะที่ ${x},${y}) · ให้เครื่องอยู่หน้าหลัก iLauncher แล้วลองใหม่`);
+      throw new Error("หน้าใส่รหัสไม่ขึ้น · ส่ง Log ให้ดูจุดที่แตะ แล้วลองแตะเองที่เครื่อง");
     }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));

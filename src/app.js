@@ -2929,7 +2929,7 @@ async function trackerInstall() {
 let trkList = null, trkAt = 0, trkMap = null, trkPick = "", trkZoneSel = 0, trkFilt = "silent", trkEdit = false;
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
 // zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ แก้โซน
-const TRK_ZONES0 = [[140,40,135,55],[140,100,135,38],[285,35,68,80],[357,38,160,58],[520,50,42,68],[367,100,96,40],[117,148,168,104],[367,148,112,74],[486,123,77,152],[110,255,30,26],[110,287,37,78],[172,292,105,78],[281,290,74,80],[360,290,200,80]]
+const TRK_ZONES0 = [[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]]
   .map(([x, y, w, h], i) => ({ n: i + 1, name: "", x: +((x - 105) / 462 * 100).toFixed(1), y: +((y - 28) / 346 * 100).toFixed(1), w: +(w / 462 * 100).toFixed(1), h: +(h / 346 * 100).toFixed(1), door: i >= 11 }));
 // first guess of which zone each access point is in (from the AP map and the zone drawing): check by walking
 const TRK_AP_ZONE0 = { 1: 10, 2: 7, 3: 1, 4: 1, 5: 1, 6: 3, 7: 4, 8: 4, 9: 5, 10: 7, 11: 7, 12: 6, 13: 8, 14: 12, 15: 12, 16: 13, 17: 14, 18: 14, 19: 5, 20: 9, 21: 9, 22: 14, 23: 11, 24: 11 };

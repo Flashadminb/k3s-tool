@@ -172,7 +172,7 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.04) 0 1px,transparen
 <main class="main">
   <section class="card">
     <div class="mhead"><h2>ผังฮับ BPL</h2>
-      <div class="tg"><span class="on" data-t="dots">● จุดเครื่อง</span><span data-t="aps">📶 แผนที่ AP</span><span class="on" data-t="names">🏷 ชื่อโซน</span></div></div>
+      <div class="tg"><span class="on" data-t="dots">● จุดเครื่อง</span><span data-t="aps">📶 แผนที่ AP</span><span class="on" data-t="names">🏷 ชื่อโซน</span><span data-t="route" id="chipRoute">🧭 เส้นทางเครื่อง</span></div></div>
     <div class="map" id="map"><svg class="route" id="route" viewBox="0 0 462 346" preserveAspectRatio="none"></svg><div class="pin" id="pin"><span class="tag" id="pinTag"></span><svg width="34" height="54" viewBox="0 0 34 54"><use href="#pda"/></svg></div></div>
     <div class="legend"><span><i style="background:var(--ok)"></i>ปกติ</span><span><i style="background:var(--warn)"></i>แบตต่ำ</span><span><i style="background:var(--bad)"></i>เงียบ</span><span><i style="background:#60a5fa"></i>อยู่ออฟฟิศ (ไม่เตือน)</span>
       <span><i style="background:transparent;border:2px solid var(--ok);border-radius:3px"></i>น่าจะอยู่ตรงนี้</span><span><i style="background:transparent;border:2px dashed var(--warn);border-radius:3px"></i>สัญญาณอ่อนติดมา</span>
@@ -228,15 +228,17 @@ Object.entries(AZ).forEach(([a,z])=>(per[z]=per[z]||[]).push(+a));
 Object.entries(per).forEach(([z,l])=>{const[x,y,w,h]=Z[z-1];l.forEach((a,k)=>{const e=document.createElement("div");e.className="ap";
 e.style.left=(x+w*(k+1)/(l.length+1)-105)/462*100+"%";e.style.top=(y+h*.5-28)/346*100+"%";e.innerHTML=`<div class="r"></div><div class="p"></div>`;map.appendChild(e)})});
 document.querySelectorAll(".tg span").forEach(t=>t.onclick=()=>{t.classList.toggle("on");const on=t.classList.contains("on"),k=t.dataset.t;
-if(k==="aps"){t.classList.remove("on");openAp();return}if(k==="dots")map.querySelectorAll(".dots").forEach(e=>e.style.display=on?"":"none");if(k==="names")map.querySelectorAll(".nm").forEach(e=>e.style.display=on?"":"none")});
+if(k==="aps"){t.classList.remove("on");openAp();return}if(k==="route"){toggleRoute(on);return}if(k==="dots")map.querySelectorAll(".dots").forEach(e=>e.style.display=on?"":"none");if(k==="names")map.querySelectorAll(".nm").forEach(e=>e.style.display=on?"":"none")});
+let curDev=null;const chipRoute=document.getElementById("chipRoute");
+function toggleRoute(on){if(!on){if(curDev)find(curDev.sn);return}if(curDev)showRoute(curDev);else{chipRoute.classList.remove("on");const h=panel.querySelector(".hint");panel.insertAdjacentHTML("beforeend",`<div class="rnote" style="color:var(--warn)">ค้นหาเครื่องก่อน แล้วค่อยเปิดเส้นทาง</div>`)}}
 function clear(){map.classList.remove("finding","routing");routeSvg.innerHTML="";zEls.forEach(e=>e.classList.remove("rt"));zEls.forEach(e=>e.classList.remove("hit","weak","sel"));pin.classList.remove("show")}
-function home(){clear();panel.innerHTML=`<h3>🗺 ดูเครื่องในโซน</h3><p style="color:var(--mut);margin:0;line-height:1.7">กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น<br>หรือพิมพ์เลขเครื่องในช่องค้นหาด้านบน</p>`}
-function showZone(n){clear();zEls[n-1].classList.add("sel");const l=DEV.filter(v=>v.z===n);
+function home(){curDev=null;clear();panel.innerHTML=`<h3>🗺 ดูเครื่องในโซน</h3><p style="color:var(--mut);margin:0;line-height:1.7">กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น<br>หรือพิมพ์เลขเครื่องในช่องค้นหาด้านบน</p>`}
+function showZone(n){curDev=null;clear();zEls[n-1].classList.add("sel");const l=DEV.filter(v=>v.z===n);
 panel.innerHTML=`<h3>${n===11?"🏢 ":""}${zoneLabel(n)}<small>${l.length} เครื่อง</small></h3>`+(n===11?`<div class="offnote">เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน<br>ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ</div>`:"")+(l.length?`<div class="chips">${l.map(v=>`<div class="chip" data-sn="${v.sn}"><i class="dot ${dotCls(v)}"></i>${v.sn}<small>${v.z===11?(v.charging?"⚡ ":"")+v.bat+"% · "+v.ago+" น.":v.st==="bad"?"เงียบ":v.bat+"%"}</small></div>`).join("")}</div><div class="hint">กดชื่อเครื่องเพื่อดูตำแหน่ง</div>`:`<p style="color:var(--dim)">ไม่มีเครื่องในโซนนี้</p>`);
 panel.querySelectorAll(".chip").forEach(c=>c.onclick=()=>find(c.dataset.sn))}
 const bars=(n,c)=>`<span class="bars">${[6,10,14,16].map((h,i)=>`<i style="height:${h}px;${i<n?"background:"+c:""}"></i>`).join("")}</span>`;
 function find(q){q=String(q).trim().toUpperCase();if(!q)return home();const d=DEV.find(v=>v.sn===q)||DEV.find(v=>v.sn.endsWith(q.replace(/\D/g,"").padStart(4,"0")));
-clear();if(!d){panel.innerHTML=`<h3>ไม่พบเครื่อง “${q}”</h3><p style="color:var(--dim);margin:0">ลองพิมพ์แค่ตัวเลข เช่น 0142</p>`;return}
+curDev=null;clear();if(!d){panel.innerHTML=`<h3>ไม่พบเครื่อง “${q}”</h3><p style="color:var(--dim);margin:0">ลองพิมพ์แค่ตัวเลข เช่น 0142</p>`;return}
 map.classList.add("finding");zEls[d.z-1].classList.add("hit");(d.weak||[]).forEach(w=>zEls[w-1].classList.add("weak"));
 const[x,y,w,h]=Z[d.z-1];pin.style.left=(x+w/2-105)/462*100+"%";pin.style.top=(y+h*.7-28)/346*100+"%";document.getElementById("pinTag").textContent=d.sn;pin.classList.add("show");
 panel.innerHTML=`<div class="found"><svg width="46" height="72" viewBox="0 0 34 54"><use href="#pda"/></svg>
@@ -244,7 +246,7 @@ panel.innerHTML=`<div class="found"><svg width="46" height="72" viewBox="0 0 34 
 <div class="zl s"><span>${d.z===11?"🏢":"🎯"}</span><div><b>${zoneLabel(d.z)}</b><small>${d.z===11?"อยู่ในออฟฟิศ · เก็บ/ชาร์จ/ส่งแอดมิน":"สัญญาณแรงสุด · น่าจะอยู่ตรงนี้"}</small></div>${bars(4,"var(--ok)")}</div>
 ${(d.weak||[]).map((w,i)=>`<div class="zl y"><span>⚠️</span><div><b>${zoneLabel(w)}</b><small>สัญญาณอ่อนติดมา · อาจอยู่แถวรอยต่อ</small></div>${bars(i?1:2,"var(--warn)")}</div>`).join("")}
 <div class="meta"><div><b>${d.bat}%</b><small>แบต</small></div><div><b>${d.st==="bad"?"—":"เปิด"}</b><small>จอ</small></div><div><b>${d.sn.split("-")[0]}</b><small>รุ่น</small></div></div>
-<button class="btn" id="rtBtn">🕘 ดูเส้นทางย้อนหลัง</button></div>`;document.getElementById("rtBtn").onclick=()=>showRoute(d,"ชม8")}
+<div class="hint">อยากดูว่าเครื่องนี้เดินไปไหนมา · เปิดปุ่ม 🧭 เส้นทางเครื่อง เหนือแผนที่</div></div>`;curDev=d;if(chipRoute.classList.contains("on"))showRoute(d)}
 
 const RT0={"K3S-0142":[["06:02",11],["06:15",1],["06:50",7],["08:10",8],["09:30",9],["10:45",14],["11:30",13],["12:05",14],["13:40",13]]};
 function mkRoute(d){if(RT0[d.sn])return RT0[d.sn];const zs=[11,1,7,d.z].filter((z,i,a)=>a.indexOf(z)===i);return zs.map((z,i)=>[["06:05","06:30","08:15","10:20"][i],z])}
@@ -260,11 +262,11 @@ panel.innerHTML=`<span class="back" id="rtBack">‹ กลับไปผลค�
 <div class="rng"><span>1 ชม.</span><span class="on">วันนี้ 06:00–14:32</span><span>เมื่อวาน</span><span>7 วัน</span></div>
 <div class="tl">${steps.map(([t,z],i)=>{const nx=steps[i+1]?steps[i+1][0]:end,m=mins(t,nx);return`<div class="st${i===0?" f":i===steps.length-1?" l":""}" data-i="${i+1}"><span class="tm">${t}</span><b>${zoneLabel(z)}</b><small>${i===steps.length-1?(d.st==="bad"?"เงียบ · ตำแหน่งล่าสุด":"ตอนนี้อยู่ตรงนี้"):"อยู่ "+(m>=60?Math.floor(m/60)+" ชม. "+m%60+" น.":m+" น.")}${z===11?" · ออฟฟิศ":""}</small></div>`}).join("")}</div>
 <div class="rnote">เส้นลากจากโซนหนึ่งไปอีกโซนตามลำดับเวลา ไม่ใช่เส้นทางเดินจริง · เก็บย้อนหลังได้ 14 วัน</div>`;
-document.getElementById("rtBack").onclick=()=>find(d.sn)}
+document.getElementById("rtBack").onclick=()=>{chipRoute.classList.remove("on");find(d.sn)}}
 const q=document.getElementById("q");q.onkeydown=e=>{if(e.key==="Enter")find(q.value)};
 document.querySelectorAll(".al").forEach(a=>a.onclick=()=>{q.value=a.dataset.sn;find(a.dataset.sn)});
 home();
-const st=new URLSearchParams(location.search);if(st.get("zone"))showZone(+st.get("zone"));if(st.get("q")){q.value=st.get("q");find(st.get("q"));if(st.get("route"))showRoute(DEV.find(v=>v.sn===q.value.toUpperCase()||v.sn.endsWith(q.value.padStart(4,"0"))))}
+const st=new URLSearchParams(location.search);if(st.get("zone"))showZone(+st.get("zone"));if(st.get("q")){q.value=st.get("q");find(st.get("q"));if(st.get("route"))chipRoute.classList.add("on"),showRoute(DEV.find(v=>v.sn===q.value.toUpperCase()||v.sn.endsWith(q.value.padStart(4,"0"))))}
 
 // AP overlay
 const ov=document.getElementById("ov"),map2=document.getElementById("map2"),apList=document.getElementById("apList");

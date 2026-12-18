@@ -283,9 +283,9 @@ try {
   // the same box sending another Wi-Fi name (first and 4th parts differ, last two the same) is still that AP
   const tk4 = (await post("/api/tracker/enroll", { serial: "K3S0043" }, nokC)).j.key;
   await post("/api/t/report", { key: tk4, items: [{ ev: "install", bssid: "BA:00:00:07:00:30", bat: 50 }] });
-  await page.click("#tChips button[data-act=trkLoad]");
+  await page.click("#tChips button[data-act=trkLoad]"); await page.waitForTimeout(1200);
   await page.fill("#tQ", "0043"); await page.press("#tQ", "Enter");
-  await page.waitForFunction(() => document.getElementById("tPanel").textContent.includes("0043") || document.getElementById("tPanel").textContent.includes("โซน 5"), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.getElementById("tPanel").textContent.includes("โซน 5"), null, { timeout: 10000 });
   ok((await page.textContent("#tPanel")).includes("โซน 5 · Bulky"), "another Wi-Fi name sent by the same AP box is matched to that AP");
   await page.fill("#tQ", "");
   await page.fill("#tQ", "0042"); await page.press("#tQ", "Enter");

@@ -4576,7 +4576,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   // full Settings off and "Settings off except Wi-Fi" are alternatives: ticking one clears the other
   if ($("regFind")) $("regFind").addEventListener("input", () => renderRegistry());
   if ($("delPar")) { $("delPar").value = String(delPar()); $("delPar").addEventListener("change", (e) => st.save("delPar", +e.target.value)); }
-  if ($("fastDelete")) { $("fastDelete").checked = !!st.load("fastDelete", false); $("fastDelete").addEventListener("change", (e) => st.save("fastDelete", e.target.checked)); }
+  // Fast delete: the Settings tickbox and the dock button are the same switch
+  const showFast = () => {
+    const on = !!st.load("fastDelete", false);
+    if ($("fastDelete")) $("fastDelete").checked = on;
+    if ($("fastDock")) { $("fastDock").classList.toggle("on", on); $("fastDock").setAttribute("aria-pressed", String(on)); $("fastDockSt").textContent = on ? "เปิด" : "ปิด"; }
+  };
+  const setFast = (on) => { st.save("fastDelete", on); showFast(); };
+  if ($("fastDelete")) $("fastDelete").addEventListener("change", (e) => setFast(e.target.checked));
+  if ($("fastDock")) $("fastDock").addEventListener("click", () => { const on = !st.load("fastDelete", false); setFast(on); log(on ? "เปิดลบเร็ว (ทดลอง): ลบ success / fail ทั้งโฟลเดอร์ในคำสั่งเดียว เครื่อง Android 11+ · ระหว่างลบตัวเลขจะค้างสักพัก" : "ปิดลบเร็ว: กลับไปลบทีละไฟล์แบบเดิม"); });
+  showFast();
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
     st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });
     renderLock(devices.get(selected));

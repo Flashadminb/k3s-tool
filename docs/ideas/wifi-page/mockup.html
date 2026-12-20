@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang="th"><meta charset="utf-8"><title>ม็อกอัป หน้า Wi-Fi</title>
+<style>
+:root{--void:#05070d;--glass:#0d1220;--line:rgba(170,190,230,.16);--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--gold:#e3b46a;--ink:#1b1306;--ok:#6fd49a;--warn:#f2c14e;--bad:#ff7a6b}
+*{box-sizing:border-box}body{margin:0;background:var(--void);color:var(--tx);font-family:"Anuphan","Noto Sans Thai",system-ui,sans-serif;padding:24px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:var(--dim);font-size:13px;margin-bottom:18px}
+.row{display:flex;gap:22px;align-items:flex-start}.col{width:560px}.col.s{width:340px}
+.cap{font-size:13px;color:var(--gold);margin-bottom:8px;font-weight:600}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}.logo{font-weight:700}
+.modesw{display:flex;background:#101627;border:1px solid var(--line);border-radius:14px;padding:3px;margin-left:auto}
+.modesw span{padding:7px 12px;border-radius:11px;font-size:13px;color:var(--mut)}.modesw .on{background:var(--gold);color:var(--ink);font-weight:700}
+.btn{display:inline-block;border:1px solid var(--line);background:#161d30;color:var(--tx);border-radius:12px;padding:9px 12px;font-size:13px}
+.btn.gold{background:var(--gold);color:var(--ink);border-color:var(--gold);font-weight:700}.btn.bad{border-color:rgba(255,122,107,.5);color:var(--bad)}
+.h{font-size:15px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.pill{font-size:11px;border-radius:10px;padding:2px 8px}.ok{background:rgba(111,212,154,.12);color:var(--ok)}.wn{background:rgba(242,193,78,.14);color:var(--warn)}.bd{background:rgba(255,122,107,.14);color:var(--bad)}
+.dev{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}
+.dot{width:38px;height:38px;border-radius:50%;background:#1d2640;display:grid;place-items:center;font-size:11px}
+.nm{font-size:14px}.mt{font-size:12px;color:var(--mut)}.sp{flex:1}
+.in{background:#0a0f1c;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut);display:inline-block}
+.warn{background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);border-radius:12px;padding:10px;font-size:13px;color:var(--warn);margin-top:10px;line-height:1.6}
+ol{margin:8px 0 0;padding-left:20px;font-size:13px;color:var(--mut);line-height:1.8}code{background:#161d30;padding:1px 6px;border-radius:6px;color:var(--tx)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+</style>
+<h1>หน้า 📶 Wi-Fi · ม็อกอัป</h1><div class="sub">แยกจากหน้าเครื่องมือ (USB) เหมือน 📍 Tracker · สวิตช์ที่หัวเว็บ 3 ปุ่ม</div>
+<div class="row">
+
+<div class="col"><div class="cap">1) หน้า Wi-Fi ตอนใช้งาน (ตัวกลางเปิดอยู่)</div><div class="card">
+<div class="top"><span class="logo">IDATA TOOLS</span><div class="modesw"><span>🛠 เครื่องมือ</span><span>📍 Tracker</span><span class="on">📶 Wi-Fi</span></div></div>
+
+<div class="h">ตัวกลางบนคอม <span class="pill ok">เชื่อมแล้ว</span></div>
+<div class="mt">ADB server พร้อม · เห็นเครื่อง 3 เครื่องในวง Wi-Fi นี้</div>
+
+<div class="h" style="margin-top:16px">เครื่องที่ต่อผ่าน Wi-Fi</div>
+<div class="dev"><div class="dot">K3S</div><div><div class="nm">K3S-0388</div><div class="mt">10.21.120.45 · Android 11 · พร้อม</div></div><div class="sp"></div><span class="pill ok">ต่ออยู่</span></div>
+<div class="dev"><div class="dot">Q9</div><div><div class="nm">Q9-0127</div><div class="mt">10.21.120.52 · Android 13 · พร้อม</div></div><div class="sp"></div><span class="pill ok">ต่ออยู่</span></div>
+<div class="dev"><div class="dot">K3S</div><div><div class="nm">K3S-0412</div><div class="mt">10.21.120.61 · หลุด (offline) · เปิดสวิตช์ที่เครื่องใหม่</div></div><div class="sp"></div><span class="pill bd">หลุด</span></div>
+
+<div class="acts"><span class="btn gold">🗑 ลบไฟล์ (2 เครื่อง)</span><span class="btn">🔓 ปลดล็อก</span><span class="btn">🔄 ค้นหาเครื่องใหม่</span><span class="btn">+ จับคู่เครื่องใหม่</span></div>
+<div class="warn">รีสตาร์ตเครื่องหรือ Wi-Fi หลุด Wireless debugging จะปิดเอง ต้องไปเปิดที่เครื่องอีกรอบ</div>
+</div></div>
+
+<div class="col s"><div class="cap">2) จับคู่เครื่องใหม่ (ครั้งแรกครั้งเดียว)</div><div class="card">
+<div class="h">จับคู่เครื่อง</div>
+<ol><li>ที่เครื่อง เปิด Wireless debugging แล้วแตะ จับคู่ด้วยรหัส</li><li>กรอกตามที่เครื่องแสดง</li></ol>
+<div style="margin-top:10px"><span class="in">IP:พอร์ต 10.21.120.45:38211</span></div>
+<div style="margin-top:8px"><span class="in">รหัส 6 หลัก ••••••</span> <span class="btn gold">จับคู่</span></div>
+<div class="mt" style="margin-top:10px">จับคู่แล้วเครื่องขึ้นในรายการเอง ไม่ต้องพิมพ์คำสั่งใน cmd</div>
+</div>
+<div class="cap">3) ยังไม่เปิดตัวกลาง</div><div class="card">
+<div class="h">ตัวกลางบนคอม <span class="pill wn">ยังไม่เจอ</span></div>
+<ol><li>ดาวน์โหลดและเปิด <code>adb-bridge.cmd</code></li><li>กลับมากด ลองใหม่</li></ol>
+<div class="acts"><span class="btn gold">⬇ โหลดตัวกลาง</span><span class="btn">ลองใหม่</span></div>
+</div></div>
+
+</div>

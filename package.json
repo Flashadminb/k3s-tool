@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "serve": "npx http-server dist -p 8080",
-    "test": "node test/build-test.mjs && NODE_PATH=$(npm root -g) node test/run.mjs",
+    "test": "node test/build-test.mjs && NODE_PATH=$(npm root -g) node test/run.mjs && NODE_PATH=$(npm root -g) node test/bridge-test.mjs",
     "test:worker": "node test/worker-test.mjs"
   },
   "dependencies": {

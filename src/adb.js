@@ -1,4 +1,5 @@
-import { Adb, AdbDaemonTransport } from "@yume-chan/adb";
+import { Adb, AdbDaemonTransport, AdbServerClient } from "@yume-chan/adb";
+import { wsConnector } from "./wsconn.js";
 import { AdbDaemonWebUsbDeviceManager } from "@yume-chan/adb-daemon-webusb";
 import AdbWebCredentialStore from "@yume-chan/adb-credential-web";
 import { ReadableStream, ConcatBufferStream, ConcatStringStream, TextDecoderStream } from "@yume-chan/stream-extra";
@@ -245,3 +246,29 @@ export async function knownDevices() {
   try { return await mgr.getDevices(); } catch (e) { return []; }
 }
 export { open as openUsb };
+
+/* ---------- Wi-Fi: devices the computer's own adb server can reach (through the local bridge) ---------- */
+let serverClient = null;
+const server = () => serverClient || (serverClient = new AdbServerClient(wsConnector()));
+/** true when the bridge and the adb server answer */
+export async function bridgeUp() {
+  try { await server().getVersion(); return true; } catch (e) { return false; }
+}
+/** Wi-Fi devices only (adb names them "ip:port" or "adb-<serial>-xxxx._adb-tls-connect._tcp"); USB ones stay with WebUSB */
+export async function wifiDevices() {
+  const list = await server().getDevices(["device", "offline", "unauthorized"]);
+  return list.filter((x) => /:\d+$|^adb-.*_adb-tls/.test(x.serial)).map((x) => ({ serial: x.serial, state: x.state, model: x.model || "", transportId: x.transportId }));
+}
+/** open one Wi-Fi device; its real serial (ro.serialno) replaces the network name so USB and Wi-Fi are the same device */
+export async function openWifi(serial) {
+  let adb;
+  try { adb = await server().createAdb({ serial }); }
+  catch (e) { if (/unauthorized/i.test(String(e && e.message))) throw new Error("NEEDS_ALLOW"); throw e; }
+  const dev = new Device(adb, serial);
+  dev.via = "wifi"; dev.addr = serial;
+  try { const r = await dev.sh("getprop ro.serialno"); const s = r.out.trim(); if (s) dev.serial = s; } catch (e) { await dev.close().catch(() => {}); throw e; }
+  return dev;
+}
+/** pair with the 6-digit code shown on the device (Wireless debugging > Pair device with pairing code) */
+export async function pairWifi(addr, code) { await server().wireless.pair(addr, code); }
+export async function connectWifi(addr) { await server().wireless.connect(addr); }

@@ -2649,14 +2649,21 @@ function renderIl() {
  * though each one is slow. This is the first way, the one that opened the password box on IN FD 07 (2026-12-18);
  * sendevent / raw touch writes were refused or too slow there, so they are gone.
  */
-const quickTaps = (d, x, y, n) => d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep 0.12; done; wait`);
+const quickTaps = (d, x, y, n, gap = "0.12") => d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep ${gap}; done; wait`);
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
   let nodes = [];
   for (let i = 0; i < 3; i++) { nodes = await screen(); if (nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) break; await sleep(800); }
-  const ex = nodes.find((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc));
+  let ex = nodes.find((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc));
+  if (!ex) {
+    // the menu (K3S photo 2026-12-20): Add Application to Desktop · iLauncher Settings · Configuration Import/Export
+    // · Exit iLauncher, one under the other. When the last row's name is not read, it sits one row below Configuration.
+    const row = (re) => nodes.find((n) => re.test(n.text + " " + n.desc) && n.w > 0);
+    const set = row(/ilauncher\s*settings/i), conf = row(/configuration|import\s*\/?\s*export/i);
+    if (set && conf && conf.y > set.y) ex = { x: set.x, y: Math.round(conf.y + (conf.y - set.y)), text: "(แถวใต้ Configuration)" };
+  }
   if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กดที่เครื่องเอง"); }
   // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
   say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
@@ -2671,7 +2678,50 @@ async function ilauncherExit(d) {
   if (/ilauncher/i.test(top) && nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) throw new Error("กด Exit แล้วเมนูยังอยู่ · กดที่เครื่องเอง");
   return top;
 }
-async function ilauncherAdvanced(d, pass) {
+/**
+ * "สอนจุดแตะ": a person taps the device by hand until the password box opens. Meanwhile the page records the touches
+ * (getevent, read only) and reads the screen; when the box shows it keeps where, how many and how fast the taps were
+ * for this screen size (shared setting "ilTeach"), then goes on to type the code itself.
+ */
+async function learnIlTaps(d, W, H, has, say) {
+  const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
+  const mx = parseInt((caps.match(/ABS_MT_POSITION_X[^\n]*max (\d+)/) || [])[1], 10);
+  const my = parseInt((caps.match(/ABS_MT_POSITION_Y[^\n]*max (\d+)/) || [])[1], 10);
+  if (!mx || !my) throw new Error("อ่านจอสัมผัสของเครื่องนี้ไม่ได้ · สอนจุดแตะไม่ได้");
+  const sx = W / (mx + 1), sy = H / (my + 1), f = "/data/local/tmp/idt-ilev.txt";
+  const pid = (await d.sh(`rm -f ${f}; getevent -lt > ${f} 2>/dev/null & echo $!`)).out.trim();
+  setStatus(d, { title: "จิ้มที่เครื่องจนกล่องรหัสขึ้น แล้วหยุด", big: "👆" });
+  say("เริ่มจำ: จิ้มที่เครื่องเองจนกล่องใส่รหัสขึ้น แล้วหยุดจิ้ม (รอได้ 1 นาที)");
+  const taps = [];
+  let nodes = [], seen = 0, x = 0, y = 0, down = false;
+  const until = Date.now() + 60000;
+  try {
+    while (Date.now() < until) {
+      await sleep(700);
+      nodes = await readScreen(d);
+      const ev = (await d.sh(`cat ${f} 2>/dev/null`)).out.split("\n");
+      for (const line of ev.slice(seen)) {
+        const m = line.match(/^\[\s*([\d.]+)\].*?(ABS_MT_POSITION_X|ABS_MT_POSITION_Y|BTN_TOUCH|ABS_MT_TRACKING_ID)\s+(\w+)/);
+        if (!m) continue;
+        if (m[2] === "ABS_MT_POSITION_X") x = parseInt(m[3], 16) * sx;
+        else if (m[2] === "ABS_MT_POSITION_Y") y = parseInt(m[3], 16) * sy;
+        else if ((m[2] === "BTN_TOUCH" && m[3] === "DOWN") || (m[2] === "ABS_MT_TRACKING_ID" && m[3] !== "ffffffff")) down = true;
+        else if (down) { down = false; taps.push({ x, y, t: +m[1] }); }
+      }
+      seen = Math.max(0, ev.length - 1);
+      if (has(nodes)) break;
+    }
+  } finally { await d.sh(`kill ${parseInt(pid, 10) || 0} 2>/dev/null; rm -f ${f}`).catch(() => {}); }
+  if (!has(nodes)) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอภายใน 1 นาที · ลองสอนใหม่");
+  if (taps.length < 2) throw new Error("กล่องรหัสขึ้นแล้ว แต่จับการจิ้มไม่ได้ · พิมพ์รหัสที่เครื่องเอง");
+  const mid = (a) => a.slice().sort((p, q) => p - q)[Math.floor(a.length / 2)];
+  const gaps = taps.slice(1).map((p, i) => p.t - taps[i].t);
+  const t = { x: Math.round(mid(taps.map((p) => p.x))), y: Math.round(mid(taps.map((p) => p.y))), n: taps.length, gap: +mid(gaps).toFixed(2) };
+  st.save("ilTeach", { ...st.load("ilTeach", {}), [W + "x" + H]: t });
+  say(`จำแล้ว (จอ ${W}x${H}): แตะที่ ${t.x},${t.y} · ${t.n} ครั้ง · ห่างกันราว ${t.gap} วิ · ครั้งหน้าเว็บแตะเอง`);
+  return nodes;
+}
+async function ilauncherAdvanced(d, pass, teach = false) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
   // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
@@ -2683,22 +2733,40 @@ async function ilauncherAdvanced(d, pass) {
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    // IN FD 07 video (2026-12-18): taps on the clock line (240,180 on 480x800) opened the box, but the next taps
-    // closed it again (a tap outside the box closes it). So tap an exact count, check, and go one higher; the count
-    // that works is kept for next time. Other spots tried that day opened nothing.
-    const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
-    const clock = txt.find((n) => /\d{1,2}:\d{2}/.test(n.text) && n.y < H * 0.4);
-    const x = Math.round(W / 2), y = Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225);
-    const kept = +(st.load("ilTaps", {})[W + "x" + H] || 0);
-    const counts = [...new Set([...(kept ? [kept] : []), ...Array.from({ length: 10 }, (_, i) => i + 3)])];
-    say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · จะแตะที่ ${x},${y} · ลองทีละ ${counts.join(",")} ครั้ง`);
-    for (const n of counts) {
-      await quickTaps(d, x, y, n);
-      await sleep(1000);
-      nodes = await screen();
-      if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [W + "x" + H]: n }); break; }
-      if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
-      await sleep(2500);   // let iLauncher's tap counter start over
+    const taught = st.load("ilTeach", {})[W + "x" + H];
+    if (teach) nodes = await learnIlTaps(d, W, H, has, say);
+    else if (taught) {
+      // the spot, count and pace a person showed on this screen size ("สอนจุดแตะ"): only that many taps, so none
+      // lands after the box opens (a tap outside the box closes it)
+      const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
+      say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
+      for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
+        await quickTaps(d, taught.x, taught.y, n, gap);
+        await sleep(1000);
+        nodes = await screen();
+        say(`แตะ ${n} ครั้ง · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
+        if (has(nodes)) break;
+        await sleep(2500);
+      }
+      if (!has(nodes)) throw new Error("แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น · กด สอนจุดแตะ ใหม่อีกครั้ง");
+    } else {
+      // IN FD 07 video (2026-12-18): taps on the clock line (240,180 on 480x800) opened the box, but the next taps
+      // closed it again (a tap outside the box closes it). So tap an exact count, check, and go one higher; the count
+      // that works is kept for next time. Other spots tried that day opened nothing.
+      const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
+      const clock = txt.find((n) => /\d{1,2}:\d{2}/.test(n.text) && n.y < H * 0.4);
+      const x = Math.round(W / 2), y = Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225);
+      const kept = +(st.load("ilTaps", {})[W + "x" + H] || 0);
+      const counts = [...new Set([...(kept ? [kept] : []), ...Array.from({ length: 10 }, (_, i) => i + 3)])];
+      say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · จะแตะที่ ${x},${y} · ลองทีละ ${counts.join(",")} ครั้ง`);
+      for (const n of counts) {
+        await quickTaps(d, x, y, n);
+        await sleep(1000);
+        nodes = await screen();
+        if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [W + "x" + H]: n }); break; }
+        if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
+        await sleep(2500);   // let iLauncher's tap counter start over
+      }
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
@@ -2720,6 +2788,42 @@ async function ilauncherAdvanced(d, pass) {
   if (has(after)) { await d.sh("input keyevent 4"); throw new Error("กด Confirm แล้วหน้าใส่รหัสยังอยู่: รหัสอาจไม่ถูก (ไม่ลองซ้ำ กันเครื่องล็อก)"); }
   return [...new Set(after.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · ");
 }
+const ilGo = (teach) => run(teach ? "สอนจุดแตะ iLauncher" : "เข้าตั้งค่าขั้นสูง iLauncher", async () => {
+  const typed = $("ilPass").value.trim();
+  const pass = typed || ilToday();
+  if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
+  if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
+  const ts = teach ? targets().slice(0, 1) : targets(), fails = [], rows = [];
+  const doExit = $("ilExit").checked;
+  let entered = 0;
+  $("ilResult").replaceChildren();
+  await Promise.all(ts.map(async (d) => {
+    setStatus(d, { title: teach ? "สอนจุดแตะ: จิ้มที่เครื่อง" : "เปิดหน้าใส่รหัส iLauncher", big: "…" });
+    try {
+      const seen = await ilauncherAdvanced(d, pass, teach);
+      log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
+      entered++;
+      if (doExit) await ilauncherExit(d);
+      setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
+      rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: doExit ? "✓ ออกจาก iLauncher แล้ว" : "✓ เข้าได้" })));
+    } catch (e) {
+      if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
+      fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "เข้าไม่ได้", err: true, done: true });
+      rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + e.message })));
+    }
+  }));
+  $("ilResult").replaceChildren(...rows);
+  // a typed code that worked on at least one device is kept as today's code
+  if (typed && entered && $("ilKeep").checked) {
+    const k = ilpw.dayKey();
+    if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: typed }));
+    else st.save("ilPwLocal", { [k]: typed });
+    log("บันทึกรหัส iLauncher ไว้ใช้ทั้งวันนี้แล้ว");
+  }
+  $("ilPass").value = "";
+  renderIl();
+  if (fails.length) throw new Error(fails.join("\n"));
+}, "UNKNOWN");
 async function googleSignIn(d, email, pass) {
   if (await hasGoogle(d, email)) return "มีอยู่แล้ว";
   await d.sh("input keyevent 224; am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types com.google");
@@ -3657,42 +3761,8 @@ const actions = {
     if (!(await confirmBox("ล้างรหัส iLauncher ที่บันทึกไว้ทั้งหมด?"))) return;
     st.save("ilPw", {}); renderIl(); log("ล้างรหัส iLauncher แล้ว");
   },
-  ilAdvanced: () => run("เข้าตั้งค่าขั้นสูง iLauncher", async () => {
-    const typed = $("ilPass").value.trim();
-    const pass = typed || ilToday();
-    if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
-    if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
-    const ts = targets(), fails = [], rows = [];
-    const doExit = $("ilExit").checked;
-    let entered = 0;
-    $("ilResult").replaceChildren();
-    await Promise.all(ts.map(async (d) => {
-      setStatus(d, { title: "เปิดหน้าใส่รหัส iLauncher", big: "…" });
-      try {
-        const seen = await ilauncherAdvanced(d, pass);
-        log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
-        entered++;
-        if (doExit) await ilauncherExit(d);
-        setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
-        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: doExit ? "✓ ออกจาก iLauncher แล้ว" : "✓ เข้าได้" })));
-      } catch (e) {
-        if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
-        fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "เข้าไม่ได้", err: true, done: true });
-        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + e.message })));
-      }
-    }));
-    $("ilResult").replaceChildren(...rows);
-    // a typed code that worked on at least one device is kept as today's code
-    if (typed && entered && $("ilKeep").checked) {
-      const k = ilpw.dayKey();
-      if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: typed }));
-      else st.save("ilPwLocal", { [k]: typed });
-      log("บันทึกรหัส iLauncher ไว้ใช้ทั้งวันนี้แล้ว");
-    }
-    $("ilPass").value = "";
-    renderIl();
-    if (fails.length) throw new Error(fails.join("\n"));
-  }, "UNKNOWN"),
+  ilAdvanced: () => ilGo(false),
+  ilTeach: () => ilGo(true),
   // connecting a new device never locks or marks the devices already on the stage
   wifiRefresh: () => wifiLoad(true),
   wifiDelAll: () => wifiOnTicked(() => actions.all()),

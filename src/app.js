@@ -2683,29 +2683,26 @@ async function ilauncherAdvanced(d, pass) {
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    // IN FD 07 video (2026-12-18): taps in the empty space open the box, but the box closes again when the taps
-    // still coming land outside it. So tap the empty space between the date line and the first icon row: that spot
-    // is inside the box once it is open (its title sits there), so the rest of the taps do not close it.
+    // IN FD 07 video (2026-12-18): taps on the clock line (240,180 on 480x800) opened the box, but the next taps
+    // closed it again (a tap outside the box closes it). So tap an exact count, check, and go one higher; the count
+    // that works is kept for next time. Other spots tried that day opened nothing.
     const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
-    const date = txt.find((n) => /20\d\d|\b(mon|tue|wed|thu|fri|sat|sun)\b/i.test(n.text) && n.y < H * 0.45);
-    const label1 = txt.filter((n) => n.y > (date ? date.y + 40 : H * 0.3) && n.y < H * 0.8 && !/\d{1,2}:\d{2}/.test(n.text)).sort((a, b) => a.y - b.y)[0];
-    const top = date ? date.y + date.h / 2 : H * 0.3, iconTop = label1 ? label1.y - H * 0.11 : H * 0.45;
-    const y = Math.round(iconTop - top > 20 ? (top + iconTop) / 2 : H * 0.38);
-    const busy = (x) => nodes.some((n) => n.click && n.w < W * 0.6 && Math.abs(n.x - x) < n.w / 2 && Math.abs(n.y - y) < n.h / 2);
-    const x = Math.round(W * ([0.5, 0.75, 0.25].find((f) => !busy(W * f)) || 0.5));
-    say(`จอ ${W}x${H} · วันที่ y ${date ? date.y : "-"} · แถวแอปแรก y ${label1 ? label1.y : "-"} · จะแตะที่ ${x},${y}`);
-    for (const n of [8, 12, 16]) {
-      const t0 = Date.now();
+    const clock = txt.find((n) => /\d{1,2}:\d{2}/.test(n.text) && n.y < H * 0.4);
+    const x = Math.round(W / 2), y = Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225);
+    const kept = +(st.load("ilTaps", {})[W + "x" + H] || 0);
+    const counts = [...new Set([...(kept ? [kept] : []), ...Array.from({ length: 10 }, (_, i) => i + 3)])];
+    say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · จะแตะที่ ${x},${y} · ลองทีละ ${counts.join(",")} ครั้ง`);
+    for (const n of counts) {
       await quickTaps(d, x, y, n);
-      await sleep(1200);
+      await sleep(1000);
       nodes = await screen();
-      say(`แตะ ${n} ครั้ง ใช้ ${((Date.now() - t0) / 1000).toFixed(1)} วิ · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
-      if (has(nodes)) break;
+      if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [W + "x" + H]: n }); break; }
       if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
+      await sleep(2500);   // let iLauncher's tap counter start over
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
-      throw new Error("หน้าใส่รหัสไม่ขึ้น · ส่ง Log ให้ดูจุดที่แตะ แล้วลองแตะเองที่เครื่อง");
+      throw new Error(`หน้าใส่รหัสไม่ขึ้น (แตะที่ ${x},${y} ลอง 3–12 ครั้ง) · ถ่ายวิดีโอหน้าจอเครื่องตอนกดปุ่มส่งมาให้ดู`);
     }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));

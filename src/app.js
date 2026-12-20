@@ -3626,6 +3626,8 @@ function trkRegDraw() {
     [el("tr", {}, el("td", { colspan: "5", class: "tnote", text: rows.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน · เสียบเครื่องที่โต๊ะเพื่อบันทึก" }))]));
 }
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
+// a message on the Wi-Fi page itself (the log is on the other page) and in the log
+const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const wifi = { up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 const wifiDevs = () => [...devices.values()].filter((d) => d.via === "wifi" && !d.closed);
 async function wifiLoad(autoConnect) {
@@ -3634,7 +3636,7 @@ async function wifiLoad(autoConnect) {
   try {
     wifi.up = await adb.bridgeUp();
     wifi.list = [];
-    if (wifi.up) { try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
+    if (wifi.up) { await adb.mdnsConnect(); try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
   } finally { wifi.loading = false; }
   wifiDraw();
   if (autoConnect && wifi.up) {
@@ -3648,10 +3650,10 @@ async function wfOpen(addr) {
     const d = await adb.openWifi(addr);
     const got = await addDevice(d);
     if (got && !got.closed) wifi.sel.add(got.serial);
-    log("ต่อผ่าน Wi-Fi แล้ว: " + label(got || d));
+    wfSay("ต่อผ่าน Wi-Fi แล้ว: " + label(got || d));
   } catch (e) {
-    if (e.message === "NEEDS_ALLOW") log("เครื่อง " + addr + " ยังไม่ไว้ใจกุญแจของคอมนี้: กด Allow ที่หน้าจอเครื่อง แล้วกด ค้นหาเครื่อง");
-    else log("ต่อ " + addr + " ผ่าน Wi-Fi ไม่สำเร็จ: " + (e.message || e));
+    if (e.message === "NEEDS_ALLOW") wfSay("เครื่อง " + addr + " ยังไม่ไว้ใจกุญแจของคอมนี้: กด Allow ที่หน้าจอเครื่อง แล้วกด ค้นหาเครื่อง", true);
+    else wfSay("ต่อ " + addr + " ผ่าน Wi-Fi ไม่สำเร็จ: " + (e.message || e), true);
   } finally { wifi.busy.delete(addr); wifiDraw(); }
 }
 function wifiDraw() {
@@ -3770,15 +3772,17 @@ const actions = {
   wifiUnlock: () => wifiOnTicked(() => actions.lockRelease()),
   wifiPair: async () => {
     const a = $("wfAddr").value.trim(), c = $("wfCode").value.trim();
-    if (!/^[\d.]+:\d{2,5}$/.test(a) || !/^\d{6}$/.test(c)) return log("กรอก IP:พอร์ตจับคู่ (เช่น 10.21.120.45:38211) และรหัส 6 หลักให้ครบ");
-    try { await adb.pairWifi(a, c); log("จับคู่สำเร็จ: " + a); $("wfCode").value = ""; setTimeout(() => wifiLoad(true), 1500); }
-    catch (e) { log("จับคู่ไม่สำเร็จ: " + (e.message || e) + " · เช็กรหัสและพอร์ต (พอร์ตจับคู่เปลี่ยนทุกครั้งที่เปิดหน้าจับคู่)"); }
+    if (!/^[\d.]+:\d{2,5}$/.test(a) || !/^\d{6}$/.test(c)) return wfSay("กรอก IP:พอร์ตจับคู่ (เช่น 10.21.120.45:38211) และรหัส 6 หลักให้ครบ", true);
+    wfSay("กำลังจับคู่ " + a + " ...");
+    try { await adb.pairWifi(a, c); wfSay("จับคู่สำเร็จ · กำลังหาเครื่อง ถ้าไม่ขึ้นใน 10 วินาที ใส่ IP:พอร์ตหลัก (หน้า Wireless debugging) ในช่องล่างแล้วกด ต่อ"); $("wfCode").value = ""; setTimeout(() => wifiLoad(true), 1500); setTimeout(() => wifiLoad(true), 5000); }
+    catch (e) { wfSay("จับคู่ไม่สำเร็จ: " + (e.message || e) + " · เช็กรหัสและพอร์ต (พอร์ตจับคู่เปลี่ยนทุกครั้งที่เปิดหน้าจับคู่)", true); }
   },
   wifiConnect: async () => {
     const a = $("wfConn").value.trim();
-    if (!/^[\d.]+:\d{2,5}$/.test(a)) return log("กรอก IP:พอร์ต ให้ถูก เช่น 10.21.120.45:37615");
-    try { await adb.connectWifi(a); log("สั่งต่อ " + a + " แล้ว"); setTimeout(() => wifiLoad(true), 800); }
-    catch (e) { log("ต่อไม่สำเร็จ: " + (e.message || e)); }
+    if (!/^[\d.]+:\d{2,5}$/.test(a)) return wfSay("กรอก IP:พอร์ต ให้ถูก เช่น 10.21.120.45:37615", true);
+    wfSay("กำลังต่อ " + a + " ...");
+    try { await adb.connectWifi(a); wfSay("สั่งต่อ " + a + " แล้ว · รอเครื่องขึ้นในรายการ"); setTimeout(() => wifiLoad(true), 800); }
+    catch (e) { wfSay("ต่อไม่สำเร็จ: " + (e.message || e), true); }
   },
   connect: () => run("เชื่อมต่อเครื่องใหม่", connectNew, null, { free: true }),
   knownAll: () => { $("knownAll").hidden = true; return autoConnect(true); },

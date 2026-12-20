@@ -272,3 +272,14 @@ export async function openWifi(serial) {
 /** pair with the 6-digit code shown on the device (Wireless debugging > Pair device with pairing code) */
 export async function pairWifi(addr, code) { await server().wireless.pair(addr, code); }
 export async function connectWifi(addr) { await server().wireless.connect(addr); }
+/** devices that announce themselves on the network (Wireless debugging switched on and already paired with this computer): connect them */
+export async function mdnsConnect() {
+  let n = 0;
+  try {
+    for (const x of await server().mDns.getServices()) {
+      if (!/_adb-tls-connect/.test(x.service)) continue;
+      try { await server().wireless.connect(x.address); n++; } catch (e) { /* already connected or gone */ }
+    }
+  } catch (e) { /* adb server without mDNS */ }
+  return n;
+}

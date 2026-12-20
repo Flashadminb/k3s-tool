@@ -1689,10 +1689,11 @@ async function checkBoot(d) {
   const focus = ((await d.sh("dumpsys window 2>/dev/null | grep -m1 mCurrentFocus")).out.match(/\{[^}]*\s([\w.$]+\/[\w.$]+)\}/) || [])[1] || "-";
   log(`${label(d)}: เปิดเครื่อง${booted ? "เสร็จ" : "ยังไม่เสร็จ"} · บนจอ: ${focus} · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 100) || "-"}`);
   // the start-up screen inside Settings only exists from Android 7 (and needs `cmd` to read): older phones are left alone
-  if (booted || !hasCap(d, "cmd") || (caps(d).sdk || 0) < 24) return;
+  if (booted || !hasCap(d, "cmd") || (caps(d).sdk || 0) < 24) return false;
   const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
   const noHome = !/\//.test(home) || /No activity found/i.test(home);
   if (off || noHome || focus === "-") log(`⚠️ ${label(d)}: เครื่องอาจค้างหน้าโลโก้${off ? " (Settings ถูกปิด)" : noHome ? " (หาหน้าเริ่มเครื่องไม่เจอ)" : ""} · ถ้าจอค้างโลโก้นานเกิน 3 นาที กด 🛠 ซ่อมเครื่องค้างโลโก้ (แท็บ เครื่อง > การ์ดล็อก)`);
+  return !!(off || noHome || focus === "-");
 }
 /** Switch Settings back on every way, every Settings screen, and any switched-off home app; the caller restarts */
 async function fixBootDevice(d) {
@@ -1720,6 +1721,21 @@ async function bootFix() {
   }));
   renderHistory(); renderToday();
   log("ซ่อมแล้วสั่งรีสตาร์ต รอเครื่องเปิดเสร็จ (1-2 นาที) เว็บจะเชื่อมต่อให้เอง");
+}
+/** Auto button (only when pressed, never on connect): check each chosen device, repair + restart only those that look stuck */
+async function bootAuto() {
+  const ts = targets();
+  if (!(await confirmBox(`ออโต้: ตรวจแล้วซ่อมเครื่องค้างโลโก้ ${devWord(ts)}?\n• ตรวจทีละเครื่อง · เครื่องที่ดูเหมือนค้างเท่านั้นที่จะถูกซ่อม (เปิด Settings คืน + รีสตาร์ต)\n• เครื่องปกติไม่แตะต้อง · ไม่ลบข้อมูล`))) return false;
+  if (!(await auth.guard("unlock", ts.map(label).join(", ")))) return false;
+  let fixed = 0;
+  await Promise.all(ts.map(async (d) => {
+    if (!(await checkBoot(d).catch(() => false))) { log(`${label(d)}: ไม่พบอาการค้าง · ไม่ได้ทำอะไร`); return; }
+    await fixBootDevice(d);
+    st.addHistory({ serial: d.serial, model: d.info.model, action: "ซ่อมเครื่องค้างโลโก้", how: "ออโต้ (กดปุ่ม)", files: 0, freedKb: 0 });
+    await rebootNow(d); fixed++;
+  }));
+  renderHistory(); renderToday();
+  log(fixed ? `ซ่อม ${fixed} เครื่องแล้วสั่งรีสตาร์ต รอเครื่องเปิดเสร็จ (1-2 นาที) เว็บจะเชื่อมต่อให้เอง` : "ไม่มีเครื่องที่ค้าง");
 }
 async function readLockState(d) {
   await repairHome(d).catch(() => {});
@@ -3739,6 +3755,7 @@ const actions = {
   suspendOnly: () => run("พัก Settings อย่างเดียว", () => suspendOnly(false)),
   relockReboot: () => run("รีสตาร์ต แล้วล็อกกลับ", relockReboot),
   bootFix: () => run("ซ่อมเครื่องค้างโลโก้", bootFix),
+  bootAuto: () => run("ออโต้ ตรวจแล้วซ่อมเครื่องค้างโลโก้", bootAuto),
   nameDev: () => { const d = cardDev && !cardDev.closed ? cardDev : devices.get(selected); if (d) nameDevice(d); },
   findDev: () => run("หาเครื่อง", async (job) => {
     const d = cardDev && !cardDev.closed ? cardDev : cur();

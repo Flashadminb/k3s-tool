@@ -2656,7 +2656,14 @@ async function ilauncherExit(d) {
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
   let nodes = [];
   for (let i = 0; i < 3; i++) { nodes = await screen(); if (nodes.some((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc))) break; await sleep(800); }
-  const ex = nodes.find((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc));
+  let ex = nodes.find((n) => /exit\s*i?launcher|ออกจาก\s*ilauncher/i.test(n.text + " " + n.desc));
+  if (!ex) {
+    // the menu (K3S photo 2026-12-20): Add Application to Desktop · iLauncher Settings · Configuration Import/Export
+    // · Exit iLauncher, one under the other. When the last row's name is not read, it sits one row below Configuration.
+    const row = (re) => nodes.find((n) => re.test(n.text + " " + n.desc) && n.w > 0);
+    const set = row(/ilauncher\s*settings/i), conf = row(/configuration|import\s*\/?\s*export/i);
+    if (set && conf && conf.y > set.y) ex = { x: set.x, y: Math.round(conf.y + (conf.y - set.y)), text: "(แถวใต้ Configuration)" };
+  }
   if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กดที่เครื่องเอง"); }
   // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
   say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);

@@ -2679,49 +2679,84 @@ async function ilauncherExit(d) {
   return top;
 }
 /**
- * "สอนจุดแตะ": a person taps the device by hand until the password box opens. Meanwhile the page records the touches
- * (getevent, read only) and reads the screen; when the box shows it keeps where, how many and how fast the taps were
- * for this screen size (shared setting "ilTeach"), then goes on to type the code itself.
+ * "สอนจุดแตะ" (owner 2026-12-20: "I tap, you watch and copy"): the person does the whole thing on the device by hand:
+ * taps until the password box opens, types the code on the keypad, presses Confirm, then Exit iLauncher. The page only
+ * watches: the touches (getevent, read only) and, every moment, whether the box / the menu is on screen. It keeps, per
+ * screen size (shared setting "ilTeach"):
+ *   open  — where, how many and how fast the taps that opened the box were
+ *   ok    — where Confirm was pressed (used only when the button's name cannot be read)
+ *   after — every tap after the box closed (Exit iLauncher and anything after), with the wait before it
+ * Nothing typed is kept: key presses are not recorded, and taps while the box is open (field, on-screen keyboard)
+ * are dropped except the last one (Confirm).
  */
-async function learnIlTaps(d, W, H, has, say) {
+async function teachIl(d) {
+  const say = (t) => log(`${label(d)}: สอนจุดแตะ · ${t}`);
+  const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
+  const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
   const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
   const mx = parseInt((caps.match(/ABS_MT_POSITION_X[^\n]*max (\d+)/) || [])[1], 10);
   const my = parseInt((caps.match(/ABS_MT_POSITION_Y[^\n]*max (\d+)/) || [])[1], 10);
   if (!mx || !my) throw new Error("อ่านจอสัมผัสของเครื่องนี้ไม่ได้ · สอนจุดแตะไม่ได้");
   const sx = W / (mx + 1), sy = H / (my + 1), f = "/data/local/tmp/idt-ilev.txt";
+  const isBox = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && ns.some((n) => /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i.test(n.text)));
+  const isMenu = (ns) => ns.some((n) => /exit\s*i?launcher|configuration|add application/i.test(n.text + " " + n.desc));
   const pid = (await d.sh(`rm -f ${f}; getevent -lt > ${f} 2>/dev/null & echo $!`)).out.trim();
-  setStatus(d, { title: "จิ้มที่เครื่องจนกล่องรหัสขึ้น แล้วหยุด", big: "👆" });
-  say("เริ่มจำ: จิ้มที่เครื่องเองจนกล่องใส่รหัสขึ้น แล้วหยุดจิ้ม (รอได้ 1 นาที)");
-  const taps = [];
-  let nodes = [], seen = 0, x = 0, y = 0, down = false;
-  const until = Date.now() + 60000;
+  setStatus(d, { title: "ทำที่เครื่องเองจนจบ · เว็บกำลังดู", big: "👆" });
+  say("เริ่มดู: ทำที่เครื่องเองจนจบ (จิ้มเปิดกล่อง → พิมพ์รหัส → Confirm → Exit iLauncher) · หลังกล่องขึ้น แต่ละขั้นเว้นสัก 2 วิ · รอได้ 2 นาที");
+  const taps = [], states = [];
+  let seen = 0, x = 0, y = 0, down = false, boxSeen = false, quiet = 0;
+  const until = Date.now() + 120000;
   try {
     while (Date.now() < until) {
-      await sleep(700);
-      nodes = await readScreen(d);
+      await sleep(500);
+      const nodes = await readScreen(d);
+      const r = (await d.sh(`cat /proc/uptime; dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'`)).out;
+      const u = parseFloat(r), top = (r.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+      const st1 = { u, box: isBox(nodes), menu: isMenu(nodes), home: /ilauncher/i.test(top) };
+      if (nodes.length) states.push(st1);
+      if (st1.box) boxSeen = true;
       const ev = (await d.sh(`cat ${f} 2>/dev/null`)).out.split("\n");
+      const before = taps.length;
       for (const line of ev.slice(seen)) {
         const m = line.match(/^\[\s*([\d.]+)\].*?(ABS_MT_POSITION_X|ABS_MT_POSITION_Y|BTN_TOUCH|ABS_MT_TRACKING_ID)\s+(\w+)/);
         if (!m) continue;
         if (m[2] === "ABS_MT_POSITION_X") x = parseInt(m[3], 16) * sx;
         else if (m[2] === "ABS_MT_POSITION_Y") y = parseInt(m[3], 16) * sy;
         else if ((m[2] === "BTN_TOUCH" && m[3] === "DOWN") || (m[2] === "ABS_MT_TRACKING_ID" && m[3] !== "ffffffff")) down = true;
-        else if (down) { down = false; taps.push({ x, y, t: +m[1] }); }
+        else if (down) { down = false; taps.push({ x: Math.round(x), y: Math.round(y), t: +m[1] }); }
       }
       seen = Math.max(0, ev.length - 1);
-      if (has(nodes)) break;
+      // done: iLauncher left the front after the box was used, or 8 s with no tap once the box has come and gone
+      if (boxSeen && !st1.box && top && !st1.home) break;
+      quiet = taps.length > before ? 0 : quiet + 1;
+      if (boxSeen && !st1.box && quiet >= 6) break;
     }
   } finally { await d.sh(`kill ${parseInt(pid, 10) || 0} 2>/dev/null; rm -f ${f}`).catch(() => {}); }
-  if (!has(nodes)) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอภายใน 1 นาที · ลองสอนใหม่");
-  if (taps.length < 2) throw new Error("กล่องรหัสขึ้นแล้ว แต่จับการจิ้มไม่ได้ · พิมพ์รหัสที่เครื่องเอง");
+  if (!boxSeen) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วเว็บยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอ · ลองสอนใหม่");
+  // the box's time on screen, from the screen reads (each read is taken just before its uptime)
+  const firstBox = states.find((q) => q.box), lastBox = [...states].reverse().find((q) => q.box);
+  const gone = states.find((q) => q.u > lastBox.u && !q.box);
+  // opening taps: the leading run of quick taps (less than 1.5 s apart)
+  let k = 0;
+  while (k < taps.length && taps[k].t < firstBox.u && (k === 0 || taps[k].t - taps[k - 1].t < 1.5)) k++;
+  const open = taps.slice(0, k);
+  if (open.length < 2) throw new Error("จับการจิ้มเปิดกล่องไม่ได้ · ลองสอนใหม่ (จิ้มที่จอ ไม่ใช่ปุ่มตัวเครื่อง)");
+  const rest = taps.slice(k);
+  const inBox = rest.filter((p) => !gone || p.t < gone.u), after = rest.filter((p) => gone && p.t >= gone.u);
   const mid = (a) => a.slice().sort((p, q) => p - q)[Math.floor(a.length / 2)];
-  const gaps = taps.slice(1).map((p, i) => p.t - taps[i].t);
-  const t = { x: Math.round(mid(taps.map((p) => p.x))), y: Math.round(mid(taps.map((p) => p.y))), n: taps.length, gap: +mid(gaps).toFixed(2) };
+  const gaps = open.slice(1).map((p, i) => p.t - open[i].t);
+  const ok = inBox.length ? inBox[inBox.length - 1] : null;
+  const t = {
+    open: { x: Math.round(mid(open.map((p) => p.x))), y: Math.round(mid(open.map((p) => p.y))), n: open.length, gap: +mid(gaps).toFixed(2) },
+    ok: ok ? { x: ok.x, y: ok.y } : null,
+    after: after.map((p, i) => ({ x: p.x, y: p.y, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : (ok ? ok.t : p.t - 2)))).toFixed(1) })),
+    at: new Date().toISOString().slice(0, 10)
+  };
   st.save("ilTeach", { ...st.load("ilTeach", {}), [W + "x" + H]: t });
-  say(`จำแล้ว (จอ ${W}x${H}): แตะที่ ${t.x},${t.y} · ${t.n} ครั้ง · ห่างกันราว ${t.gap} วิ · ครั้งหน้าเว็บแตะเอง`);
-  return nodes;
+  say(`จำแล้ว (จอ ${W}x${H}) · เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ · Confirm: ${ok ? ok.x + "," + ok.y : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
+  return t;
 }
-async function ilauncherAdvanced(d, pass, teach = false) {
+async function ilauncherAdvanced(d, pass) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
   // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
@@ -2733,11 +2768,10 @@ async function ilauncherAdvanced(d, pass, teach = false) {
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    const taught = st.load("ilTeach", {})[W + "x" + H];
-    if (teach) nodes = await learnIlTaps(d, W, H, has, say);
-    else if (taught) {
-      // the spot, count and pace a person showed on this screen size ("สอนจุดแตะ"): only that many taps, so none
-      // lands after the box opens (a tap outside the box closes it)
+    const taught = (st.load("ilTeach", {})[W + "x" + H] || {}).open;
+    if (taught) {
+      // the spot, count and pace the person showed ("สอนจุดแตะ"): only that many taps, so none lands after the box
+      // opens (a tap outside the box closes it)
       const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
       say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
       for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
@@ -2746,6 +2780,8 @@ async function ilauncherAdvanced(d, pass, teach = false) {
         nodes = await screen();
         say(`แตะ ${n} ครั้ง · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
         if (has(nodes)) break;
+        // a single slow tap on the clock opens Date & time: go back to the home screen and try the next count
+        if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { say("เปิดหน้า Date & time · กดกลับ"); await d.sh("input keyevent 4"); await sleep(800); }
         await sleep(2500);
       }
       if (!has(nodes)) throw new Error("แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น · กด สอนจุดแตะ ใหม่อีกครั้ง");
@@ -2780,7 +2816,9 @@ async function ilauncherAdvanced(d, pass, teach = false) {
   // the keyboard pushes the box up: find Confirm again where it is now (the old spot may be Cancel or outside)
   nodes = await screen();
   if (!has(nodes)) throw new Error("หน้าใส่รหัสปิดไปเองระหว่างพิมพ์ · ลองใหม่อีกครั้ง");
-  const ok = btn(nodes, /^(confirm|ยืนยัน|ok|ตกลง)$/i);
+  const sz2 = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
+  const okT = sz2 && (st.load("ilTeach", {})[sz2[1] + "x" + sz2[2]] || {}).ok;
+  const ok = btn(nodes, /^(confirm|ยืนยัน|ok|ตกลง)$/i) || (okT && { ...okT, text: "Confirm (จุดที่สอน)" });
   say(ok ? `พิมพ์รหัสแล้ว กด ${ok.text} ที่ ${ok.x},${ok.y}` : "พิมพ์รหัสแล้ว ไม่เจอปุ่ม Confirm จึงกด Enter");
   await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
   await sleep(1800);
@@ -2788,22 +2826,50 @@ async function ilauncherAdvanced(d, pass, teach = false) {
   if (has(after)) { await d.sh("input keyevent 4"); throw new Error("กด Confirm แล้วหน้าใส่รหัสยังอยู่: รหัสอาจไม่ถูก (ไม่ลองซ้ำ กันเครื่องล็อก)"); }
   return [...new Set(after.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · ");
 }
-const ilGo = (teach) => run(teach ? "สอนจุดแตะ iLauncher" : "เข้าตั้งค่าขั้นสูง iLauncher", async () => {
+/** Replay the taps the person made after the box closed (Exit iLauncher …), each after its wait */
+async function ilAfterTaps(d, after) {
+  for (const p of after) {
+    await sleep(p.wait * 1000);
+    log(`${label(d)}: iLauncher · แตะตามที่สอน ${p.x},${p.y}`);
+    await d.sh(`input tap ${p.x} ${p.y}`);
+  }
+  await sleep(1800);
+  const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";
+  log(`${label(d)}: iLauncher · หลังแตะตามที่สอน หน้าจอ: ${top}`);
+}
+const ilTeachRun = () => run("สอนจุดแตะ iLauncher", async () => {
+  const d = targets()[0];
+  if (!d) return false;
+  setStatus(d, { title: "สอนจุดแตะ: ทำที่เครื่องเอง", big: "👆" });
+  try {
+    const t = await teachIl(d);
+    setStatus(d, { title: "จำจุดแตะแล้ว", big: "✓", done: true });
+    $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: `✓ จำแล้ว · เปิดกล่อง ${t.open.n} ครั้ง · หลัง Confirm ${t.after.length} จุด` })));
+  } catch (e) {
+    if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
+    setStatus(d, { title: "สอนไม่สำเร็จ", err: true, done: true });
+    $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + e.message })));
+    throw e;
+  }
+}, "UNKNOWN");
+const ilGo = () => run("เข้าตั้งค่าขั้นสูง iLauncher", async () => {
   const typed = $("ilPass").value.trim();
   const pass = typed || ilToday();
   if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
   if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
-  const ts = teach ? targets().slice(0, 1) : targets(), fails = [], rows = [];
+  const ts = targets(), fails = [], rows = [];
   const doExit = $("ilExit").checked;
   let entered = 0;
   $("ilResult").replaceChildren();
   await Promise.all(ts.map(async (d) => {
-    setStatus(d, { title: teach ? "สอนจุดแตะ: จิ้มที่เครื่อง" : "เปิดหน้าใส่รหัส iLauncher", big: "…" });
+    setStatus(d, { title: "เปิดหน้าใส่รหัส iLauncher", big: "…" });
     try {
-      const seen = await ilauncherAdvanced(d, pass, teach);
+      const seen = await ilauncherAdvanced(d, pass);
       log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
       entered++;
-      if (doExit) await ilauncherExit(d);
+      const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
+      const after = ((sz && st.load("ilTeach", {})[sz[1] + "x" + sz[2]]) || {}).after || [];
+      if (doExit) await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d));
       setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
       rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: doExit ? "✓ ออกจาก iLauncher แล้ว" : "✓ เข้าได้" })));
     } catch (e) {
@@ -3695,8 +3761,8 @@ const actions = {
     if (!(await confirmBox("ล้างรหัส iLauncher ที่บันทึกไว้ทั้งหมด?"))) return;
     st.save("ilPw", {}); renderIl(); log("ล้างรหัส iLauncher แล้ว");
   },
-  ilAdvanced: () => ilGo(false),
-  ilTeach: () => ilGo(true),
+  ilAdvanced: () => ilGo(),
+  ilTeach: () => ilTeachRun(),
   // connecting a new device never locks or marks the devices already on the stage
   connect: () => run("เชื่อมต่อเครื่องใหม่", connectNew, null, { free: true }),
   knownAll: () => { $("knownAll").hidden = true; return autoConnect(true); },

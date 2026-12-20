@@ -2,7 +2,12 @@
 chcp 65001 >nul
 title IDATA TOOLS - ADB bridge
 cd /d "%~dp0"
+where node >nul 2>nul
+if errorlevel 1 goto nonode
 node adb-bridge.mjs
 echo.
-echo ถ้าขึ้นว่า node ไม่รู้จัก ให้ติดตั้ง Node.js (https://nodejs.org) ก่อน
+pause
+exit /b
+:nonode
+echo Node.js was not found. Install it from https://nodejs.org then open this file again.
 pause

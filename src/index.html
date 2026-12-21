@@ -336,26 +336,64 @@ body:not(.role-admin) .owner-only{display:none!important}
 #busy{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:15;padding:12px 22px;border-radius:22px;white-space:pre-line;text-align:center;max-width:92vw;font:600 17px/1.3 var(--body);background:rgba(10,14,26,.92);border:1px solid var(--line-2);box-shadow:0 12px 30px -10px rgba(0,0,0,.8)}
 
 
-/* ---------- Wi-Fi: its own page (header switch 🛠 เครื่องมือ ⇄ 📍 Tracker ⇄ 📶 Wi-Fi) ---------- */
-body.mode-wifi .modesw button[data-mode=wifi].on{background:linear-gradient(135deg,#0ea5a4,#2563eb);color:#fff}
+/* ---------- Wi-Fi: its own page, cyber style (header switch 🛠 เครื่องมือ ⇄ 📍 Tracker ⇄ 📶 Wi-Fi) ---------- */
+body.mode-wifi .modesw button[data-mode=wifi].on{background:linear-gradient(135deg,#0ea5a4,#2563eb);color:#fff;box-shadow:0 0 14px rgba(34,230,255,.5)}
 #wifiApp{display:none;grid-row:2 / 4;min-height:0;overflow:auto}
 body.mode-wifi #wifiApp{display:block}
 body.mode-wifi main,body.mode-wifi .dock,body.mode-wifi .tabs,body.mode-wifi .flash-link{display:none}
 body.mode-wifi .top{justify-content:space-between}
 body.mode-wifi .brand{color:#7ee6e0}
-.wf{max-width:760px;margin:0 auto;padding-bottom:24px;color:var(--tx)}
-.wf .wcard{background:rgba(13,18,32,.85);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
-.wf h2{font-size:17px;margin:0 0 8px;display:flex;align-items:center;gap:10px}
-.wf .wnote{font-size:14px;color:var(--mut);line-height:1.6;margin:4px 0}
-.wf .wpill{font-size:12px;border-radius:10px;padding:2px 10px;font-weight:600}
-.wf .wpill.ok{background:rgba(111,212,154,.14);color:#6fd49a}.wf .wpill.wn{background:rgba(242,193,78,.14);color:#f2c14e}.wf .wpill.bd{background:rgba(255,122,107,.14);color:#ff7a6b}
-.wf .wrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.wf .wrow input[type=text],.wf .wrow input[type=password]{min-height:0;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0f1c;color:var(--tx);font:15px var(--body);width:230px}
-.wf .wdev{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px}
-.wf .wdev input{width:20px;height:20px;flex:none}
-.wf .wdev .sp{flex:1;min-width:0}.wf .wdev b{font-size:16px}.wf .wdev .wnote{margin:0;font-size:13px}
-.wf .wwarn{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);color:#f2c14e;font-size:14px;line-height:1.6}
-.wf a{color:var(--gold)}
+.wfx{--cy:#22e6ff;--mg:#ff2bd6;--lime:#b6ff3b;--wl:rgba(34,230,255,.28);--mu:#8aa3c2;max-width:1500px;margin:0 auto;padding-bottom:22px;color:#e8f4ff}
+.wfx button{min-height:0;border:1px solid var(--wl);background:rgba(34,230,255,.07);color:#e8f4ff;border-radius:12px;padding:8px 13px;font:600 14px var(--body);cursor:pointer}
+.wfx button.go{border-color:var(--cy);color:var(--cy);box-shadow:0 0 12px rgba(34,230,255,.35)}.wfx button.red{border-color:var(--mg);color:var(--mg);box-shadow:0 0 12px rgba(255,43,214,.3)}.wfx button.lime{border-color:var(--lime);color:var(--lime);box-shadow:0 0 12px rgba(182,255,59,.3)}
+.wfx .wpill{font-size:12px;border-radius:12px;padding:3px 11px;font-weight:600;border:1px solid}
+.wfx .wpill.ok{color:var(--lime);border-color:var(--lime)}.wfx .wpill.wn{color:#ffd24a;border-color:#ffd24a}.wfx .wpill.bd{color:#ff7a6b;border-color:#ff7a6b}
+.wfx .wnote{font-size:13px;color:var(--mu);line-height:1.6}
+.wfbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.wfstage{position:relative;display:grid;grid-template-columns:minmax(260px,340px) minmax(120px,1fr) minmax(300px,430px);gap:18px;min-height:520px;padding:16px;border:1px solid var(--wl);border-radius:22px;background:radial-gradient(900px 500px at 50% 40%,rgba(34,230,255,.09),transparent 60%),rgba(3,6,14,.7)}
+.wfnet{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.wfnet .fl{fill:none;stroke:var(--cy);stroke-width:2;stroke-dasharray:6 10;animation:wfdash 1.4s linear infinite;filter:drop-shadow(0 0 4px var(--cy));opacity:.8}
+.wfnet .fl.del{stroke:var(--mg);filter:drop-shadow(0 0 5px var(--mg));animation-duration:.5s;stroke-width:2.6}.wfnet .fl.unlock{stroke:var(--lime);filter:drop-shadow(0 0 5px var(--lime));animation-duration:.6s}
+.wfnet .fl.work{animation-duration:.7s}.wfnet .fl.off{stroke:#3a4a63;filter:none;animation:none;stroke-dasharray:3 9;opacity:.6}
+@keyframes wfdash{to{stroke-dashoffset:-32}}
+.wflist{position:relative;z-index:1;display:grid;gap:8px;align-content:start;max-height:640px;overflow:auto;padding-right:4px}
+.wfdev{display:flex;gap:11px;align-items:center;min-height:62px;border:1px solid var(--wl);border-radius:14px;padding:7px 11px;background:rgba(6,12,26,.88);cursor:pointer;transition:box-shadow .15s,border-color .15s}
+.wfdev:hover{border-color:var(--cy)}.wfdev.sel{border-color:var(--cy);box-shadow:0 0 16px rgba(34,230,255,.45);background:rgba(10,30,50,.9)}
+.wfdev.off{opacity:.55;border-style:dashed;cursor:default}
+.wfdev .pda{width:22px;height:38px;flex:none;border:2px solid var(--cy);border-radius:6px;box-shadow:0 0 10px rgba(34,230,255,.7);position:relative}
+.wfdev .pda:before{content:"";position:absolute;inset:4px 3px 10px;border:1px solid var(--cy);border-radius:2px;background:repeating-linear-gradient(0deg,rgba(34,230,255,.3) 0 2px,transparent 2px 5px)}
+.wfdev.off .pda{border-color:#3a4a63;box-shadow:none}.wfdev.off .pda:before{border-color:#3a4a63;background:none}
+.wfdev.del .pda{border-color:var(--mg);box-shadow:0 0 10px var(--mg)}.wfdev.del .pda:before{border-color:var(--mg)}
+.wfdev.unlock .pda{border-color:var(--lime);box-shadow:0 0 10px var(--lime)}.wfdev.unlock .pda:before{border-color:var(--lime)}
+.wfdev .tx{flex:1;min-width:0}.wfdev .nm{display:flex;gap:6px;align-items:center;font-weight:700;font-size:15px}.wfdev .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wfdev .nm i{font-style:normal;font-size:11px;color:var(--mu);border:1px solid var(--wl);border-radius:7px;padding:0 6px;cursor:pointer;flex:none}
+.wfdev .mt{font-size:12px;color:var(--mu)}.wfdev .st{font-size:12px;color:var(--cy)}.wfdev.del .st{color:var(--mg)}.wfdev.unlock .st{color:var(--lime)}
+.wfdev .wfb{flex:none;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;font-size:12px;background:linear-gradient(135deg,#0ea5a4,#2563eb);box-shadow:0 0 8px rgba(34,230,255,.7)}.wfdev.off .wfb{background:#26334a;box-shadow:none}
+.wfdev .pg{height:3px;border-radius:3px;background:#101a30;margin-top:4px;overflow:hidden}.wfdev .pg u{display:block;height:100%;background:var(--cy);box-shadow:0 0 6px var(--cy)}.wfdev.del .pg u{background:var(--mg);box-shadow:0 0 6px var(--mg)}.wfdev.unlock .pg u{background:var(--lime)}
+.wftarget{position:relative;z-index:1;align-self:center;justify-self:center;width:210px;min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px solid var(--wl);border-radius:26px;background:rgba(6,12,26,.9);padding:14px;transition:box-shadow .2s,border-color .2s}
+.wftarget .ic{color:var(--cy);filter:drop-shadow(0 0 12px var(--cy))}.wftarget b{margin-top:6px;font-size:17px;color:var(--cy)}.wftarget small{color:var(--mu);font-size:12px}
+.wftarget.del{border-color:var(--mg);box-shadow:0 0 30px rgba(255,43,214,.4)}.wftarget.del .ic,.wftarget.del b{color:var(--mg);filter:drop-shadow(0 0 12px var(--mg))}
+.wftarget.unlock{border-color:var(--lime);box-shadow:0 0 30px rgba(182,255,59,.35)}.wftarget.unlock .ic,.wftarget.unlock b{color:var(--lime);filter:drop-shadow(0 0 12px var(--lime))}
+.wfdetail{position:relative;z-index:1;display:grid;gap:12px;align-content:start;max-height:640px;overflow:auto}
+.wfdetail .hint{border:1px dashed var(--wl);border-radius:16px;padding:22px;text-align:center;color:var(--mu);font-size:14px}
+.wfcard{border:1px solid var(--wl);border-radius:16px;padding:14px;background:rgba(6,12,26,.92);box-shadow:0 0 18px rgba(34,230,255,.12)}
+.wfcard h3{margin:0 0 2px;font-size:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wfcard h3 .wfb{font-size:12px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#0ea5a4,#2563eb)}
+.wfcard .sub{font-size:12px;color:var(--mu);margin-bottom:8px}
+.wfcard .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;margin-top:8px}.wfcard .kv span{color:var(--mu)}.wfcard .kv b{font-weight:600;text-align:right;word-break:break-all}
+.wfcard .bar{height:6px;border-radius:4px;background:#101a30;overflow:hidden;margin:6px 0 2px}.wfcard .bar u{display:block;height:100%;background:linear-gradient(90deg,var(--cy),var(--lime))}.wfcard .bar.warn u{background:#ffd24a}.wfcard .bar.bad u{background:#ff5a5a}
+.wfcard .big{font-size:22px;font-weight:800;color:var(--cy)}
+.wfcard .files{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.wfcard .files div{border:1px solid var(--wl);border-radius:10px;padding:6px 8px;font-size:11px;color:var(--mu)}.wfcard .files b{display:block;font-size:15px;color:#e8f4ff}.wfcard .files .f b{color:#ffd24a}
+.wfcard .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.wfcard .acts button{padding:6px 11px;font-size:13px}
+.wfcard .now{margin-top:8px;font-size:13px;color:var(--mg)}
+.wfdock{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:12px 18px;border:1px solid var(--wl);border-radius:18px;background:rgba(4,8,18,.85);box-shadow:0 0 22px rgba(34,230,255,.1)}
+.wfstat{min-width:140px}.wfstat b{display:block;font-size:22px;color:var(--cy);text-shadow:0 0 10px rgba(34,230,255,.5)}.wfstat.w b{color:#ffd24a;text-shadow:0 0 10px rgba(255,210,74,.4)}.wfstat small,.wfstat span{font-size:12px;color:var(--mu)}.wfstat span{display:block}
+.wfx .wwarn{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);color:#f2c14e;font-size:14px;line-height:1.6}
+.wfx .wcard{background:rgba(13,18,32,.85);border:1px solid var(--wl);border-radius:18px;padding:16px;margin-top:14px}
+.wfx .wcard h2{font-size:17px;margin:0 0 8px}
+.wfx .wrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.wfx .wrow input{min-height:0;padding:9px 12px;border-radius:10px;border:1px solid var(--wl);background:#0a0f1c;color:#e8f4ff;font:15px var(--body);width:230px}
+.wfx a{color:var(--cy)}.wfx code{background:#161d30;padding:1px 6px;border-radius:6px}
+@media(max-width:1000px){.wfstage{grid-template-columns:1fr}.wfnet,.wftarget{display:none}}
 
 /* ---------- Tracker: its own page (header switch 🛠 เครื่องมือ ⇄ 📍 Tracker) ---------- */
 .modesw{display:inline-flex;padding:3px;border-radius:14px;background:rgba(13,18,32,.8);border:1px solid var(--line);white-space:nowrap}
@@ -1212,30 +1250,43 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     </aside>
   </main>
 
-  <section id="wifiApp" aria-label="IDATA Wi-Fi"><div class="wf">
-    <div class="wcard">
-      <h2>ตัวกลางบนคอม <span class="wpill wn" id="wfBridge">กำลังตรวจ</span></h2>
-      <div class="wnote" id="wfBridgeNote">เว็บต่อ Wi-Fi เข้าเครื่องตรงๆ ไม่ได้ ต้องมีโปรแกรมตัวกลางเล็กๆ เปิดค้างไว้บนคอมนี้</div>
-      <div class="wrow" id="wfBridgeAct" hidden>
-        <a href="/wifi/adb-bridge.cmd" download><button type="button">⬇ โหลด adb-bridge.cmd</button></a><a href="/wifi/adb-bridge.mjs" download><button type="button">⬇ โหลด adb-bridge.mjs</button></a><button data-act="wifiRefresh">🔄 ลองใหม่</button>
-      </div>
-      <div class="wnote" id="wfBridgeHow" hidden>วิธี: โหลดทั้ง 2 ไฟล์ไปวางในโฟลเดอร์ <b>platform-tools</b> (ที่มี adb.exe) แล้วดับเบิลคลิก adb-bridge.cmd · ต้องลง Node.js ไว้ก่อน · เปิดหน้าต่างค้างไว้ตอนใช้งาน</div>
+  <section id="wifiApp" aria-label="IDATA Wi-Fi"><div class="wfx">
+    <div class="wfbar">
+      <span class="wpill wn" id="wfBridge">กำลังตรวจ</span><span class="wnote" id="wfBridgeNote"></span>
+      <span class="wpill ok" id="wfSum" hidden></span>
+      <span style="flex:1"></span>
+      <button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiSetup">＋ จับคู่ / ตัวกลาง</button>
     </div>
-    <div class="wcard">
-      <h2>เครื่องที่ต่อผ่าน Wi-Fi <span class="wpill ok" id="wfSum"></span></h2>
-      <div id="wfList"></div>
-      <div class="wrow">
-        <button class="red" data-act="wifiDelAll">🗑 ลบทั้งหมด (ที่ติ๊ก)</button><button data-act="wifiDelSuccess">ลบรูป success</button><button data-act="wifiUnlock">🔓 ปลดล็อก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button>
-      </div>
-      <div class="wwarn">รีสตาร์ตเครื่อง หรือ Wi-Fi หลุด Wireless debugging จะปิดเอง ต้องไปเปิดที่เครื่องอีกรอบ · ยืนยันและรหัสผ่านก่อนลบเหมือนหน้าเครื่องมือ</div>
+    <div class="wfstage" id="wfStage">
+      <svg class="wfnet" id="wfNet" aria-hidden="true"></svg>
+      <div class="wflist" id="wfList"></div>
+      <div class="wftarget" id="wfTarget"></div>
+      <div class="wfdetail" id="wfDetail"></div>
     </div>
-    <div class="wcard">
-      <h2>จับคู่เครื่องใหม่ <span class="wnote" style="margin:0">ครั้งแรกครั้งเดียว</span></h2>
-      <div class="wnote">ที่เครื่อง: ตัวเลือกสำหรับนักพัฒนา › Wireless debugging › เปิด › แตะ <b>จับคู่อุปกรณ์ด้วยรหัสการจับคู่</b> แล้วกรอกตามที่เครื่องแสดง</div>
-      <div class="wrow"><input type="text" id="wfAddr" placeholder="IP:พอร์ตจับคู่ เช่น 10.21.120.45:38211" autocomplete="off"><input type="text" id="wfCode" inputmode="numeric" maxlength="6" placeholder="รหัส 6 หลัก" autocomplete="off"><button data-act="wifiPair">จับคู่</button></div>
-      <div class="wnote" style="margin-top:12px">จับคู่แล้วเครื่องมักขึ้นในรายการเอง ถ้าไม่ขึ้น กรอก <b>IP:พอร์ต</b> ที่หน้า Wireless debugging (ตัวบน ไม่ใช่พอร์ตจับคู่)</div>
-      <div class="wrow"><input type="text" id="wfConn" placeholder="IP:พอร์ต เช่น 10.21.120.45:37615" autocomplete="off"><button data-act="wifiConnect">ต่อ</button></div>
-      <div class="wwarn" id="wfMsg" hidden></div>
+    <div class="wfdock">
+      <div class="wfstat"><span id="wfScope">-</span><b id="wfCS">-</b><small>รูปที่ส่งแล้ว (success)</small></div>
+      <div class="wfstat"><b id="wfCT">-</b><small>ถังขยะ</small></div>
+      <div class="wfstat w"><b id="wfCF">-</b><small>ยังไม่ส่ง (fail)</small></div>
+      <span style="flex:1"></span>
+      <button data-act="wifiRefreshNums" title="นับไฟล์ใหม่">🔄</button>
+      <button class="go" data-act="wifiDelSuccess">ลบรูปที่ส่งแล้ว</button><button data-act="wifiDelTrash">ล้างถังขยะ</button><button class="lime" data-act="wifiUnlock">🔓 ปลดล็อก</button><button class="red" data-act="wifiDelAll">ลบทั้งหมด</button>
+    </div>
+    <div class="wwarn" id="wfMsg" hidden></div>
+    <div class="wfsetup" id="wfSetup" hidden>
+      <div class="wcard">
+        <h2>ตัวกลางบนคอม</h2>
+        <div class="wrow" id="wfBridgeAct" hidden>
+          <a href="/wifi/adb-bridge.cmd" download><button type="button">⬇ โหลด adb-bridge.cmd</button></a><a href="/wifi/adb-bridge.mjs" download><button type="button">⬇ โหลด adb-bridge.mjs</button></a><button data-act="wifiRefresh">🔄 ลองใหม่</button>
+        </div>
+        <div class="wnote" id="wfBridgeHow" hidden>วิธี: โหลดทั้ง 2 ไฟล์ไปวางในโฟลเดอร์ <b>platform-tools</b> (ที่มี adb.exe) แล้วดับเบิลคลิก adb-bridge.cmd · ต้องลง Node.js ไว้ก่อน · เปิดหน้าต่างค้างไว้ตอนใช้งาน · ตัวกลางเปิด adb ซึ่งจะจองสาย USB ไว้ ถ้าจะใช้สายให้ปิดตัวกลางแล้วสั่ง <code>adb kill-server</code></div>
+      </div>
+      <div class="wcard">
+        <h2>จับคู่เครื่องใหม่ <span class="wnote" style="margin:0">ครั้งแรกครั้งเดียว</span></h2>
+        <div class="wnote">ที่เครื่อง: ตัวเลือกสำหรับนักพัฒนา › Wireless debugging › เปิด › แตะ <b>จับคู่อุปกรณ์ด้วยรหัสการจับคู่</b> แล้วกรอกตามที่เครื่องแสดง</div>
+        <div class="wrow"><input type="text" id="wfAddr" placeholder="IP:พอร์ตจับคู่ เช่น 10.21.120.45:38211" autocomplete="off"><input type="text" id="wfCode" inputmode="numeric" maxlength="6" placeholder="รหัส 6 หลัก" autocomplete="off"><button data-act="wifiPair">จับคู่</button></div>
+        <div class="wnote" style="margin-top:12px">จับคู่แล้วเครื่องมักขึ้นในรายการเอง ถ้าไม่ขึ้น กรอก <b>IP:พอร์ต</b> ที่หน้า Wireless debugging (ตัวบน ไม่ใช่พอร์ตจับคู่)</div>
+        <div class="wrow"><input type="text" id="wfConn" placeholder="IP:พอร์ต เช่น 10.21.120.45:37615" autocomplete="off"><button data-act="wifiConnect">ต่อ</button></div>
+      </div>
     </div>
   </div></section>
 

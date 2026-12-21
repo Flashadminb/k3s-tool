@@ -757,6 +757,40 @@ const wide = await page.evaluate(() => document.documentElement.scrollWidth <= 3
   [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > 377 && !e.closest(".tabs")).slice(0, 6).map((e) => e.tagName + "." + e.className + "#" + e.id + ":" + Math.round(e.getBoundingClientRect().right)).join(", "));
 ok(!wide, "no horizontal scroll at phone width " + wide);
 
+console.log("Wi-Fi page: devices on the left, details on the right, jobs on the ticked ones only");
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.evaluate(() => {
+  window.__wifi = [{ serial: "10.0.0.5:5555", state: "device", model: "K3S" }, { serial: "10.0.0.6:5555", state: "device", model: "Q9" }, { serial: "10.0.0.7:5555", state: "offline", model: "" }];
+  window.__wifiMap = { "10.0.0.5:5555": "WIFISERIAL001", "10.0.0.6:5555": "WIFISERIAL002" };
+  document.querySelector("#modeSw button[data-mode=wifi]").click();
+});
+await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length === 2, null, { timeout: 30000 });
+ok(await page.isVisible("#wifiApp") && (await page.textContent("#wfBridge")).includes("เชื่อมแล้ว"), "Wi-Fi page open, bridge shown as connected");
+ok((await page.$$("#wfList .wfdev.off")).length === 1, "the offline device is listed dimmed");
+await page.waitForFunction(() => document.querySelectorAll("#wfDetail .wfcard").length === 2, null, { timeout: 10000 });
+ok(true, "both connected devices are ticked as soon as they connect: two detail cards");
+const card = await page.textContent("#wfDetail");
+ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes("Android") && card.includes("Flash Kit"), "detail card shows serial, IP, Android, Flash Kit");
+await page.click('#wfList .wfdev[data-serial="WIFISERIAL002"]');
+ok((await page.$$("#wfDetail .wfcard")).length === 1, "click a row again: its card goes away, one card left");
+ok((await page.textContent("#wfScope")).includes("1 เครื่อง"), "file numbers at the bottom count the ticked device");
+await page.screenshot({ path: process.env.WIFI_SHOT || join(ROOT, "wifi.png") });
+await click("wifiDelSuccess");
+await page.waitForSelector("#dlg:not([hidden])");
+const dtxt = await page.textContent("#dlgText");
+ok(!dtxt.includes("ทุกเครื่อง"), "delete asks about one device only");
+await page.click("#dlgOk"); await idle();
+ok((await page.textContent("#log")).includes("ลบรูป success เสร็จแล้ว"), "delete on the ticked Wi-Fi device ran");
+await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
+await click("wifiDelAll");
+ok(!(await page.isHidden("#wfMsg")) && (await page.textContent("#wfMsg")).includes("เลือกเครื่อง"), "nothing ticked: asks to pick a device first");
+await click("wifiSetup");
+await page.fill("#wfAddr", "10.0.0.9:40000"); await page.fill("#wfCode", "123456"); await click("wifiPair");
+await page.waitForFunction(() => window.__paired, null, { timeout: 5000 });
+ok((await page.evaluate(() => window.__paired)).join(" ") === "10.0.0.9:40000 123456", "pairing sends address and code to the bridge");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
+ok(!!(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-wifi')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-wifi')), "USB page: Wi-Fi badge only on the Wi-Fi device");
+
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });
 console.log(`\n${pass} passed, ${fail} failed · screenshot ${join(ROOT, "page.png")}`);

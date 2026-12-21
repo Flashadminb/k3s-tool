@@ -3694,7 +3694,7 @@ function trkRegDraw() {
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
-const wifi = { up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 const wifiDevs = () => [...devices.values()].filter((d) => d.via === "wifi" && !d.closed);
 async function wifiLoad(autoConnect) {
   if (wifi.loading) return;
@@ -3722,42 +3722,147 @@ async function wfOpen(addr) {
     else wfSay("ต่อ " + addr + " ผ่าน Wi-Fi ไม่สำเร็จ: " + (e.message || e), true);
   } finally { wifi.busy.delete(addr); wifiDraw(); }
 }
-function wifiDraw() {
+const WF_ICON = {
+  pc: '<svg viewBox="0 0 64 64" width="88" height="88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="12" width="48" height="32" rx="4"/><path d="M22 54h20M32 44v10M20 24l6 6-6 6M30 36h12"/></svg>',
+  trash: '<svg viewBox="0 0 64 64" width="88" height="88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18h36M26 18v-5h12v5M18 18l3 36h22l3-36M27 27v20M32 27v20M37 27v20"/></svg>',
+  lock: '<svg viewBox="0 0 64 64" width="88" height="88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="28" width="36" height="26" rx="5"/><path d="M22 28v-8a10 10 0 0 1 20 0v8M32 38v8"/></svg>',
+  work: '<svg viewBox="0 0 64 64" width="88" height="88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="9"/><path d="M32 8v8M32 48v8M8 32h8M48 32h8M15 15l6 6M43 43l6 6M49 15l-6 6M21 43l-6 6"/></svg>'
+};
+// what a device is doing, from the name of its running job: del (delete) · unlock · work (anything else) · "" idle
+const wfKind = (d) => (!d.busy ? "" : /ลบ|ล้าง/.test(d.busy) ? "del" : /ปลดล็อก/.test(d.busy) ? "unlock" : "work");
+let wfSig = "";
+function wifiDraw(force) {
   if (!$("wfList")) return;
   const pill = $("wfBridge");
   pill.className = "wpill " + (wifi.up === null ? "wn" : wifi.up ? "ok" : "bd");
-  pill.textContent = wifi.up === null ? "กำลังตรวจ" : wifi.up ? "เชื่อมแล้ว" : "ยังไม่เจอ";
+  pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfBridgeAct").hidden = $("wfBridgeHow").hidden = wifi.up !== false;
-  $("wfBridgeNote").textContent = wifi.up === false ? "ไม่เจอตัวกลางบนคอมนี้ · เปิดตัวกลางแล้วกด ลองใหม่" : wifi.up ? "ADB server พร้อม · เครื่องที่จับคู่แล้วและอยู่ Wi-Fi วงเดียวกับคอมนี้จะขึ้นเอง" : "";
+  $("wfSetup").hidden = !(wifi.setupOpen || wifi.up === false);
+  $("wfBridgeNote").textContent = wifi.up === false ? "เปิดตัวกลางบนคอมนี้แล้วกด ลองใหม่" : wifi.up ? "คลิกเครื่องทางซ้ายเพื่อเลือก · เลือกได้หลายเครื่อง" : "";
   const conn = wifiDevs(), have = new Set(conn.map((d) => d.addr));
-  for (const s of [...wifi.sel]) if (!conn.some((d) => d.serial === s)) wifi.sel.delete(s);
-  const rows = conn.map((d) => el("div", { class: "wdev" },
-    Object.assign(el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) wifi.sel.add(d.serial); else wifi.sel.delete(d.serial); } }), { checked: wifi.sel.has(d.serial) }),
-    el("div", { class: "sp" }, el("b", { text: label(d) }), el("div", { class: "wnote", text: d.addr + " · " + (d.busy ? "กำลังทำงาน: " + d.busy : "พร้อม") })),
-    el("span", { class: "wpill ok", text: "ต่ออยู่" })));
-  for (const x of wifi.list.filter((y) => !have.has(y.serial))) {
+  for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
+  const others = wifi.list.filter((y) => !have.has(y.serial));
+  const sig = JSON.stringify([wifi.up, [...wifi.sel], conn.map((d) => [d.serial, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  if (!force && sig === wfSig) return;
+  wfSig = sig;
+  const ds = conn.filter((d) => wifi.sel.has(d.serial));
+  const kinds = conn.map(wfKind).filter(Boolean);
+  const tk = kinds.includes("del") ? "del" : kinds.includes("unlock") ? "unlock" : kinds.length ? "work" : "";
+  // left: one row per device
+  const rows = conn.map((d) => {
+    const k = wfKind(d), s0 = d.status, pct = s0 && s0.ring != null ? Math.round(s0.ring) : d.info.storage && d.info.storage.total ? storagePct(d) : 0, b = d.info.battery;
+    const line = s0 ? [s0.title, s0.big != null ? s0.big : "", s0.unit || ""].filter((v) => v !== "").join(" ") : "";
+    const r = el("div", { class: "wfdev" + (wifi.sel.has(d.serial) ? " sel" : "") + (k ? " " + k : ""), "data-serial": d.serial, title: d.addr,
+      onclick: () => { if (wifi.sel.has(d.serial)) wifi.sel.delete(d.serial); else wifi.sel.add(d.serial); wifiDraw(); } },
+      el("div", { class: "pda" }),
+      el("div", { class: "tx" },
+        el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), el("i", { text: "✎", title: "ตั้ง/เปลี่ยนชื่อ", onclick: (e) => { e.stopPropagation(); nameDevice(d).then(() => wifiDraw(true)); } })),
+        el("div", { class: "mt", text: [d.info.model, d.serial.slice(-6), b && b.level !== "" ? "🔋" + b.level + "%" : ""].filter(Boolean).join(" · ") }),
+        line ? el("div", { class: "st", text: line }) : el("div", { class: "mt", text: d.info.storage ? "ที่เก็บใช้ไป " + storagePct(d) + "%" : "กำลังอ่าน ..." }),
+        k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null),
+      el("span", { class: "wfb", text: "📶", title: "ต่อผ่าน Wi-Fi " + d.addr }));
+    return r;
+  });
+  for (const x of others) {
     const busy = wifi.busy.has(x.serial);
-    const note = x.state === "device" ? (busy ? "กำลังต่อ ..." : "พบเครื่อง ยังไม่ได้ต่อ") : x.state === "unauthorized" ? "กด Allow ที่หน้าจอเครื่อง" : "หลุด (offline) · ปิด-เปิดสวิตช์ Wireless debugging ที่เครื่องใหม่";
-    rows.push(el("div", { class: "wdev" },
-      el("div", { class: "sp" }, el("b", { text: x.model || x.serial }), el("div", { class: "wnote", text: x.serial + " · " + note })),
-      x.state === "device" && !busy ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.serial) }) : el("span", { class: "wpill " + (x.state === "device" ? "wn" : "bd"), text: busy ? "กำลังต่อ" : x.state === "unauthorized" ? "รอ Allow" : "หลุด" })));
+    const note = x.state === "device" ? (busy ? "กำลังต่อ ..." : "พบเครื่อง ยังไม่ได้ต่อ") : x.state === "unauthorized" ? "กด Allow ที่หน้าจอเครื่อง" : "หลุด · ปิด-เปิด Wireless debugging ที่เครื่องใหม่";
+    rows.push(el("div", { class: "wfdev off", "data-serial": x.serial },
+      el("div", { class: "pda" }),
+      el("div", { class: "tx" }, el("div", { class: "nm" }, el("span", { text: x.model || "เครื่อง" })), el("div", { class: "mt", text: x.serial }), el("div", { class: "mt", text: note })),
+      x.state === "device" && !busy ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.serial) }) : el("span", { class: "wfb", text: "📶" })));
   }
-  $("wfList").replaceChildren(...(rows.length ? rows : [el("div", { class: "wnote", text: wifi.up ? "ยังไม่เจอเครื่อง · จับคู่เครื่องใหม่ด้านล่าง หรือเปิด Wireless debugging ที่เครื่อง" : "รอตัวกลาง" })]));
-  $("wfSum").textContent = conn.length ? conn.length + " เครื่อง" : "";
-  $("wfSum").hidden = !conn.length;
+  $("wfList").replaceChildren(...(rows.length ? rows : [el("div", { class: "wnote", text: wifi.up ? "ยังไม่เจอเครื่อง · กด ＋ จับคู่ หรือเปิด Wireless debugging ที่เครื่อง" : "รอตัวกลาง" })]));
+  $("wfSum").textContent = conn.length + " เครื่อง"; $("wfSum").hidden = !conn.length;
+  // middle: where the lines go (this computer, or the trash / lock / gear while a job runs)
+  const T = { "": ["pc", "คอมนี้", "ตัวกลาง ADB"], del: ["trash", "ถังขยะ", "กำลังลบ · " + kinds.length + " เครื่อง"], unlock: ["lock", "ปลดล็อก", "Settings · USB debugging"], work: ["work", "กำลังทำงาน", kinds.length + " เครื่อง"] }[tk];
+  const tg = $("wfTarget"); tg.className = "wftarget" + (tk ? " " + tk : "");
+  tg.innerHTML = '<div class="ic">' + WF_ICON[T[0]] + "</div>"; tg.append(el("b", { text: T[1] }), el("small", { text: T[2] }));
+  // right: full details of every selected device
+  $("wfDetail").replaceChildren(...(ds.length ? ds.map(wfCard) : [el("div", { class: "hint", text: conn.length ? "คลิกเครื่องทางซ้ายเพื่อดูรายละเอียด (เลือกได้หลายเครื่อง)" : "ยังไม่มีเครื่องที่ต่อ" })]));
+  // bottom: file numbers of the selection (all Wi-Fi devices when none is picked)
+  const sc = ds.length ? ds : conn;
+  $("wfScope").textContent = ds.length ? "รวม " + ds.length + " เครื่องที่เลือก" : conn.length ? "ทุกเครื่อง Wi-Fi (" + conn.length + ")" : "";
+  if (!sc.length || sc.some((d) => !d.info.storage)) ["wfCS", "wfCT", "wfCF"].forEach((k) => ($(k).textContent = sc.length ? "กำลังนับ..." : "-"));
+  else {
+    const counting = sc.some((d) => d.info.storage.counting);
+    const sum = (k) => sc.reduce((a, d) => [a[0] + (d.info.storage[k] || [0])[0], a[1] + (d.info.storage[k] || [0, 0])[1]], [0, 0]);
+    const f = (x) => (counting ? "กำลังนับ..." : x[0].toLocaleString() + " ไฟล์ · " + human(x[1]));
+    $("wfCS").textContent = f(sum("success")); $("wfCT").textContent = f(sum("trash")); $("wfCF").textContent = f(sum("fail"));
+  }
+  wifiLines();
 }
+/** the detailed card of one device (right side) */
+function wfCard(d) {
+  const i = d.info, s = i.storage, b = i.battery, fs = flashState(d);
+  const pct = s && s.total ? Math.round((s.used / s.total) * 100) : 0;
+  const ip = (String(d.addr).match(/^(\d+\.\d+\.\d+\.\d+)/) || [])[1];
+  const kv = (k, v) => [el("span", { text: k }), el("b", { text: v })];
+  const fl = (k, lbl, cls) => el("div", { class: cls || "" }, el("b", { text: s && !s.counting && s[k] ? s[k][0].toLocaleString() : "…" }), document.createTextNode(lbl + (s && !s.counting && s[k] ? " · " + human(s[k][1]) : "")));
+  const locked = (i.locked || []).length || i.settingsLocked;
+  const k = wfKind(d);
+  return el("div", { class: "wfcard" },
+    el("h3", {}, el("span", { text: st.nameOf(d.serial) || i.model || "เครื่อง" }), el("span", { class: "wfb", text: "📶" })),
+    el("div", { class: "sub", text: [i.model, i.profile && i.profile.name, "รหัส " + d.serial].filter(Boolean).join(" · ") }),
+    k && d.status ? el("div", { class: "now", text: "▶ " + [d.status.title, d.status.big != null ? d.status.big : "", d.status.unit || ""].filter((v) => v !== "").join(" ") }) : null,
+    s ? el("div", {}, el("div", { class: "big", text: human(s.used) + " (" + pct + "%)" }), el("div", { class: "bar " + (pct > 85 ? "bad" : pct > 70 ? "warn" : "") }, el("u", { style: "width:" + pct + "%" })),
+      el("div", { class: "sub", text: "เหลือว่าง " + human(s.total - s.used) + " จาก " + human(s.total) })) : el("div", { class: "sub", text: "กำลังอ่านที่เก็บ ..." }),
+    el("div", { class: "files" }, fl("success", " ส่งแล้ว"), fl("trash", " ขยะ"), fl("fail", " ยังไม่ส่ง", "f")),
+    el("div", { class: "kv" },
+      ...kv("การเชื่อมต่อ", "Wi-Fi · " + (ip || d.addr)), ...kv("พอร์ต / ชื่อใน adb", String(d.addr)),
+      ...kv("แบตเตอรี่", b ? b.level + "%" + (b.status ? " · " + b.status : "") : "-"),
+      ...kv("สุขภาพแบต", b ? (b.health || "-") + (b.temp ? " · " + b.temp + "°C" : "") : "-"),
+      ...kv("ระบบ", i.android ? "Android " + i.android : "-"),
+      ...kv("Flash Kit", i.flash ? (i.flash.length ? i.flash.map((f) => f.ver || f.pkg).join(", ") + (fs === "old" ? " (เก่า)" : "") : "ไม่มี") : "-"),
+      ...kv("หน้าจอ", i.screenOn === false ? "ดับอยู่" : i.screenOn ? "เปิดอยู่" : "-"),
+      ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
+      ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : "ไม่ใช้")),
+    el("div", { class: "acts" },
+      el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
+      el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
+      el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })));
+}
+/** the glowing lines: every device row -> the middle target; moving dots on devices that are working */
+function wifiLines() {
+  const svg = $("wfNet"), stage = $("wfStage"), tg = $("wfTarget");
+  if (!svg || !stage || !document.body.classList.contains("mode-wifi")) return;
+  const sr = stage.getBoundingClientRect(), tr = tg.getBoundingClientRect();
+  svg.replaceChildren();
+  if (getComputedStyle(tg).display === "none") return;
+  const NS = "http://www.w3.org/2000/svg", rows = [...document.querySelectorAll("#wfList .wfdev")];
+  const tx = tr.left - sr.left, ty = tr.top - sr.top + tr.height / 2;
+  rows.forEach((r, i) => {
+    const rr = r.getBoundingClientRect();
+    if (rr.bottom < sr.top || rr.top > sr.bottom) return;
+    const x = rr.right - sr.left, y = rr.top - sr.top + rr.height / 2, ty2 = ty + (i - (rows.length - 1) / 2) * Math.min(14, 120 / rows.length);
+    const dx = Math.max(40, (tx - x) / 2), dp = `M${x} ${y} C ${x + dx} ${y} ${tx - dx} ${ty2} ${tx} ${ty2}`;
+    const k = r.classList.contains("del") ? "del" : r.classList.contains("unlock") ? "unlock" : r.classList.contains("off") ? "off" : "";
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", dp); p.setAttribute("class", "fl" + (k ? " " + k : ""));
+    if (!k && r.querySelector(".pg")) p.setAttribute("class", "fl work");
+    svg.append(p);
+    if (k === "del" || k === "unlock" || r.querySelector(".pg")) {
+      for (let j = 0; j < 2; j++) {
+        const c = document.createElementNS(NS, "circle"); c.setAttribute("r", "4"); c.setAttribute("fill", k === "del" ? "#ff2bd6" : k === "unlock" ? "#b6ff3b" : "#22e6ff");
+        const a = document.createElementNS(NS, "animateMotion"); a.setAttribute("dur", (1.3 + i * 0.12) + "s"); a.setAttribute("begin", (j * 0.65) + "s"); a.setAttribute("repeatCount", "indefinite"); a.setAttribute("path", dp);
+        c.append(a); svg.append(c);
+      }
+    }
+  });
+}
+window.addEventListener("resize", () => wifiLines());
 // run a normal job (delete, unlock) on the ticked Wi-Fi devices only: the job reads its devices at the moment it starts
 function wifiOnTicked(fn) {
   const ds = [...wifi.sel].map((s) => devices.get(s)).filter((d) => d && !d.closed);
-  if (!ds.length) { log("ติ๊กเครื่องในรายการก่อน"); return; }
+  if (!ds.length) { wfSay("คลิกเลือกเครื่องทางซ้ายก่อน", true); return; }
   const saved = [...group];
   group.clear(); ds.forEach((d) => group.add(d.serial));
   try { return fn(); } finally { group.clear(); saved.forEach((s) => group.add(s)); }
 }
 setInterval(() => { if (document.body.classList.contains("mode-wifi") && !document.hidden && !wifi.loading) wifiLoad(true); }, 6000);
+// jobs change a device's status many times a second: redraw only when something on the page changed
+setInterval(() => { if (document.body.classList.contains("mode-wifi") && !document.hidden) wifiDraw(); }, 500);
 
 function setMode(m) {
-  if ((m === "trk" || m === "wifi") && auth.me.role === "local") m = "tools";
+  if (m === "trk" && auth.me.role === "local") m = "tools";
   document.body.classList.toggle("mode-trk", m === "trk");
   document.body.classList.toggle("mode-wifi", m === "wifi");
   document.querySelectorAll("#modeSw button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
@@ -3832,6 +3937,11 @@ const actions = {
   ilAdvanced: () => ilGo(),
   ilTeach: () => ilTeachRun(),
   // connecting a new device never locks or marks the devices already on the stage
+  wifiAll: () => { wifiDevs().forEach((d) => wifi.sel.add(d.serial)); wifiDraw(); },
+  wifiNone: () => { wifi.sel.clear(); wifiDraw(); },
+  wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
+  wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
+  wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },
   wifiRefresh: () => wifiLoad(true),
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
   wifiDelSuccess: () => wifiOnTicked(() => actions.success()),

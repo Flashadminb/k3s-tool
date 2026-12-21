@@ -44,3 +44,12 @@ export const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/
 export const authTrace = { local: 0, shared: 0, made: false, prompted: false };
 export const sharedKeyCount = () => 0;
 export async function makeKey() { return ""; }
+
+// Wi-Fi (bridge) layer: window.__wifi = [{ serial, state, model }] is what the computer's adb server "sees";
+// window.__wifiMap[serial] is the real serial the device reports (ro.serialno)
+export async function bridgeUp() { return window.__bridge !== false; }
+export async function mdnsConnect() { return 0; }
+export async function wifiDevices() { return (window.__wifi || []).map((x) => ({ transportId: 1, ...x })); }
+export async function openWifi(addr) { const d = new Device((window.__wifiMap || {})[addr] || addr); d.via = "wifi"; d.addr = addr; return d; }
+export async function pairWifi(addr, code) { window.__paired = [addr, code]; }
+export async function connectWifi(addr) { window.__connected = addr; }

@@ -50,6 +50,6 @@ export async function makeKey() { return ""; }
 export async function bridgeUp() { return window.__bridge !== false; }
 export async function mdnsConnect() { return 0; }
 export async function wifiDevices() { return (window.__wifi || []).map((x) => ({ transportId: 1, ...x })); }
-export async function openWifi(addr) { const d = new Device((window.__wifiMap || {})[addr] || addr); d.via = "wifi"; d.addr = addr; return d; }
+export async function openWifi(addr) { const d = new Device((window.__wifiMap || {})[addr] || addr); d.via = "wifi"; d.addr = addr; (window.__wdevs = window.__wdevs || {})[d.serial] = d; return d; }
 export async function pairWifi(addr, code) { window.__paired = [addr, code]; }
 export async function connectWifi(addr) { window.__connected = addr; }

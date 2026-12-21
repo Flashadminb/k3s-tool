@@ -437,6 +437,8 @@ async function addDevice(d) {
   d.info.profile = st.profileFor(d.info.model);
   await learnProfile(d).catch(() => {});
   devices.set(d.serial, d);
+  try { st.updateRegistry(d.serial, { via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }); } catch (e) {}
+  if (typeof wifi !== "undefined") wifi.lost.delete(d.serial);
   if (d.usbIds) {
     const ids = st.load("usbIds", []), key = d.usbIds.vid + ":" + d.usbIds.pid;
     if (!ids.includes(key)) st.save("usbIds", [...ids, key]);
@@ -446,6 +448,7 @@ async function addDevice(d) {
   d.disconnected.then(() => {
     if (d.dropped) return;
     log("หลุดการเชื่อมต่อ: " + label(d));
+    if (d.via === "wifi") { wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); wfSay("Wi-Fi หลุด: " + label(d) + " · ไปเปิด Wireless debugging ที่เครื่องใหม่", true); }
     // The page cannot tell a pulled cable from a device that switched USB debugging off (e.g. entering iLauncher)
     if (!d.rebooting && !d.unplugged) showHelp("DROPPED", label(d), true);
     dropDevice(d);
@@ -3694,7 +3697,7 @@ function trkRegDraw() {
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
-const wifi = { setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { view: "live", filt: "all", q: "", lost: new Map(), setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 const wifiDevs = () => [...devices.values()].filter((d) => d.via === "wifi" && !d.closed);
 async function wifiLoad(autoConnect) {
   if (wifi.loading) return;
@@ -3742,7 +3745,8 @@ function wifiDraw(force) {
   const conn = wifiDevs(), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
   const others = wifi.list.filter((y) => !have.has(y.serial));
-  const sig = JSON.stringify([wifi.up, [...wifi.sel], conn.map((d) => [d.serial, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([wifi.up, wifi.view, wifi.lost.size, [...wifi.sel], conn.map((d) => [d.serial, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  if (wifi.view === "all") wifiAllDraw(); else $("wfLostN").textContent = wifiAllRows().filter((x) => x.k === "lost").length || "";
   if (!force && sig === wfSig) return;
   wfSig = sig;
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
@@ -3790,6 +3794,47 @@ function wifiDraw(force) {
     $("wfCS").textContent = f(sum("success")); $("wfCT").textContent = f(sum("trash")); $("wfCF").textContent = f(sum("fail"));
   }
   wifiLines();
+}
+/** every device this hub knows, with how it is connected now: Wi-Fi up / USB / Wi-Fi lost / not connected */
+function wfStateOf(r) {
+  const d = devices.get(r.serial);
+  if (d && !d.closed) return d.via === "wifi" ? ["wifi", "Wi-Fi ต่ออยู่"] : ["usb", "USB ต่ออยู่"];
+  const l = wifi.lost.get(r.serial);
+  if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
+  if (r.via === "wifi") return ["lost", "Wi-Fi หลุด"];
+  return ["off", "ไม่ได้ต่อ"];
+}
+function wifiAllRows() {
+  const rows = registryRows().map((r) => { const [k, t] = wfStateOf(r); return { k, t, r, name: st.nameOf(r.serial) || r.name || r.model || "เครื่อง", addr: (devices.get(r.serial) || {}).addr || (wifi.lost.get(r.serial) || {}).addr || r.addr || "", seen: r.viaAt || r.lastSeen || 0 }; });
+  // devices the computer's adb sees on the network that are not connected here yet
+  const have = new Set(wifiDevs().map((d) => d.addr));
+  for (const x of wifi.list.filter((y) => !have.has(y.serial)))
+    rows.push({ k: x.state === "device" ? "found" : "lost", t: x.state === "device" ? "พบในวง Wi-Fi · ยังไม่ได้ต่อ" : x.state === "unauthorized" ? "รอ Allow ที่เครื่อง" : "Wi-Fi หลุด (offline)", r: null, name: x.model || "เครื่องที่ยังไม่รู้จัก", addr: x.serial, seen: Date.now(), net: x });
+  const ord = { lost: 0, found: 1, wifi: 2, usb: 3, off: 4 };
+  return rows.sort((a, b) => ord[a.k] - ord[b.k] || b.seen - a.seen);
+}
+function wifiAllDraw() {
+  if (!$("wfTb")) return;
+  const all2 = wifiAllRows(), cnt = (k) => all2.filter((x) => x.k === k).length;
+  const lostN = cnt("lost"); $("wfLostN").textContent = lostN ? String(lostN) : "";
+  const chips = [["all", "ทั้งหมด", all2.length], ["wifi", "Wi-Fi ต่ออยู่", cnt("wifi")], ["usb", "USB ต่ออยู่", cnt("usb")], ["lost", "Wi-Fi หลุด", lostN], ["off", "ไม่ได้ต่อ", cnt("off")]];
+  $("wfChips").replaceChildren(...chips.map(([k, t, n]) => el("button", { class: wifi.filt === k ? "on" : "", onclick: () => { wifi.filt = k; wifiAllDraw(); } }, t, el("b", { text: String(n) }))));
+  const q2 = wifi.q.trim().toLowerCase();
+  const shown = all2.filter((x) => (wifi.filt === "all" || x.k === wifi.filt || (wifi.filt === "lost" && x.k === "found")) && (!q2 || [x.name, x.r && x.r.model, x.r && x.r.serial, x.addr].join(" ").toLowerCase().includes(q2)));
+  $("wfTb").replaceChildren(...(shown.length ? shown.map((x) => el("tr", { class: x.k },
+    el("td", {}, el("b", { text: x.name }), el("div", { class: "sub", text: x.r ? [x.r.model, x.r.serial].filter(Boolean).join(" · ") : "" })),
+    el("td", {}, el("span", { class: "wst " + x.k, text: x.t })),
+    el("td", { text: x.addr || "-" }),
+    el("td", { text: x.seen ? fmtTime(x.seen) : "-" }),
+    el("td", {}, x.net && x.net.state === "device" ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.net.serial) }) : null))) :
+    [el("tr", {}, el("td", { colspan: "5", class: "wnote", text: all2.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน" }))]));
+}
+function wifiView(v) {
+  wifi.view = v;
+  $("wfAll").hidden = v !== "all"; $("wfStage").hidden = $("wfDock").hidden = v !== "live";
+  document.querySelectorAll("#wifiApp .live-only").forEach((b) => (b.hidden = v !== "live"));
+  $("wfVLive").classList.toggle("on", v === "live"); $("wfVAll").classList.toggle("on", v === "all");
+  if (v === "all") { loadCloudDevs().finally(wifiAllDraw); wifiAllDraw(); } else wifiDraw(true);
 }
 /** the detailed card of one device (right side) */
 function wfCard(d) {
@@ -3899,6 +3944,7 @@ function trkInit() {
     b.classList.toggle("on"); $("tMap").classList.toggle(o === "dots" ? "nodots" : "nonames", !b.classList.contains("on"));
   }));
   document.querySelectorAll("#tFilt button").forEach((b) => b.addEventListener("click", () => { trkUi.filt = b.dataset.f; trkRender(); }));
+  if ($("wfQ")) $("wfQ").addEventListener("input", () => { wifi.q = $("wfQ").value; wifiAllDraw(); });
   $("tListQ").addEventListener("input", () => { trkUi.listQ = $("tListQ").value; trkRender(); });
   if ($("tRegQ")) $("tRegQ").addEventListener("input", () => { trkUi.listQ = $("tRegQ").value; trkRegDraw(); });
   $("apX").addEventListener("click", () => $("apOv").classList.remove("show"));
@@ -3937,6 +3983,8 @@ const actions = {
   ilAdvanced: () => ilGo(),
   ilTeach: () => ilTeachRun(),
   // connecting a new device never locks or marks the devices already on the stage
+  wifiViewLive: () => wifiView("live"),
+  wifiViewAll: () => wifiView("all"),
   wifiAll: () => { wifiDevs().forEach((d) => wifi.sel.add(d.serial)); wifiDraw(); },
   wifiNone: () => { wifi.sel.clear(); wifiDraw(); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },

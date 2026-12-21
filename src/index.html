@@ -393,6 +393,17 @@ body.mode-wifi .brand{color:#7ee6e0}
 .wfx .wrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .wfx .wrow input{min-height:0;padding:9px 12px;border-radius:10px;border:1px solid var(--wl);background:#0a0f1c;color:#e8f4ff;font:15px var(--body);width:230px}
 .wfx a{color:var(--cy)}.wfx code{background:#161d30;padding:1px 6px;border-radius:6px}
+
+.wfx button.on{border-color:var(--cy);color:var(--cy);box-shadow:0 0 12px rgba(34,230,255,.4);background:rgba(34,230,255,.16)}
+.wfx #wfLostN{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#ff5a5a;color:#190404;font-size:12px;text-align:center;margin-left:4px}.wfx #wfLostN:empty{display:none}
+.wfdock{gap:18px}.wfstat{min-width:150px;display:flex;flex-direction:column;gap:2px}.wfstat small{order:-1;font-size:12px;color:var(--mu)}.wfstat b{font-size:22px;line-height:1.2}
+#wfScope{align-self:center;white-space:nowrap}
+.wfall{padding:16px;border:1px solid var(--wl);border-radius:22px;background:rgba(3,6,14,.7)}
+.wfchips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.wfchips button b{margin-left:6px}
+.wftbl{overflow:auto}.wftbl table{width:100%;border-collapse:collapse;font-size:14px}.wftbl th{text-align:left;color:var(--mu);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--wl);white-space:nowrap}
+.wftbl td{padding:9px 10px;border-bottom:1px solid rgba(34,230,255,.1);vertical-align:middle}.wftbl tr.lost td{background:rgba(255,90,90,.07)}
+.wftbl .sub{font-size:12px;color:var(--mu)}
+.wst{display:inline-block;font-size:12px;border-radius:10px;padding:2px 10px;border:1px solid;font-weight:600;white-space:nowrap}.wst.wifi{color:var(--cy);border-color:var(--cy)}.wst.usb{color:var(--lime);border-color:var(--lime)}.wst.lost{color:#ff7a6b;border-color:#ff7a6b;box-shadow:0 0 10px rgba(255,90,90,.4)}.wst.off{color:var(--mu);border-color:#3a4a63}.wst.found{color:#ffd24a;border-color:#ffd24a}
 @media(max-width:1000px){.wfstage{grid-template-columns:1fr}.wfnet,.wftarget{display:none}}
 
 /* ---------- Tracker: its own page (header switch 🛠 เครื่องมือ ⇄ 📍 Tracker) ---------- */
@@ -1255,7 +1266,13 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <span class="wpill wn" id="wfBridge">กำลังตรวจ</span><span class="wnote" id="wfBridgeNote"></span>
       <span class="wpill ok" id="wfSum" hidden></span>
       <span style="flex:1"></span>
-      <button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiSetup">＋ จับคู่ / ตัวกลาง</button>
+      <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด <span id="wfLostN"></span></button><button data-act="wifiAll" class="live-only">เลือกทั้งหมด</button><button data-act="wifiNone" class="live-only">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiSetup">＋ จับคู่ / ตัวกลาง</button>
+    </div>
+    <div class="wfall" id="wfAll" hidden>
+      <div class="wfchips" id="wfChips"></div>
+      <div class="wrow" style="margin:0 0 10px"><input type="text" id="wfQ" placeholder="ค้นหาชื่อ / รุ่น / รหัสเครื่อง" autocomplete="off"></div>
+      <div class="wftbl"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>ที่อยู่ (IP:พอร์ต)</th><th>เห็นล่าสุด</th><th></th></tr></thead><tbody id="wfTb"></tbody></table></div>
+      <div class="wnote" style="margin-top:8px">"Wi-Fi หลุด" = เครื่องที่เคยต่อผ่าน Wi-Fi บนคอมนี้ แต่ตอนนี้ไม่ได้ต่อ (รีสตาร์ต / Wi-Fi หลุด / Wireless debugging ปิดเอง) · ต้องไปเปิดสวิตช์ที่เครื่องใหม่</div>
     </div>
     <div class="wfstage" id="wfStage">
       <svg class="wfnet" id="wfNet" aria-hidden="true"></svg>
@@ -1263,10 +1280,11 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="wftarget" id="wfTarget"></div>
       <div class="wfdetail" id="wfDetail"></div>
     </div>
-    <div class="wfdock">
-      <div class="wfstat"><span id="wfScope">-</span><b id="wfCS">-</b><small>รูปที่ส่งแล้ว (success)</small></div>
-      <div class="wfstat"><b id="wfCT">-</b><small>ถังขยะ</small></div>
-      <div class="wfstat w"><b id="wfCF">-</b><small>ยังไม่ส่ง (fail)</small></div>
+    <div class="wfdock" id="wfDock">
+      <span class="wpill ok" id="wfScope">-</span>
+      <div class="wfstat"><small>รูปที่ส่งแล้ว (success)</small><b id="wfCS">-</b></div>
+      <div class="wfstat"><small>ถังขยะ</small><b id="wfCT">-</b></div>
+      <div class="wfstat w"><small>ยังไม่ส่ง (fail)</small><b id="wfCF">-</b></div>
       <span style="flex:1"></span>
       <button data-act="wifiRefreshNums" title="นับไฟล์ใหม่">🔄</button>
       <button class="go" data-act="wifiDelSuccess">ลบรูปที่ส่งแล้ว</button><button data-act="wifiDelTrash">ล้างถังขยะ</button><button class="lime" data-act="wifiUnlock">🔓 ปลดล็อก</button><button class="red" data-act="wifiDelAll">ลบทั้งหมด</button>

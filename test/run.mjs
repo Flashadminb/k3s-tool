@@ -788,6 +788,16 @@ await click("wifiSetup");
 await page.fill("#wfAddr", "10.0.0.9:40000"); await page.fill("#wfCode", "123456"); await click("wifiPair");
 await page.waitForFunction(() => window.__paired, null, { timeout: 5000 });
 ok((await page.evaluate(() => window.__paired)).join(" ") === "10.0.0.9:40000 123456", "pairing sends address and code to the bridge");
+await click("wifiViewAll");
+await page.waitForSelector("#wfTb tr");
+const allTxt = await page.textContent("#wfTb");
+ok(allTxt.includes("Wi-Fi ต่ออยู่") && allTxt.includes("10.0.0.5:5555") && allTxt.includes("Wi-Fi หลุด (offline)"), "all-devices view: connected Wi-Fi devices and the offline one are listed with status");
+await page.evaluate(() => window.__wdevs.WIFISERIAL002.close());
+await page.waitForFunction(() => document.getElementById("wfTb").textContent.includes("Wi-Fi หลุด · "), null, { timeout: 8000 });
+ok(Number((await page.textContent("#wfLostN")).trim()) >= 2, "a dropped Wi-Fi device turns red and the lost counter goes up");
+await page.click("#wfChips button:has-text('Wi-Fi หลุด')");
+ok((await page.$$("#wfTb tr.lost")).length >= 2 && !(await page.textContent("#wfTb")).includes("ต่ออยู่"), "filter 'Wi-Fi หลุด' shows only the lost ones");
+await click("wifiViewLive");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
 ok(!!(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-wifi')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-wifi')), "USB page: Wi-Fi badge only on the Wi-Fi device");
 

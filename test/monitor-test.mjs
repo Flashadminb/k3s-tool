@@ -1,0 +1,107 @@
+// Device history: the rules on the server side (worker/monitor.js, pure functions) and the watching half of the bridge
+// (tools/adb-bridge.mjs startMonitor) against a fake adb server and a fake web site. Run: node test/monitor-test.mjs
+import net from "node:net";
+import http from "node:http";
+import { applyReport, applyOdd, statusOf, cleanCfg, DEV_EVENTS } from "../worker/monitor.js";
+import { startMonitor, parseRead } from "../tools/adb-bridge.mjs";
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
+const until = async (f, ms = 8000) => { const e = Date.now() + ms; while (Date.now() < e) { if (f()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
+
+/* ---------- 1) rules ---------- */
+const MIN = 60e3, T0 = Date.UTC(2026, 0, 5, 3), AP1 = "AA:00:00:00:00:01", AP2 = "AA:00:00:00:00:02";
+const cfg = cleanCfg({});
+ok(cfg.lost === 5 && cfg.low === 15 && cfg.keep === 90 && cfg.app && cleanCfg({ lost: 999, read: 1, keep: "x" }).lost === 240 && cleanCfg({ read: 1 }).read === 15 && cleanCfg({ keep: "x" }).keep === 90, "settings: defaults, limits, nonsense ignored");
+let st = { d: {} }, t = T0;
+const dev = (o = {}) => ({ s: "A1", m: "K3S", up: 1, b: 60, c: 0, h: 30, f: 50, u: T0 - 3600e3, a: AP1, r: -50, at: t, tr: [], ...o });
+const rep = (d, extra = {}) => applyReport(st, { now: t, d: d ? [].concat(d) : [], ...extra }, cfg, t);
+const kinds = (e) => e.map((x) => x[2]).join();
+ok(kinds(rep(dev())) === "new" && st.d.A1.a === AP1 && st.d.A1.b === 60, "a new device starts its history");
+ok(kinds(rep({ s: "OFF9", up: 0 })) === "down" && !st.d.OFF9, "a device never seen connected is not listed; one missing from the report counts as gone");
+t += MIN; ok(kinds(rep(dev())) === "up" && statusOf(st.d.A1, cfg, t) === "flap", "back after a short time: yellow, not red");
+t += MIN; ok(rep(dev()).length === 0, "nothing changed = nothing written");
+t += MIN; let e = rep(dev({ a: AP2, aT: t - 20e3, c: 1 }));
+ok(kinds(e) === "chg,ap" && e[1][3].a === AP1 && e[1][3].b === AP2 && e[1][1] === t - 20e3, "charging and a move to another access point are kept with the real time");
+t += MIN; e = rep(dev({ a: AP2, c: 0, b: 12 })); ok(kinds(e) === "unchg,low", "unplugged + low battery");
+t += MIN; ok(rep(dev({ a: AP2, b: 11 })).length === 0, "low battery is written once");
+t += MIN; rep(dev({ a: AP2, b: 60 })); t += MIN; ok(kinds(rep(dev({ a: AP2, b: 14, h: 46, f: 5 }))) === "low,hot,full", "warns again after it recovered; hot and storage too");
+// down, 4 minutes, 6 minutes
+t += MIN; const off = t - 30e3; e = rep(dev({ a: AP2, up: 0, tr: [[off, 0]] }));
+ok(kinds(e) === "down" && e[0][1] === off && e[0][3].a === AP2, "drop kept with the time the bridge saw it, battery and place");
+t = off + 4 * MIN; ok(rep(dev({ up: 0, at: 0 })).length === 0 && statusOf(st.d.A1, cfg, t) === "flap", "4 minutes away: not red yet");
+t = off + 6 * MIN; rep(dev({ up: 0, at: 0 })); ok(statusOf(st.d.A1, cfg, t) === "lost", "6 minutes away: red");
+ok(statusOf(st.d.A1, cfg, t, true) === "unk", "the bridge silent: no device is called lost");
+t += 2 * 3600e3; e = rep(dev({ a: AP2, b: 60, h: 30, f: 50, u: t - 2 * MIN }));
+ok(e.some((x) => x[0] === "" && x[2] === "gap") && kinds(e).includes("up") && kinds(e).includes("boot") && e.find((x) => x[2] === "boot")[1] === t - 2 * MIN, "bridge gap, return and restart are in the history");
+ok(statusOf(st.d.A1, cfg, t) === "ok", "a long absence is not counted as flapping");
+// quick flaps between two reports are not lost; a clock that is an hour off is corrected
+t += MIN; e = applyReport(st, { now: t + 3600e3, d: [dev({ a: AP2, u: t - 3 * MIN + 3600e3, at: t + 3600e3, tr: [[t + 3600e3 - 20e3, 0], [t + 3600e3 - 5e3, 1]] })] }, cfg, t);
+ok(kinds(e) === "down,up" && e[0][1] === t - 20e3 && e[1][3].ms === 15e3 && st.d.A1.at === t, "drop and return inside one minute, wrong computer clock corrected");
+let n = 0; for (let i = 0; i < 400; i++) { t += 1000; n += rep(dev({ a: i % 2 ? AP1 : AP2, u: st.d.A1.u })).length; }
+ok(n <= DEV_EVENTS && st.d.A1.a === AP1, "a device jumping between two access points stops at the daily limit (" + n + "), its place stays current");
+st = { d: {} }; rep(dev());
+ok(applyOdd(st, { A1: ["com.game"] }, t).length === 1 && applyOdd(st, { A1: ["com.game"] }, t).length === 0 && applyOdd(st, { A1: [] }, t).length === 0 && !st.d.A1.od.length, "a strange app is reported once and goes away when allowed");
+ok(applyReport(st, { d: [null, 5, { s: "bad serial!", up: 1 }, { s: "Z", up: 1, tr: "x", b: "<b>", a: 1, g: "<script>" }] }, cfg, t).length >= 1 && !st.d["bad serial!"] && st.d.Z.b === undefined, "broken input is dropped");
+
+/* ---------- 2) reading a device ---------- */
+const answer = (d) => [d.s, d.m || "K3S", `Current Battery Service state:\n  AC powered: false\n  USB powered: ${!!d.c}\n  status: 2\n  level: ${d.b ?? 80}\n  temperature: 312`,
+  `mWifiInfo SSID: "x", BSSID: ${(d.a || AP1).toLowerCase()}, MAC: 02:00:00:00:00:00, RSSI: -51, Link`, "3600.55 1000.0", "/dev/block/dm-5 1000000 750000 250000 75% /data", "  mCurrentFocus=Window{1a u0 com.flash.kit/com.flash.kit.Main}"].join("\n@@\n") + "\n@@\n";
+const P = parseRead(answer({ s: "S1", c: 1 }), 10_000_000);
+ok(P.s === "S1" && P.m === "K3S" && P.b === 80 && P.c === 1 && P.h === 31 && P.a === AP1 && P.r === -51 && P.f === 25 && P.g === "com.flash.kit" && P.u === 10_000_000 - 3600550, "one command gives battery, charging, heat, access point, uptime, space, app " + JSON.stringify(P));
+ok(parseRead("S1\n@@\nK3S\n@@\n") === null && parseRead(["S1", "95W", "", "", "", "", ""].join("\n@@\n") + "\n@@\n").b === null, "a cut-off answer is refused; missing parts stay empty");
+
+/* ---------- 3) the watcher with a fake adb server ---------- */
+const h4 = (x) => x.length.toString(16).padStart(4, "0") + x;
+const phones = new Map([["10.0.0.1:5555", { s: "S1" }], ["10.0.0.2:5555", { s: "S2" }]]), dials = [], trackers = new Set();
+let commands = [];
+const listTxt = () => h4([...phones].filter(([, p]) => !p.gone).map(([a]) => a + "\tdevice\n").join(""));
+const push = () => trackers.forEach((s) => s.write(listTxt()));
+const socks = new Set();
+const serve = (s) => {
+  socks.add(s); s.on("close", () => { socks.delete(s); trackers.delete(s); }); s.on("error", () => {});
+  let b = "", phone = null;
+  s.on("data", (d) => { b += d; while (b.length >= 4 && b.length >= 4 + parseInt(b.slice(0, 4), 16)) {
+    const k = parseInt(b.slice(0, 4), 16), c = b.slice(4, 4 + k); b = b.slice(4 + k);
+    if (c === "host:track-devices") { s.write("OKAY" + listTxt()); trackers.add(s); }
+    else if (c === "host:mdns:services") s.write("OKAY" + h4("adb-S3-abc\t_adb-tls-connect._tcp\t10.0.0.3:41000\n"));
+    else if (c.startsWith("host:connect:")) { const a = c.slice(13); dials.push(a); if (a === "10.0.0.3:41000" && !phones.has(a)) { phones.set(a, { s: "S3" }); push(); } s.write("OKAY" + h4("connected")); }
+    else if (c.startsWith("host:transport:")) { phone = phones.get(c.slice(15)); s.write(phone && !phone.gone ? "OKAY" : "FAIL" + h4("no device")); }
+    else if (c.startsWith("shell:")) { commands.push(c); if (phone.dead) return; s.write("OKAY"); s.end(c.includes("pm list") ? (phone.pk || ["a.b", "c.d", "e.f", "g.h", "i.j", "k.l"]).map((x) => "package:" + x).join("\r\n") + "\r\n" : answer(phone)); }
+  } });
+};
+const listen = (srv, port = 0) => new Promise((r) => srv.listen(port, "127.0.0.1", () => r(srv.address().port)));
+let fake = net.createServer(serve); const adbPort = await listen(fake);
+const got = []; let down = false, auth = "";
+const site = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { auth = q.headers.authorization; if (down) { r.writeHead(500); return r.end("{}"); } const j = JSON.parse(b); got.push(j); r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ ok: true, read: 30, took: j.pk.map((x) => x.s) })); }); });
+const sport = await listen(site);
+let woke = 0;
+const mon = startMonitor({ url: "http://127.0.0.1:" + sport, token: "t".repeat(30), adbPort, say: () => {}, reportMs: 100, graceMs: 300, readMs: 60, appsMs: 200, dialMs: 200, startAdb: () => { woke++; } });
+const last = () => got[got.length - 1], D = (s) => last() && last().d.find((x) => x.s === s);
+ok(await until(() => D("S1") && D("S2") && D("S3") && D("S1").a), "finds the listed devices and the one that announces itself; reads them");
+ok(auth === "Bearer " + "t".repeat(30) && got[0].d.length === 3, "the token goes with it; the first report waits until the devices are back");
+ok(await until(() => got.flatMap((x) => x.pk).filter((x) => x.s === "S1").length === 1), "app list sent");
+await new Promise((r) => setTimeout(r, 500));
+ok(got.flatMap((x) => x.pk).filter((x) => x.s === "S1").length === 1, "the same app list is not sent again");
+phones.get("10.0.0.1:5555").pk = ["a.b", "c.d", "e.f", "g.h", "i.j", "k.l", "new.game"];
+ok(await until(() => got.some((x) => x.pk.some((y) => y.s === "S1" && y.pk.includes("new.game")))), "a newly installed app is sent");
+phones.get("10.0.0.1:5555").a = AP2; ok(await until(() => D("S1").a === AP2), "a move to another access point is seen");
+{ const real = { d: {} }; applyReport(real, last(), cfg, Date.now()); const d = real.d.S1; ok(d.up && d.a === AP2 && d.b === 80 && d.h === 31 && d.f === 25 && d.g === "com.flash.kit" && Math.abs(Date.now() - d.u - 3600550) < 5000, "what the bridge sends is what the server side understands"); }
+down = true; phones.get("10.0.0.2:5555").gone = true; push(); await new Promise((r) => setTimeout(r, 300)); phones.get("10.0.0.2:5555").gone = false; push(); await new Promise((r) => setTimeout(r, 300)); down = false;
+const n0 = got.length;
+ok(await until(() => got.length > n0) && JSON.stringify(got[n0].d.find((x) => x.s === "S2").tr.map((x) => x[1])) === "[0,1]", "web site away: the drop and return are kept and sent later");
+ok(await until(() => D("S2").tr.length === 0), "and sent only once");
+// adb still lists it but it does not answer any more (battery pulled)
+phones.get("10.0.0.3:41000").dead = true;
+mon.links.forEach((l) => { if (l.s === "S3") { l.fails = 2; l.failAt = Date.now(); } });
+ok(await until(() => D("S3").up === 0, 16000), "a device that stops answering counts as gone although adb still lists it");
+// adb stops: nobody is reported lost, the watcher waits and carries on
+const n1 = got.length; await new Promise((r) => { fake.close(r); socks.forEach((s) => s.destroy()); });
+await new Promise((r) => setTimeout(r, 500));
+ok(woke >= 1 && got.slice(n1 + 1).length === 0 && mon.devs.get("S1").up, "adb stopped: started again, no report, nobody marked as lost");
+fake = net.createServer(serve); await listen(fake, adbPort);
+ok(await until(() => got.length > n1 + 2 && D("S1").up === 1 && D("S1").tr.length === 0, 9000), "adb back: carries on without a false drop");
+ok(commands.every((c) => /^shell:(getprop ro\.serialno|pm list packages$)/.test(c) && !/\b(rm|settings put|reboot|input|am |pm (un)?install|pm disable)/.test(c)), "only reading commands are ever sent to a device");
+mon.stop(); fake.close(); socks.forEach((s) => s.destroy()); site.close();
+console.log(fails ? fails + " FAILED" : "all passed");
+process.exit(fails ? 1 : 0);

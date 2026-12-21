@@ -1,0 +1,252 @@
+/*! IDATA TOOLS · created by THANAWAT PHUTTARIT */
+/*
+ * Device history + lost-device alerts (docs/ideas/device-history.md).
+ *
+ * The bridge on one always-on computer (tools/adb-bridge.mjs with its token file) sends the state of every device once
+ * a minute to /api/mon/report. This file compares it with the last state and writes only what changed.
+ *
+ *   mon_state  k='state' every device now (one row, overwritten) · 'cfg' alert settings · 'base' allowed apps per model
+ *   mon_ev     what happened, per device (key = serial + time + kind: one written row each, no extra index)
+ *   mon_snap   once a minute: which devices were connected + battery ("id:battery,...")
+ *   mon_apps   the installed apps of each device, rewritten only when they change
+ *
+ * D1's free plan allows 100,000 written rows a day for the WHOLE account and then refuses every query, the login
+ * included. So this file counts its own writes and stops keeping history (never the login) at DAY_ROWS.
+ */
+export const MON_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS mon_state(k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS mon_ev(serial TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, v TEXT, PRIMARY KEY(serial, at, kind)) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS mon_snap(at INTEGER PRIMARY KEY, n INTEGER, v TEXT)`,
+  `CREATE TABLE IF NOT EXISTS mon_apps(serial TEXT PRIMARY KEY, model TEXT, at INTEGER, v TEXT NOT NULL) WITHOUT ROWID`
+];
+export const DAY_ROWS = 50000;      // rows this feature may write per day (UTC day, like the quota)
+export const DEV_EVENTS = 150;      // events kept per device per day (a device jumping between two APs all day)
+const SNAP_DAYS = 30, MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
+const OTHER_MS = 150e3;             // a second bridge is refused while the first one reported this recently
+const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/;
+
+// [default, lowest, highest]
+const CFG = { lost: [5, 2, 240], silent: [5, 2, 60], low: [15, 5, 50], hot: [45, 35, 60], full: [10, 3, 50], read: [30, 15, 120], keep: [90, 7, 90] };
+const num = (v, lo, hi) => { const n = Math.round(Number(v)); return v !== null && v !== "" && Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+export function cleanCfg(c) {
+  const out = { app: !(c && c.app === false) };
+  for (const [k, [d, lo, hi]] of Object.entries(CFG)) { const n = Math.round(Number(c && c[k])); out[k] = c && c[k] != null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; }
+  return out;
+}
+const mac = (v) => { const x = String(v || "").toUpperCase(); return /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(x) && x !== "02:00:00:00:00:00" ? x : null; };
+const dayOf = (t) => Math.floor(t / DAY);
+
+/**
+ * Pure: last state + one report -> new state (st is changed in place) and the events to keep.
+ * Device: i id, m model, up, t since when up/down, b battery, c charging, h °C, f free %, u boot time, a AP, r dBm,
+ * g app on screen, at last read, fl short drops in the last hour, w warnings on now, od apps outside the allowed list, ev [day, count]
+ */
+export function applyReport(st, body, cfg, now) {
+  const evs = [], day = dayOf(now);
+  st.d = st.d || {}; st.next = st.next || 1;
+  if (!st.rows || st.rows[0] !== day) st.rows = [day, 0];
+  // the computer's clock may be wrong: every time it sends is moved by the difference
+  const skew = now - (Number(body.now) || now);
+  const when = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(now, Math.max(now - DAY, Math.round(n + skew))) : now; };
+  const add = (s, at, kind, v) => {
+    const d = st.d[s];
+    if (d) { if (!d.ev || d.ev[0] !== day) d.ev = [day, 0]; if (d.ev[1] >= DEV_EVENTS) return; d.ev[1]++; }
+    evs.push([s, at, kind, v || {}]);
+  };
+  if (st.at && now - st.at > cfg.silent * MIN) add("", now, "gap", { ms: now - st.at });
+  const seen = new Set();
+  const turn = (s, d, up, at) => {
+    if (!!d.up === up) return;
+    at = Math.max(at, (d.t || 0) + 1);
+    const ms = at - d.t;
+    d.up = up ? 1 : 0; d.t = at;
+    if (up) { if (ms <= cfg.lost * MIN) d.fl = [...(d.fl || []), at].slice(-30); add(s, at, "up", { ms }); }
+    else add(s, at, "down", { b: d.b, c: d.c, a: d.a });
+  };
+  for (const x of (Array.isArray(body.d) ? body.d : []).slice(0, 500)) {
+    const s = x && String(x.s || "");
+    if (!s || !SERIAL.test(s) || seen.has(s)) continue;
+    seen.add(s);
+    let d = st.d[s];
+    if (!d) { if (!x.up) continue; d = st.d[s] = { i: st.next++, up: 1, t: now }; add(s, now, "new", {}); }
+    if (x.m) d.m = String(x.m).trim().slice(0, 40);
+    for (const [t, u] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) turn(s, d, !!u, when(t));
+    turn(s, d, !!x.up, now);
+    if (!x.at || when(x.at) <= (d.at || 0)) continue;       // no newer reading than the one kept
+    d.at = when(x.at);
+    const b = num(x.b, 0, 100), c = x.c === 1 || x.c === 0 ? x.c : null, a = mac(x.a), u = Number(x.u) > 0 ? Math.round(Number(x.u) + skew) : null;
+    // up since: a jump of the boot time = the device was restarted
+    if (u && d.u && u - d.u > MIN) add(s, Math.min(d.at, u), "boot", {});
+    if (u) d.u = u;
+    if (b != null) d.b = b;
+    if (c != null) { if (d.c != null && d.c !== c) add(s, d.at, c ? "chg" : "unchg", { b: d.b }); d.c = c; }
+    if (a) { if (d.a && d.a !== a) add(s, when(x.aT || x.at), "ap", { a: d.a, b: a }); d.a = a; d.r = num(x.r, -127, 0); }
+    const h = num(x.h, -20, 120), f = num(x.f, 0, 100);
+    if (h != null) d.h = h;
+    if (f != null) d.f = f;
+    d.g = PKG.test(x.g || "") ? x.g : null;
+    // warnings: written once when they start, over again only after the value has clearly recovered
+    const w = d.w = d.w || {};
+    const warn = (k, on, off, v) => { if (!w[k] && on) { w[k] = 1; add(s, d.at, k, v); } else if (w[k] && off) delete w[k]; };
+    if (d.b != null) warn("low", d.b < cfg.low && !d.c, d.c === 1 || d.b >= cfg.low + 5, { b: d.b });
+    if (d.h != null) warn("hot", d.h >= cfg.hot, d.h <= cfg.hot - 3, { h: d.h });
+    if (d.f != null) warn("full", d.f < cfg.full, d.f >= cfg.full + 3, { f: d.f });
+  }
+  // the report is the whole truth: a device it does not name is not connected
+  for (const [s, d] of Object.entries(st.d)) {
+    if (!seen.has(s)) turn(s, d, false, now);
+    d.fl = (d.fl || []).filter((t) => now - t < HOUR);
+  }
+  st.at = now;
+  return evs;
+}
+/** apps outside the allowed list, per device: { serial: [pkg] }; a newly found one becomes an event */
+export function applyOdd(st, odd, now) {
+  const evs = [];
+  for (const [s, list] of Object.entries(odd)) {
+    const d = st.d[s]; if (!d) continue;
+    const fresh = list.filter((p) => !(d.od || []).includes(p));
+    if (fresh.length) evs.push([s, now, "app", { p: fresh.slice(0, 20) }]);
+    d.od = list.slice(0, 40);
+  }
+  return evs;
+}
+/** ok · flap (dropped a short time) · lost (longer than the limit) · unk (the bridge itself is silent: nothing is known) */
+export function statusOf(d, cfg, now, silent) {
+  if (silent) return "unk";
+  if (!d.up) return now - d.t > cfg.lost * MIN ? "lost" : "flap";
+  return (d.fl || []).some((t) => now - t < HOUR) ? "flap" : "ok";
+}
+
+/* ---------- database ---------- */
+const parse = (t, def) => { try { return JSON.parse(t) || def; } catch (e) { return def; } };
+async function loadAll(env) {
+  const m = new Map(((await env.DB.prepare("SELECT k, v FROM mon_state").all()).results || []).map((r) => [r.k, r.v]));
+  const base = parse(m.get("base"), {});
+  return { st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
+}
+const put = (env, k, v) => env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, JSON.stringify(v));
+/** the comparison runs inside the database: 150 long lists are too much for the Worker's 10 ms */
+async function oddApps(env, base, serials, models) {
+  const out = {};
+  for (const m of new Set(models)) {
+    const ss = serials.filter((x) => x[1] === m).map((x) => x[0]);
+    for (const s of ss) out[s] = [];
+    const B = base.m[m];
+    if (!B || !ss.length) continue;     // no list yet for this model: nothing counts as strange
+    const q = await env.DB.prepare(`SELECT a.serial s, j.value p FROM mon_apps a, json_each(a.v) j WHERE a.serial IN (SELECT value FROM json_each(?1)) AND j.value NOT IN (SELECT value FROM json_each(?2)) LIMIT 5000`)
+      .bind(JSON.stringify(ss), JSON.stringify([...B.pk, ...base.allow])).all();
+    for (const r of q.results || []) out[r.s].push(r.p);
+  }
+  return out;
+}
+
+const eq = async (a, b) => {
+  const h = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+  const [x, y] = await Promise.all([h(a), h(b)]);
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
+};
+/** POST /api/mon/report. The token is the Worker secret MON_TOKEN; a wrong one costs no database work. */
+export async function monReport(req, env, body, json, now = Date.now()) {
+  const want = String(env.MON_TOKEN || "").trim(), got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (want.length < 24) return json({ error: "ยังไม่ได้ตั้ง MON_TOKEN ใน Cloudflare" }, 503);
+  if (!got || !(await eq(got, want))) return json({ error: "token ไม่ตรง" }, 401);
+  const { st, cfg, base } = await loadAll(env);
+  const id = String(body.id || "").slice(0, 40);
+  if (st.by && id !== st.by && now - (st.at || 0) < OTHER_MS) return json({ error: "มีตัวกลางอีกเครื่องส่งข้อมูลอยู่" }, 409);
+  st.by = id;
+  const evs = applyReport(st, body, cfg, now);
+  let used = 1;
+  // app lists: only the ones that changed are sent, a few per report
+  const lists = (Array.isArray(body.pk) ? body.pk : []).slice(0, 12).filter((x) => x && st.d[x.s] && Array.isArray(x.pk) && x.pk.length)
+    .map((x) => [x.s, st.d[x.s].m || "", JSON.stringify([...new Set(x.pk.filter((p) => PKG.test(p)))].sort().slice(0, 1500))]);
+  const room = () => st.rows[1] + used < DAY_ROWS;
+  const took = [];
+  if (lists.length && room()) {
+    await env.DB.batch(lists.map(([s, m, v]) => env.DB.prepare("INSERT INTO mon_apps(serial,model,at,v) VALUES(?,?,?,?) ON CONFLICT(serial) DO UPDATE SET model=excluded.model, at=excluded.at, v=excluded.v").bind(s, m, now, v)));
+    used += lists.length; took.push(...lists.map((x) => x[0]));
+  }
+  // the allowed list was changed: every device is compared again; otherwise only those that sent a new list
+  const redo = st.bv !== base.v ? Object.entries(st.d).map(([s, d]) => [s, d.m || ""]) : lists.map(([s, m]) => [s, m]);
+  if (redo.length) evs.push(...applyOdd(st, await oddApps(env, base, redo, redo.map((x) => x[1])), now));
+  st.bv = base.v;
+  const day = dayOf(now);
+  if (st.purged !== day && room()) {     // once a day: drop what is older than the settings say
+    const r = await env.DB.batch([
+      env.DB.prepare("DELETE FROM mon_ev WHERE serial IN (SELECT value FROM json_each(?)) AND at<?").bind(JSON.stringify(["", ...Object.keys(st.d)]), now - cfg.keep * DAY),
+      env.DB.prepare("DELETE FROM mon_snap WHERE at<?").bind(now - Math.min(SNAP_DAYS, cfg.keep) * DAY)]);
+    used += r.reduce((a, x) => a + (x.meta.changes || 0), 0);
+    st.purged = day;
+  }
+  const q = [];
+  if (room()) {
+    if (evs.length) { q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT value->>0, value->>1, value->>2, value->>3 FROM json_each(?)").bind(JSON.stringify(evs))); used += evs.length; }
+    const up = Object.values(st.d).filter((d) => d.up);
+    q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_snap(at,n,v) VALUES(?,?,?)").bind(Math.floor(now / MIN) * MIN, up.length, up.map((d) => d.i + ":" + (d.b ?? "")).join(",")));
+    used++;
+    st.full = 0;
+  } else st.full = day;
+  st.rows[1] += used;
+  await env.DB.batch([...q, put(env, "state", st)]);
+  return json({ ok: true, read: cfg.read, took });
+}
+
+/** everything under /api/mon for logged-in people; null = not one of these */
+export async function monApi(env, url, m, body, who, json, bad, logAct, now = Date.now()) {
+  const p = url.pathname;
+  if (p === "/api/mon" && m === "GET") {
+    const { st, cfg, base } = await loadAll(env);
+    const quiet = st.at ? now - st.at : 0, silent = !st.at || quiet > cfg.silent * MIN;
+    return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
+      base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
+      devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, a: d.a || null, r: d.r ?? null, g: d.g || null,
+        at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
+  }
+  if (p === "/api/mon/hist" && m === "GET") {
+    const before = Number(url.searchParams.get("before")) || now + DAY, since = Number(url.searchParams.get("since")) || 0;
+    const r = await env.DB.prepare("SELECT at, kind, v FROM mon_ev WHERE serial=? AND at<? AND at>=? ORDER BY at DESC LIMIT 200").bind(url.searchParams.get("serial") || "", before, since).all();
+    return json((r.results || []).map((x) => ({ at: x.at, k: x.kind, v: parse(x.v, {}) })));
+  }
+  if (p === "/api/mon/apps" && m === "GET") {
+    const model = url.searchParams.get("model") || "";
+    const { base } = await loadAll(env);
+    const n = await env.DB.prepare("SELECT COUNT(*) n FROM mon_apps WHERE model=?").bind(model).first();
+    const r = await env.DB.prepare("SELECT j.value p, COUNT(*) n, CASE WHEN COUNT(*)<=3 THEN group_concat(a.serial) END s FROM mon_apps a, json_each(a.v) j WHERE a.model=? GROUP BY j.value ORDER BY n, p LIMIT 2000").bind(model).all();
+    return json({ total: n.n, apps: r.results || [], base: base.m[model] ? base.m[model].pk : null, allow: base.allow });
+  }
+  if (!p.startsWith("/api/mon")) return null;
+  if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
+  if (p === "/api/mon/cfg" && m === "POST") {
+    const cfg = cleanCfg(body); await put(env, "cfg", cfg).run(); await logAct("ตั้งค่าเตือนเครื่องหาย"); return json({ ok: true, cfg });
+  }
+  if (["/api/mon/base", "/api/mon/allow", "/api/mon/ban"].includes(p) && m === "POST") {
+    const { base } = await loadAll(env), op = p.slice(9);
+    if (op === "base") {
+      // exactly the apps the owner looked at and left ticked, so one that turned up meanwhile is not let in unseen
+      const model = String(body.model || "").slice(0, 40), pk = [...new Set((Array.isArray(body.pk) ? body.pk : []).filter((x) => PKG.test(x)))].slice(0, 2000);
+      if (!model || !pk.length) return bad("ไม่มีรายการแอป");
+      base.m[model] = { at: now, by: who.name, pk };
+      await logAct(`ล็อกรายการแอปอนุญาต · ${model} ${pk.length} แอป`);
+    } else {
+      const g = String(body.pkg || ""); if (!PKG.test(g)) return bad("ชื่อแอปไม่ถูกต้อง");
+      base.allow = base.allow.filter((x) => x !== g);
+      if (op === "allow") base.allow.push(g); else for (const B of Object.values(base.m)) B.pk = B.pk.filter((x) => x !== g);
+      await logAct((op === "allow" ? "อนุญาตแอป · " : "ห้ามแอป · ") + g);
+    }
+    base.v++;
+    await put(env, "base", base).run();
+    return json({ ok: true });
+  }
+  if (p === "/api/mon" && m === "DELETE") {
+    // a device that is no longer used: only one that is not connected (a connected one would come straight back)
+    const s = url.searchParams.get("serial") || "", { st } = await loadAll(env);
+    if (!st.d[s]) return bad("ไม่พบเครื่อง", 404);
+    if (st.d[s].up) return bad("เครื่องนี้ยังต่ออยู่ ลบออกไม่ได้");
+    delete st.d[s];
+    await env.DB.batch([put(env, "state", st), env.DB.prepare("DELETE FROM mon_ev WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_apps WHERE serial=?").bind(s)]);
+    await logAct("เลิกเฝ้าเครื่อง · " + s);
+    return json({ ok: true });
+  }
+  return bad("ไม่พบ", 404);
+}

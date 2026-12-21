@@ -1,0 +1,234 @@
+// Device history + lost-device alerts (docs/ideas/device-history.md): the red/yellow bar on the Wi-Fi and Tracker pages
+// and the Tracker tab "🕒 ประวัติเครื่อง". The data comes from the always-on bridge through worker/monitor.js.
+let X = null;            // helpers handed over by app.js
+let data = null, loading = false, err = "";
+const ui = { filt: "all", q: "", serial: "", evs: [], more: false, model: "", review: null, seq: 0 };
+const MIN = 60000;
+const $ = (id) => document.getElementById(id);
+const owner = () => X.auth.me.role === "admin";
+const fill = (box, ...k) => box.replaceChildren(...k.filter((c) => c != null));   // replaceChildren(null) writes the word "null"
+const here = () => ["mode-trk", "mode-wifi"].some((c) => document.body.classList.contains(c));
+
+export function initMonitor(deps) {
+  X = deps;
+  if (!$("monPane")) return;
+  $("monQ").addEventListener("input", () => { ui.q = $("monQ").value; draw(); });
+  setInterval(() => { if (here() && !document.hidden) load(); }, MIN);
+}
+/** the devices the bridge knows (for the Tracker map) */
+export const monDevs = () => (data ? data.devs : []);
+export async function load() {
+  if (!X || !$("monPane") || X.auth.me.role === "local" || loading) return;
+  loading = true;
+  try { data = await X.auth.apiGet("/api/mon"); err = ""; X.mapLoad().then(draw); } catch (e) { err = e.message; }
+  loading = false;
+  draw();
+  if (ui.serial && !$("monPane").hidden) hist(false);
+}
+
+/* ---------- words ---------- */
+const dur = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 1 ? "ไม่ถึง 1 นาที" : m < 60 ? m + " นาที" : m < 1440 ? Math.floor(m / 60) + " ชม." + (m % 60 ? " " + (m % 60) + " นาที" : "") : Math.floor(m / 1440) + " วัน" + (Math.floor(m % 1440 / 60) ? " " + Math.floor(m % 1440 / 60) + " ชม." : ""); };
+const hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+const nowT = () => data.now;      // the server's clock, so a wrong computer clock does not matter
+let regBy = new Map();
+const nameOf = (d) => X.st.nameOf(d.s) || (regBy.get(d.s) || {}).name || d.m || "เครื่อง";
+const full = (d) => nameOf(d) + " · " + d.s.slice(-6);
+const apName = (b) => { if (!b) return "-"; const m = X.trkAp(b); return m ? m.ap.name : "AP " + b.slice(-8); };
+const zoneOf = (b) => { const m = b && X.trkAp(b); return m ? X.trkZ(m.ap.zone) : null; };
+const batt = (d) => (d.b == null ? "-" : d.b + "%" + (d.c ? " · ⚡ชาร์จ" : d.c === 0 ? " · ไม่ชาร์จ" : ""));
+const appLabel = (p) => (X.appName(p) ? X.appName(p) + " (" + p + ")" : p);
+/** a guess only, and the page says so */
+function hint(d) {
+  if (d.up) return d.fl ? `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.` : "";
+  if (d.b != null && d.b <= 10 && !d.c) return "น่าจะแบตหมด";
+  const z = zoneOf(d.a);
+  return z && z.door ? "อาจออกไปกับรถ" : "";
+}
+const ST = { ok: ["ต่ออยู่", "g"], flap: ["ติดๆดับๆ", "y"], lost: ["ต่อไม่ได้", "r"], unk: ["ไม่รู้ (ตัวกลางเงียบ)", "m"] };
+const WARN = { low: "🪫 แบตต่ำ", hot: "🌡 ร้อน", full: "💾 พื้นที่น้อย" };
+const pill = (d) => X.el("span", { class: "mpill " + ST[d.st][1], text: d.st === "flap" && !d.up ? "เพิ่งหลุด" : ST[d.st][0] });
+
+/* ---------- the bar on top of the pages ---------- */
+function bars() {
+  const el = X.el, out = [];
+  if (data && data.at) {
+    const lost = data.devs.filter((d) => d.st === "lost").sort((a, b) => b.t - a.t);
+    const go = (f) => () => { ui.filt = f; X.openPane(); };
+    if (data.silent) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "ตัวกลางเงียบมา " + dur(data.quiet) }), el("span", { text: "เลยยังไม่รู้สถานะเครื่อง · ไปดูที่คอมตัวกลาง" })));
+    else if (lost.length) out.push(() => el("div", { class: "malert r" }, el("i"), el("b", { text: `${lost.length} เครื่องต่อไม่ได้นานกว่ากำหนด` }),
+      el("span", { text: lost.slice(0, 4).map((d) => nameOf(d) + " " + dur(nowT() - d.t)).join(" · ") + (lost.length > 4 ? ` · อีก ${lost.length - 4} เครื่อง` : "") }), el("button", { text: "ดูรายชื่อ ›", onclick: go("lost") })));
+    if (data.full) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "วันนี้หยุดจดประวัติชั่วคราว" }), el("span", { text: "ข้อมูลเยอะเกินโควตาที่กันไว้ · สถานะยังอัปเดต · เริ่มจดใหม่ 07:00 น." })));
+  }
+  document.querySelectorAll(".monbar").forEach((b) => b.replaceChildren(...out.map((f) => f())));
+}
+
+/* ---------- the tab ---------- */
+const FILT = [["all", "ทั้งหมด", () => true], ["ok", "ต่ออยู่", (d) => d.up && d.st !== "unk"], ["lost", "ต่อไม่ได้นาน", (d) => d.st === "lost"], ["flap", "ติดๆดับๆ", (d) => d.st === "flap"],
+  ["low", "🪫 แบตต่ำ", (d) => d.w.includes("low")], ["hot", "🌡 ร้อน", (d) => d.w.includes("hot")], ["full", "💾 พื้นที่น้อย", (d) => d.w.includes("full")], ["app", "🆕 แอปแปลก", (d) => d.od.length > 0]];
+function draw() {
+  if (data) regBy = new Map(X.registryRows().map((r) => [r.serial, r]));
+  bars();
+  if (!$("monPane") || $("monPane").hidden) return;
+  const el = X.el;
+  $("monMsg").textContent = err ? "โหลดไม่ได้: " + err : !data ? "กำลังโหลด…" : !data.at ? "ยังไม่มีข้อมูล: ต้องตั้งตัวกลางที่คอมประจำก่อน" + (owner() ? " (วิธีอยู่ด้านล่าง)" : " (ให้เจ้าของตั้ง)") : "ข้อมูลล่าสุด " + hm(data.at) + " · อัปเดตทุก 1 นาที · \"ต่อไม่ได้\" = ADB ผ่าน Wi-Fi ต่อไม่ติด ไม่ได้แปลว่าเครื่องดับเสมอไป";
+  if (!data) return;
+  const D = data.devs;
+  $("monChips").replaceChildren(...FILT.map(([k, t, f]) => [k, t, D.filter(f).length]).filter(([k, , n]) => n || ["all", "ok", "lost", "flap"].includes(k) || k === ui.filt)
+    .map(([k, t, n]) => el("button", { class: (ui.filt === k ? "on " : "") + (k === "lost" && n ? "r" : k !== "all" && k !== "ok" && n ? "y" : ""), onclick: () => { ui.filt = k; draw(); } }, t + " ", el("b", { text: String(n) }))));
+  const f = FILT.find((x) => x[0] === ui.filt)[2], q = ui.q.trim().toLowerCase(), ord = { lost: 0, flap: 1, unk: 2, ok: 3 };
+  const rows = D.filter(f).filter((d) => !q || [nameOf(d), d.s, d.m, apName(d.a)].join(" ").toLowerCase().includes(q))
+    .sort((a, b) => ord[a.st] - ord[b.st] || (a.up ? nameOf(a).localeCompare(nameOf(b), "th", { numeric: true }) : a.t - b.t));
+  $("monTb").replaceChildren(...(rows.length ? rows.map((d) => el("tr", { class: d.s === ui.serial ? "on" : "", onclick: () => pick(d.s) },
+    el("td", {}, el("b", { text: full(d) }), X.el("div", { class: "tnote", text: nameOf(d) === d.m ? "" : d.m })), el("td", {}, pill(d)), el("td", { text: d.up ? "—" : dur(nowT() - d.t) }), el("td", { text: batt(d) }), el("td", { text: apName(d.a) }),
+    el("td", { text: [hint(d), ...d.w.map((k) => WARN[k]), d.od.length ? "🆕 แอปแปลก " + d.od.length : ""].filter(Boolean).join(" · ") })))
+    : [el("tr", {}, el("td", { colspan: "6", class: "tnote", text: D.length ? "ไม่มีเครื่องในกลุ่มนี้" : "ยังไม่มีเครื่อง" }))]));
+  drawDev(); drawCfg(); drawApps(); drawSetup();
+}
+export function paneOpen() { draw(); load(); }
+/** open the history of one device (from the Wi-Fi page, the Tracker map or the table) */
+export function pick(serial) { ui.serial = serial; ui.evs = []; ui.more = false; draw(); hist(false); $("monDev").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+
+async function hist(older) {
+  const s = ui.serial, my = ++ui.seq, last = ui.evs[ui.evs.length - 1];
+  const u = "/api/mon/hist?serial=" + encodeURIComponent(s) + (older && last ? "&before=" + last.at : "");
+  try {
+    const l = await X.auth.apiGet(u);
+    if (my !== ui.seq) return;
+    if (!older && ui.evs.length > 200) { const top = l.filter((x) => x.at > ui.evs[0].at); ui.evs = [...top, ...ui.evs]; }   // older pages are open: keep them
+    else { ui.evs = older ? [...ui.evs, ...l] : l; ui.more = l.length === 200; }
+    // times without any data (the bridge was off) belong to every device
+    const from = ui.evs.length ? ui.evs[ui.evs.length - 1].at : 0;
+    const g = await X.auth.apiGet("/api/mon/hist?serial=&since=" + from);
+    if (my !== ui.seq) return;
+    ui.gaps = g;
+  } catch (e) { X.log("โหลดประวัติไม่ได้: " + e.message); }
+  drawDev();
+}
+function line(e, d, first) {
+  const v = e.v || {}, b = v.b != null ? " · แบต " + v.b + "%" : "";
+  switch (e.k) {
+    case "new": return ["", "🆔 เริ่มเก็บประวัติเครื่องนี้"];
+    case "down": return first && !d.up ? ["bad", "ต่อไม่ได้ ผ่านมา " + dur(nowT() - e.at), [v.b != null ? "แบตตอนนั้น " + v.b + "%" : "", v.a ? "อยู่ " + apName(v.a) : "", hint(d) && hint(d) + " (เดา)"].filter(Boolean).join(" · ")] : ["bad", "ต่อไม่ได้" + b, v.a ? "อยู่ " + apName(v.a) : ""];
+    case "up": return ["ok", "🟢 กลับมาแล้ว (หายไป " + dur(v.ms) + ")"];
+    case "boot": return ["ok", "🔄 เครื่องเปิดใหม่ (รีสตาร์ต)"];
+    case "ap": return apName(v.a) === apName(v.b) ? null : ["", "📍 ย้าย " + apName(v.a) + " → " + apName(v.b)];   // the same box on another radio is not a move
+    case "chg": return ["", "⚡ เริ่มชาร์จ" + b];
+    case "unchg": return ["", "🔌 เลิกชาร์จ" + b];
+    case "low": return ["warn", "🪫 แบตต่ำ " + v.b + "% และไม่ได้ชาร์จ"];
+    case "hot": return ["warn", "🌡 เครื่องร้อน " + v.h + "°C"];
+    case "full": return ["warn", "💾 พื้นที่ว่างเหลือ " + v.f + "%"];
+    case "app": return ["warn", "🆕 พบแอปนอกรายการอนุญาต", (v.p || []).map(appLabel).join(", ")];
+    case "gap": return ["mut", "ตัวกลางเงียบ " + dur(v.ms) + " ก่อนหน้านี้ (ช่วงนั้นไม่มีข้อมูล)"];
+    default: return ["", e.k];
+  }
+}
+function drawDev() {
+  const el = X.el, box = $("monDev"), d = data && data.devs.find((x) => x.s === ui.serial);
+  if (!d) return fill(box, el("h3", { text: "🕒 ประวัติรายเครื่อง" }), el("div", { class: "tnote", text: "กดเครื่องในตารางด้านบน เพื่อดูว่าไปไหนมา ชาร์จเมื่อไหร่ หลุดตอนไหน" }));
+  const kv = (k, v) => el("div", {}, el("small", { text: k }), v);
+  const all = [...ui.evs, ...(ui.gaps || [])].sort((a, b) => b.at - a.at), firstDown = ui.evs.find((e) => e.k === "down");
+  const kids = []; let day = "";
+  for (const e of all) {
+    const l = line(e, d, e === firstDown); if (!l) continue;
+    const dd = new Date(e.at).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" });
+    if (dd !== day) kids.push(el("div", { class: "mday", text: (day = dd) }));
+    kids.push(el("div", { class: "mev " + l[0] }, el("time", { text: hm(e.at) }), el("div", {}, l[1], l[2] ? el("small", { text: l[2] }) : null)));
+  }
+  fill(box, el("h3", {}, full(d) + " ", pill(d), d.up ? null : el("small", { text: "มา " + dur(nowT() - d.t) })),
+    el("div", { class: "mkv" }, kv("แบต", batt(d)), kv("อุณหภูมิ", d.h == null ? "-" : d.h + "°C"), kv("AP ล่าสุด", apName(d.a)), kv("เปิดเครื่องมา", d.u ? (d.up ? "" : "ก่อนหลุด ") + dur((d.up ? nowT() : d.t) - d.u) : "-"), kv("พื้นที่ว่าง", d.f == null ? "-" : d.f + "%"), kv("แอปหน้าจอ", d.g ? X.appName(d.g) || d.g : "-")),
+    ...d.od.map((p) => el("div", { class: "mapp" }, el("span", { text: "🆕 " + appLabel(p) }), ...appBtns(p))),
+    d.cap ? el("div", { class: "tnote", text: "วันนี้เครื่องนี้มีเหตุการณ์เยอะเกินเพดาน หยุดจดถึงพรุ่งนี้ 07:00 น. (สถานะด้านบนยังอัปเดต)" }) : null,
+    el("div", { class: "mtl" }, ...(kids.length ? kids : [el("div", { class: "tnote", text: "ยังไม่มีเหตุการณ์" })])),
+    el("div", { class: "mrow" }, ui.more ? el("button", { text: "ดูเก่ากว่านี้", onclick: () => hist(true) }) : null,
+      owner() && !d.up ? el("button", { text: "🗑 เลิกเฝ้าเครื่องนี้", onclick: () => forget(d) }) : null),
+    miniMap(d));
+}
+/** today's way through the hub, zone to zone; a click opens the big map */
+function miniMap(d) {
+  const M = X.trkMapNow(), start = new Date().setHours(0, 0, 0, 0), N = "http://www.w3.org/2000/svg";
+  const moves = ui.evs.filter((e) => e.k === "ap" && e.at >= start).reverse(), zs = [];
+  for (const b of [...(moves.length ? [moves[0].v.a] : []), ...moves.map((e) => e.v.b), d.a]) { const z = zoneOf(b); if (z && (!zs.length || zs[zs.length - 1].n !== z.n)) zs.push(z); }
+  if (!zs.length) return X.el("div", { class: "mmap0", text: "🗺 ยังไม่รู้โซนของเครื่องนี้ (ไม่มี AP นี้ในตาราง โซน / AP)" });
+  const s = document.createElementNS(N, "svg"); s.setAttribute("viewBox", "0 0 462 346"); s.setAttribute("class", "mmap");
+  const add = (t, a, txt) => { const e = document.createElementNS(N, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (txt) e.textContent = txt; s.append(e); };
+  const last = zs[zs.length - 1], cx = (z) => (z.x + z.w / 2) * 4.62, cy = (z) => (z.y + z.h / 2) * 3.46;
+  for (const z of M.zones) add("rect", { x: z.x * 4.62, y: z.y * 3.46, width: z.w * 4.62, height: z.h * 3.46, rx: 5, class: z.n === last.n ? "on" : "" });
+  add("polyline", { points: zs.map((z) => cx(z) + "," + cy(z)).join(" ") });
+  add("circle", { cx: cx(last), cy: cy(last), r: 7 });
+  s.addEventListener("click", () => X.trkSelect(d.s));
+  return X.el("div", { class: "mmapw" }, X.el("small", { text: "🗺 เส้นทางวันนี้ · " + zs.slice(-6).map((z) => X.zoneName(z)).join(" → ") + " · กดเพื่อเปิดแผนที่ใหญ่" }), s);
+}
+
+/* ---------- owner's actions ---------- */
+async function act(fn, done) { try { await fn(); if (done) X.log(done); await load(); } catch (e) { X.log("ไม่สำเร็จ: " + e.message); $("monMsg").textContent = "ไม่สำเร็จ: " + e.message; } }
+async function forget(d) {
+  if (!(await X.confirmBox(`เลิกเฝ้า ${full(d)}?\nประวัติของเครื่องนี้จะถูกลบ และไม่ขึ้นแดงอีก · ถ้าเครื่องกลับมาต่อ จะเริ่มเก็บใหม่เอง`))) return;
+  await act(() => X.auth.apiDel("/api/mon?serial=" + encodeURIComponent(d.s)), "เลิกเฝ้า " + full(d) + " แล้ว");
+}
+function appBtns(p) {
+  if (!owner()) return [];
+  const gone = () => data.devs.forEach((d) => (d.od = d.od.filter((x) => x !== p)));
+  return [X.el("button", { text: "✅ อนุญาตแอปนี้", onclick: () => act(async () => { await X.auth.apiPost("/api/mon/allow", { pkg: p }); }, "อนุญาต " + p + " แล้ว (มีผลใน 1 นาที)").then(() => { gone(); draw(); }) }),
+    X.el("button", { class: "r", text: "⛔ ห้ามแอปนี้", onclick: () => act(async () => { await X.auth.apiPost("/api/mon/ban", { pkg: p }); X.ban(p); }, "เพิ่ม " + p + " ในแอปต้องห้ามแล้ว · ถอนออกได้ที่หน้า แอป") })];
+}
+const CF = [["lost", "ถือว่า \"ต่อไม่ได้นาน\" เมื่อเกิน", "นาที"], ["silent", "ถือว่าตัวกลางเงียบเมื่อเกิน", "นาที"], ["low", "เตือนแบตต่ำกว่า (และไม่ชาร์จ)", "%"], ["hot", "เตือนเครื่องร้อนตั้งแต่", "°C"], ["full", "เตือนพื้นที่ว่างน้อยกว่า", "%"], ["read", "อ่านเครื่องทุก", "วินาที"], ["keep", "เก็บประวัติ", "วัน"]];
+function drawCfg() {
+  const el = X.el, box = $("monCfg"), c = data.cfg;
+  if (box.contains(document.activeElement)) return;       // being edited
+  fill(box, el("h3", { text: "⚙️ ตั้งค่าเตือน" }),
+    ...CF.map(([k, t, u]) => el("label", {}, t, el("span", {}, owner() ? el("input", { type: "number", "data-k": k, value: String(c[k]) }) : el("b", { text: String(c[k]) }), " " + u))),
+    el("label", {}, "เตือนเมื่อพบแอปนอกรายการอนุญาต", owner() ? el("input", { type: "checkbox", "data-k": "app", ...(c.app ? { checked: "" } : {}) }) : el("b", { text: c.app ? "เปิด" : "ปิด" })),
+    el("label", {}, "Telegram", el("span", { class: "tnote", text: "ยังไม่เปิด (ทำเป็นขั้นถัดไป)" })),
+    owner() ? el("div", { class: "mrow" }, el("button", { id: "monCfgSave", text: "บันทึก", onclick: () => act(async () => {
+      const b = {}; box.querySelectorAll("[data-k]").forEach((i) => (b[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value === "" ? null : Number(i.value)));
+      await X.auth.apiPost("/api/mon/cfg", b);
+    }, "บันทึกค่าเตือนแล้ว") })) : null);
+}
+function drawApps() {
+  const el = X.el, box = $("monApps"), models = [...new Set(data.devs.map((d) => d.m).filter(Boolean))].sort();
+  if (ui.review) return;      // the list is open: a refresh must not wipe the ticks
+  if (!models.includes(ui.model)) ui.model = models[0] || "";
+  const odd = new Map(); for (const d of data.devs) for (const p of d.od) odd.set(p, [...(odd.get(p) || []), nameOf(d)]);
+  fill(box, el("h3", { text: "📦 รายการแอปที่อนุญาต" }),
+    el("div", { class: "tnote", text: "ถ่ายแอปที่มีอยู่ตอนนี้เป็นฐาน แยกตามรุ่น · แอปที่โผล่ใหม่หลังจากนั้นจะเตือน" }),
+    ...models.map((m) => { const b = data.base[m]; return el("div", { class: "mapp" }, el("span", {}, el("b", { text: m }), el("small", { text: b ? ` ล็อกแล้ว ${b.n} แอป · ${X.fmtTime(b.at)}` : " ยังไม่ล็อก (ยังไม่เตือน)" })), owner() ? el("button", { text: b ? "ถ่ายฐานใหม่" : "ไล่ดูแล้วล็อก", onclick: () => review(m) }) : null); }),
+    !models.length ? el("div", { class: "tnote", text: "รอข้อมูลจากตัวกลางก่อน" }) : null,
+    odd.size ? el("h3", { style: "margin-top:12px", text: "🆕 แอปนอกรายการ " + odd.size }) : null,
+    ...[...odd].map(([p, l]) => el("div", { class: "mapp" }, el("span", {}, appLabel(p), el("small", { text: " " + l.length + " เครื่อง: " + l.slice(0, 4).join(", ") + (l.length > 4 ? " …" : "") })), ...appBtns(p))));
+}
+async function review(model) {
+  const el = X.el, box = $("monApps");
+  let r; try { r = await X.auth.apiGet("/api/mon/apps?model=" + encodeURIComponent(model)); } catch (e) { return X.log("โหลดรายการแอปไม่ได้: " + e.message); }
+  if (!r.apps.length) { X.log("ยังไม่มีรายการแอปของ " + model + " (ตัวกลางส่งทุก 7 นาที รอสักครู่)"); $("monMsg").textContent = "ยังไม่มีรายการแอปของ " + model + " รอสักครู่"; return; }
+  ui.review = model;
+  const ban = new Set(X.st.banned()), was = r.base ? new Set([...r.base, ...r.allow]) : null, few = (a) => r.total > 3 && a.n <= 3;
+  const rows = r.apps.map((a) => {
+    const fresh = was && !was.has(a.p), names = a.s ? a.s.split(",").map((s) => X.st.nameOf(s) || (regBy.get(s) || {}).name || s.slice(-6)).join(", ") : "";
+    return el("label", { class: "mrev" + (few(a) || fresh || ban.has(a.p) ? " y" : "") }, el("input", { type: "checkbox", value: a.p, ...(ban.has(a.p) || fresh ? {} : { checked: "" }) }),
+      el("span", {}, appLabel(a.p), el("small", { text: ` ${a.n}/${r.total} เครื่อง` + (names ? " · " + names : "") + (ban.has(a.p) ? " · แอปต้องห้าม" : fresh ? " · ไม่อยู่ในฐานเดิม" : few(a) ? " · มีน้อยเครื่อง ดูให้ดี" : "") })));
+  });
+  const close = () => { ui.review = null; draw(); };
+  fill(box, el("h3", { text: `📦 ${model}: ไล่ดูก่อนล็อก (${r.apps.length} แอป จาก ${r.total} เครื่อง)` }),
+    el("div", { class: "tnote", text: "เรียงจากแอปที่มีน้อยเครื่องก่อน · เอาติ๊กออก = ไม่อนุญาต (จะขึ้นเตือนที่เครื่องที่มีแอปนั้น)" }),
+    el("div", { class: "mrevs" }, ...rows),
+    el("div", { class: "mrow" }, el("button", { id: "monLock", text: "🔒 ล็อกเป็นรายการอนุญาต", onclick: () => act(async () => {
+      await X.auth.apiPost("/api/mon/base", { model, pk: [...box.querySelectorAll("input:checked")].map((i) => i.value) }); ui.review = null;
+    }, "ล็อกรายการแอปของ " + model + " แล้ว") }), el("button", { text: "ยกเลิก", onclick: close })));
+}
+function drawSetup() {
+  const el = X.el, box = $("monSetup");
+  box.hidden = !owner();
+  if (box.hidden || box.childElementCount) return;
+  const step = (n, ...t) => el("div", { class: "mstep" }, el("b", { text: n }), el("div", {}, ...t));
+  const fold = el("details", {}, el("summary", { text: "🔧 ตั้งตัวกลางที่คอมประจำ (ทำครั้งเดียว)" }),
+    step("1", el("button", { id: "monTok", text: "⬇ สร้างไฟล์ adb-bridge.token", onclick: () => {
+      const t = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+      X.download(t, "adb-bridge.token", "application/octet-stream");
+    } }), el("small", { text: "กุญแจลับ ห้ามส่งในแชต · กดสร้างใหม่ได้ถ้ารั่ว (ต้องทำข้อ 2-3 ใหม่)" })),
+    step("2", "เปิดไฟล์ด้วย Notepad คัดลอกข้อความ ไปวางที่ Cloudflare › Workers & Pages › idata-tools › Settings › Variables and Secrets › Add › ชนิด Secret · ชื่อ ", el("code", { text: "MON_TOKEN" }), " แล้วกด Deploy"),
+    step("3", "วางไฟล์ token ในโฟลเดอร์ platform-tools ข้างตัวกลาง และโหลดตัวกลางตัวใหม่ทับของเดิม: ", el("a", { href: "/wifi/adb-bridge.mjs", download: "", text: "adb-bridge.mjs" }), " · ", el("a", { href: "/wifi/adb-bridge.cmd", download: "", text: "adb-bridge.cmd" })),
+    step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้"),
+    el("div", { class: "tnote", text: "⚠️ คอมนี้ใช้เว็บโหมดสาย USB / scrcpy ไม่ได้ เพราะตัวกลางจับสายไว้ · ใช้คอมเดียวพอ" }));
+  if (!data.at) fold.open = true;
+  fill(box, fold);
+}

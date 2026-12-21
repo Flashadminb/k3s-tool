@@ -10,8 +10,8 @@ execFileSync("node", ["build.mjs"], { stdio: "ignore" });
 execFileSync("node", ["scripts/make-site.mjs"], { stdio: "ignore" });
 rmSync(".wrangler/state", { recursive: true, force: true });
 
-const SETUP = "first-owner-code-123";
-const w = await unstable_dev("worker/index.js", { config: "wrangler.toml", vars: { SETUP_CODE: SETUP, PBKDF2_ITER: "10000" }, ip: "localhost", experimental: { disableExperimentalWarning: true }, logLevel: "warn" });
+const SETUP = "first-owner-code-123", MONT = "monitor-token-".padEnd(40, "x");
+const w = await unstable_dev("worker/index.js", { config: "wrangler.toml", vars: { SETUP_CODE: SETUP, PBKDF2_ITER: "10000", MON_TOKEN: MONT }, ip: "localhost", experimental: { disableExperimentalWarning: true }, logLevel: "warn" });
 const base = `http://localhost:${w.port}`;
 
 let pass = 0, fail = 0;
@@ -243,6 +243,45 @@ try {
   ok((await req("/api/tracker?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/tracker", { cookie: owner })).j.length === 0, "owner removes it");
   ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: owner })).status === 200 && (await req("/api/devices", { cookie: owner })).j.length === 0, "owner deletes from the register");
 
+  console.log("device history from the always-on bridge");
+  {
+    const A = "AA:00:00:00:00:30", B = "AA:00:00:00:00:60", apps = ["com.flash.kit", "com.android.settings", "com.scan.tool"], H = { authorization: "Bearer " + MONT };
+    const dev = (s, o = {}) => ({ s, m: "K3S", up: 1, b: 74, c: 0, h: 31, f: 40, u: Date.now() - 3 * 86400e3, a: A, r: -55, at: Date.now(), tr: [], ...o });
+    const send = (d, pk = [], id = "pc1", h = H) => post("/api/mon/report", { id, now: Date.now(), d, pk }, null, h);
+    const mon = async (c = owner) => (await req("/api/mon", { cookie: c })).j, one = async (s) => (await mon()).devs.find((x) => x.s === s);
+    ok((await send([], [], "pc1", {})).status === 401 && (await send([], [], "pc1", { authorization: "Bearer " + "y".repeat(40) })).status === 401, "a report without the right token is refused");
+    ok((await req("/api/mon")).status === 401 && (await req("/api/mon/hist?serial=M1")).status === 401, "history needs login");
+    r = await send([dev("M1"), dev("M2"), dev("M3", { b: 9 }), dev("M4")], [{ s: "M1", pk: apps }, { s: "M2", pk: [...apps, "com.odd.chat"] }]);
+    ok(r.status === 200 && r.j.read === 30 && r.j.took.join() === "M1,M2", "the bridge reports and gets the reading interval back");
+    ok((await send([dev("M1")], [], "pc2")).status === 409, "a second bridge is refused while the first is working");
+    let v = await mon(nokC);
+    ok(v.ready && !v.silent && v.devs.length === 4 && v.devs.every((x) => x.st === "ok" && !x.od.length) && v.devs.find((x) => x.s === "M3").w.join() === "low", "members see every device; no app warning before a list is locked");
+    const t0 = Date.now();
+    await send([dev("M1", { a: B, aT: t0 - 5, c: 1 }), dev("M2", { up: 0, at: 0 }), dev("M3", { b: 9 }), dev("M4")]);
+    let hs = (await req("/api/mon/hist?serial=M1", { cookie: nokC })).j;
+    ok(hs.map((x) => x.k).sort().join() === "ap,chg,new" && hs.find((x) => x.k === "ap").v.b === B, "the move and the charger are in the history of that device");
+    ok((await one("M2")).st === "flap" && (await req("/api/mon/hist?serial=M2", { cookie: nokC })).j[0].k === "down", "a drop is kept, not red at once");
+    ok((await post("/api/mon/cfg", { lost: 3 }, nokC)).status === 403 && (await post("/api/mon/base", { model: "K3S", pk: apps }, nokC)).status === 403 && (await post("/api/mon/allow", { pkg: "com.odd.chat" }, nokC)).status === 403 && (await req("/api/mon?serial=M2", { method: "DELETE", cookie: nokC })).status === 403, "members cannot change alert settings, app lists or devices");
+    ok((await post("/api/mon/cfg", { lost: 3, low: 20, read: 60, app: true }, owner)).j.cfg.lost === 3 && (await mon()).cfg.read === 60, "owner changes the alert settings");
+    const ap = (await req("/api/mon/apps?model=K3S", { cookie: owner })).j;
+    ok(ap.total === 2 && ap.base === null && ap.apps[0].p === "com.odd.chat" && ap.apps[0].n === 1 && ap.apps[0].s === "M2" && ap.apps[1].n === 2, "apps to look through before locking: the rare ones first, with the device");
+    await post("/api/mon/base", { model: "K3S", pk: apps }, owner);
+    const all4 = () => [dev("M1", { a: B, c: 1 }), dev("M2"), dev("M3", { b: 9 }), dev("M4")];
+    r = await send(all4()); ok(r.j.read === 60 && (await one("M2")).od.join() === "com.odd.chat" && !(await one("M1")).od.length, "after locking, the app left out is reported on the device that has it");
+    await send(all4(), [{ s: "M1", pk: [...apps, "com.new.game"] }]);
+    ok((await one("M1")).od.join() === "com.new.game" && (await req("/api/mon/hist?serial=M1", { cookie: owner })).j.some((x) => x.k === "app" && x.v.p[0] === "com.new.game"), "a newly installed app is reported");
+    await post("/api/mon/allow", { pkg: "com.odd.chat" }, owner); await post("/api/mon/ban", { pkg: "com.scan.tool" }, owner);
+    await send(all4());
+    ok(!(await one("M2")).od.includes("com.odd.chat") && (await one("M2")).od.join() === "com.scan.tool", "allowed app goes quiet; a banned one is reported although it was in the list");
+    ok((await req("/api/mon?serial=M4", { method: "DELETE", cookie: owner })).status === 400, "a connected device cannot be dropped from the watch");
+    await send(all4().slice(0, 3));
+    ok((await req("/api/mon?serial=M4", { method: "DELETE", cookie: owner })).status === 200 && !(await one("M4")) && !(await req("/api/mon/hist?serial=M4", { cookie: owner })).j.length, "owner drops a device that is no longer used, history included");
+    ok(!("state" in (await req("/api/settings", { cookie: owner })).j), "the shared settings stay as they were");
+    // 150 devices at once, as in the hub
+    r = await send([...all4().slice(0, 3), ...Array.from({ length: 147 }, (_, i) => dev("BULK" + i))]);
+    ok(r.status === 200 && (await mon()).devs.length === 150, "150 devices in one report");
+  }
+
   console.log("owner recovery");
   for (const pw of ["x1", "x2", "x3"]) await post("/api/login", { username: "boss", password: pw });
   ok((await post("/api/login", { username: "boss", password: "owner-pass-1" })).status === 403, "owner locked after 3 wrong");
@@ -349,6 +388,54 @@ try {
   await page.waitForSelector("#vfy", { state: "hidden", timeout: 10000 });
   await page.waitForTimeout(800);
   ok((await req("/api/adbkeys", { cookie: owner2 })).j.some((k) => k.k === "C".repeat(1600)) && !(await page.evaluate(() => location.hash)), "keys from the old site link imported, link cleaned");
+  // device history: red bar on Tracker and Wi-Fi, the tab, one device's timeline, app list
+  await page.route("**/api/mon", async (route) => {
+    const res = await route.fetch(), j = await res.json(), set = (s, o) => Object.assign(j.devs.find((x) => x.s === s), o);
+    j.devs = j.devs.slice(0, 24); j.silent = !!globalThis.__silent;
+    j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; });
+    set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 });
+    await route.fulfill({ response: res, json: j });
+  });
+  await page.click("#modeSw button[data-mode=trk]");
+  await page.waitForSelector("#trkApp .malert.r", { timeout: 10000 });
+  ok((await page.textContent("#trkApp .monbar")).includes("2 เครื่องต่อไม่ได้นานกว่ากำหนด"), "Tracker shows the red bar");
+  await page.click("#trkApp .malert.r button");
+  await page.waitForSelector("#monTb tr", { timeout: 10000 });
+  let mt = await page.textContent("#monTb");
+  ok((await page.$$("#monTb tr")).length === 2 && mt.includes("47 นาที") && mt.includes("น่าจะแบตหมด") && mt.includes("อาจออกไปกับรถ") && mt.includes("21AP14"), "the bar opens the list of lost devices, with the last place and a guess");
+  await page.click("#monChips button:has-text('ทั้งหมด')");
+  ok((await page.$$("#monTb tr")).length === 24 && (await page.textContent("#monTb")).includes("หลุดแล้วกลับ 4 ครั้ง"), "every device is listed");
+  await page.click("#monTb tr:has-text('· M1')");
+  await page.waitForSelector("#monDev .mev", { timeout: 10000 });
+  mt = await page.textContent("#monDev");
+  ok(!(await page.textContent("#monPane")).includes("null"), "no stray \"null\" text in the history tab");
+  ok(mt.includes("ย้าย 21AP9 → 21AP14") && mt.includes("เริ่มชาร์จ") && mt.includes("com.new.game") && (await page.$$("#monDev .mmap polyline")).length === 1, "timeline with access point names, new app and today's way");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-mon.png" });
+  if (process.env.SHOT) await page.locator("#monPane").screenshot({ path: process.env.SHOT + "-monfull.png" });
+  await page.click("#monApps button:has-text('ถ่ายฐานใหม่')");
+  await page.waitForSelector("#monApps .mrev", { timeout: 10000 });
+  ok(!(await page.isChecked('#monApps input[value="com.new.game"]')) && (await page.isChecked('#monApps input[value="com.flash.kit"]')), "taking a new list: what was not allowed before starts unticked");
+  if (process.env.SHOT) await page.locator("#monApps").screenshot({ path: process.env.SHOT + "-monapps.png" });
+  await page.click("#monLock"); await page.waitForSelector("#monApps .mrev", { state: "detached", timeout: 10000 });
+  ok((await page.textContent("#monApps")).includes("ล็อกแล้ว"), "the list is locked from the page");
+  await page.fill('#monCfg [data-k="lost"]', "7"); await page.click("#monCfgSave");
+  await page.waitForFunction(() => document.querySelector('#monCfg [data-k="lost"]').value === "7" && document.getElementById("log").textContent.includes("บันทึกค่าเตือนแล้ว"), null, { timeout: 10000 });
+  ok(true, "alert settings saved from the page");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monSetup summary").then(() => page.click("#monTok"))]);
+  ok(dl.suggestedFilename() === "adb-bridge.token" && !(await page.textContent("body")).includes(require("fs").readFileSync(await dl.path(), "utf8")), "the token is made as a file and never shown on the page");
+  globalThis.__silent = true;
+  await page.click("#modeSw button[data-mode=wifi]");
+  await page.waitForSelector("#wifiApp .malert.y", { timeout: 10000 });
+  ok(!(await page.$("#wifiApp .malert.r")) && (await page.textContent("#wifiApp .monbar")).includes("ตัวกลางเงียบ"), "Wi-Fi page: a silent bridge is one yellow bar, no red list");
+  await page.setViewportSize({ width: 390, height: 844 });
+  globalThis.__silent = false;
+  await page.click("#modeSw button[data-mode=trk]"); await page.waitForSelector("#trkApp .malert.r");
+  ok(await page.evaluate(() => document.getElementById("monPane").scrollWidth <= document.getElementById("monPane").clientWidth + 1), "fits a phone screen");
+  if (process.env.SHOT) await page.locator("#trkApp").screenshot({ path: process.env.SHOT + "-monphone.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.unroute("**/api/mon");
+  await page.click("#modeSw button[data-mode=tools]");
+
   // an important setting changed in the page asks for the password (Energy Shield) and then saves
   await page.click("button[data-tab=wifi]");
   await page.click('details.fold:has(#wfSsid) > summary');

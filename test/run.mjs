@@ -798,11 +798,13 @@ await click("wifiViewAll");
 await page.waitForSelector("#wfTb tr");
 const allTxt = await page.textContent("#wfTb");
 ok(allTxt.includes("Wi-Fi ต่ออยู่") && allTxt.includes("10.0.0.5:5555") && allTxt.includes("Wi-Fi หลุด (offline)"), "all-devices view: connected Wi-Fi devices and the offline one are listed with status");
-await page.evaluate(() => window.__wdevs.WIFISERIAL002.close());
+// really gone: the page connects a device it still finds again every 6 s, which could beat the checks below
+await page.evaluate(() => { window.__wifi[1].state = "offline"; window.__wdevs.WIFISERIAL002.close(); });
 await page.waitForFunction(() => document.getElementById("wfTb").textContent.includes("Wi-Fi หลุด · "), null, { timeout: 8000 });
 ok(Number((await page.textContent("#wfLostN")).trim()) >= 2, "a dropped Wi-Fi device turns red and the lost counter goes up");
 await page.click("#wfChips button:has-text('Wi-Fi หลุด')");
 ok((await page.$$("#wfTb tr.lost")).length >= 2 && !(await page.textContent("#wfTb")).includes("ต่ออยู่"), "filter 'Wi-Fi หลุด' shows only the lost ones");
+await page.evaluate(() => { window.__wifi[1].state = "device"; });
 await click("wifiViewLive");
 ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && !!(await page.$('.satw[data-serial="TESTSERIAL001"]')), "USB page: shows only cable devices (no Wi-Fi device)");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());

@@ -24,7 +24,10 @@
  * Device tracker (docs/ideas/wifi-tracker-app.md): the IDATA Tracker app on each device posts to /api/t/report with
  * its own key (given by the web at install, only its SHA-256 is kept here) which access point it is on. One row per
  * device is overwritten (trk); a short history keeps only changes (new AP, switch-off, low battery, ...).
+ *
+ * Device history + lost-device alerts: worker/monitor.js (tables mon_*).
  */
+import { MON_SCHEMA, monReport, monApi } from "./monitor.js";
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
 const VERIFY_MS = 8 * 3600e3;            // "remember verification for 8 hours"
@@ -100,7 +103,8 @@ const SCHEMA = [
   // device tracker: latest report per device (overwritten) + short history of changes
   `CREATE TABLE IF NOT EXISTS trk(serial TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, enrolled_at INTEGER, enrolled_by TEXT, app_ver TEXT, last_at INTEGER, dev_at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, charging INTEGER, screen INTEGER, wifi INTEGER, loc INTEGER, ev TEXT, ev_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS trk_hist(id INTEGER PRIMARY KEY AUTOINCREMENT, serial TEXT NOT NULL, at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, ev TEXT)`,
-  `CREATE INDEX IF NOT EXISTS trk_hist_serial ON trk_hist(serial, at)`
+  `CREATE INDEX IF NOT EXISTS trk_hist_serial ON trk_hist(serial, at)`,
+  ...MON_SCHEMA
 ];
 const TRK_LIVE = 15, TRK_LIVE_MS = 3 * 60e3;   // while someone watches a device on the Tracker page it reports every 15 s
 const TRK_INTERVAL = 180;              // seconds between heartbeats the app is told to use (agreed: 3 minutes)
@@ -504,6 +508,10 @@ async function api(req, env, url, s, body) {
     await logEv(env, req, { user: me, type: "action", detail: "เลิกติดตามเครื่อง · " + serial });
     return json({ ok: true });
   }
+  if (p.startsWith("/api/mon")) {
+    const r = await monApi(env, url, m, body, { owner, name: s.username }, json, bad, (detail) => logEv(env, req, { user: me, type: "action", detail }));
+    if (r) return r;
+  }
   if (p === "/api/settings" && m === "GET") {
     const out = {};
     for (const r of await many(env, "SELECT k, v FROM settings WHERE k<>'trkMap'")) { try { out[r.k] = JSON.parse(r.v); } catch (e) {} }
@@ -672,6 +680,7 @@ async function trackerReport(env, body) {
 async function publicApi(req, env, url, body) {
   const p = url.pathname, ip = ipOf(req);
   if (p === "/api/t/report") return trackerReport(env, body);
+  if (p === "/api/mon/report") return monReport(req, env, body, json);
   if (p === "/api/login") {
     // only failed tries count: a whole hub often shares one internet address
     if (await over(env, "login:" + ip, 20)) return bad("ใส่รหัสผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่", 429);

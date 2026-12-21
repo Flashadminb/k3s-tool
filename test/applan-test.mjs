@@ -1,0 +1,21 @@
+// AP floor plan: reading what IT writes, and the plan data
+import { APS, parseAps, nearest, whereIs, apName } from "../src/applan.js";
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL: " + m); } };
+const ids = (s) => parseAps(s).map((a) => a.id).join(",");
+ok(APS.length === 24 && new Set(APS.map((a) => a.id)).size === 24, "22 numbered APs + meeting room + office, no duplicates");
+ok(ids("14") === "14" && ids("014") === "14", "bare number");
+ok(ids("21AP14") === "14" && ids("21ap 14") === "14" && ids("BPL-21AP-14") === "14", "21AP14 forms");
+ok(ids("เครื่องเกาะ 21AP1 กับ 21AP15 ค่ะ") === "1,15", "two APs in a sentence, AP1 is not AP15");
+ok(ids("AP14 / AP14") === "14", "no duplicates");
+ok(ids("21AP MEETING ROOM") === "MEET" && ids("ห้องประชุม") === "MEET", "meeting room");
+ok(ids("21AP OFFICE FRONTS ADMIN") === "OFFICE", "office");
+ok(ids("เครื่องอยู่แถว 7 ครับ") === "7", "a number inside a sentence");
+ok(ids("78:45:58:13:89:60") === "" && ids("10.21.100.14") === "" && ids("0142") === "", "MAC, IP and device numbers are not read as an AP");
+ok(ids("99") === "" && ids("") === "", "unknown number / empty = nothing");
+ok(apName(APS.find((a) => a.id === "3")) === "21AP3" && apName(APS.find((a) => a.id === "MEET")) === "21AP MEETING ROOM", "names as IT writes them");
+ok(nearest(APS.find((a) => a.id === "15"), 2).map((a) => a.id).sort().join() === "14,16", "AP15 neighbours are 14 and 16");
+ok(whereIs(APS.find((a) => a.id === "14")).startsWith("แถวล่าง · ตัวที่ 1 จาก 5"), "AP14 is first of the 5 in the bottom row: " + whereIs(APS.find((a) => a.id === "14")));
+ok(APS.every((a) => a.x > 0 && a.x < 980 && a.y > 0 && a.y < 540), "every dot inside the plan");
+console.log(`applan: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

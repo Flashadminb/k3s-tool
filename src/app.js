@@ -4,6 +4,7 @@ import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
 import * as ilpw from "./ilpw.js";
+import * as applan from "./applan.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -2711,76 +2712,98 @@ async function teachIl(d) {
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
   const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
   const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
-  // each input device has its own range: scale a touch by the range of the device it came from (a phone can list
-  // more than one device with touch axes, and the first one listed is not always the screen)
-  const devs = {};
+  // each input device has its own range: scale a touch by the range of the device it came from
+  const devs = [];
   for (const blk of caps.split(/(?=add device)/)) {
     const dev = (blk.match(/add device \d+:\s*(\S+)/) || [])[1];
     const mx = parseInt((blk.match(/ABS_MT_POSITION_X[^\n]*max (\d+)/) || [])[1], 10), my = parseInt((blk.match(/ABS_MT_POSITION_Y[^\n]*max (\d+)/) || [])[1], 10);
-    if (dev && mx && my) devs[dev] = { sx: W / (mx + 1), sy: H / (my + 1), mx, my };
+    if (dev && mx && my) devs.push({ dev, sx: W / (mx + 1), sy: H / (my + 1), mx, my, f: `/data/local/tmp/idt-ilev${devs.length}.bin` });
   }
-  if (!Object.keys(devs).length) throw new Error("อ่านจอสัมผัสของเครื่องนี้ไม่ได้ · สอนจุดแตะไม่ได้");
-  say("จอสัมผัส: " + Object.entries(devs).map(([k, v]) => `${k} ${v.mx}x${v.my}`).join(" · ") + ` · จอภาพ ${W}x${H}`);
-  const f = "/data/local/tmp/idt-ilev.txt";
+  if (!devs.length) throw new Error("อ่านจอสัมผัสของเครื่องนี้ไม่ได้ · สอนจุดแตะไม่ได้");
+  // the raw touch records straight from the touch screen with cat: getevent holds its output back and loses the
+  // last part when stopped (2026-12-21: 2 of about 10 taps kept). Record size: 24 bytes for 64-bit programs, else 16.
+  const rec = /64/.test((await d.sh("getprop ro.product.cpu.abi")).out) ? 24 : 16;
+  say("จอสัมผัส: " + devs.map((v) => `${v.dev} ${v.mx}x${v.my}`).join(" · ") + ` · จอภาพ ${W}x${H} · ${rec} ไบต์`);
   const under = (ns, x, y) => ns.filter((n) => n.w > 0 && nodeKey(n) && n.w < W * 0.95 && Math.abs(n.x - x) <= n.w / 2 && Math.abs(n.y - y) <= Math.max(20, n.h / 2)).sort((p, q) => p.w * p.h - q.w * q.h)[0];
   const isBox = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && ns.some((n) => /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i.test(n.text)));
-  const isMenu = (ns) => ns.some((n) => /exit\s*i?launcher|configuration|add application/i.test(n.text + " " + n.desc));
-  const pid = (await d.sh(`rm -f ${f}; getevent -lt > ${f} 2>/dev/null & echo $!`)).out.trim();
+  const pids = (await d.sh(devs.map((v) => `rm -f ${v.f}; cat ${v.dev} > ${v.f} 2>/dev/null & echo $!`).join("; "))).out.match(/\d+/g) || [];
   setStatus(d, { title: "ทำที่เครื่องเองจนจบ · เว็บกำลังดู", big: "👆" });
   say("เริ่มดู: ทำที่เครื่องเองจนจบ (จิ้มเปิดกล่อง → พิมพ์รหัส → Confirm → Exit iLauncher) · หลังกล่องขึ้น แต่ละขั้นเว้นสัก 2 วิ · รอได้ 2 นาที");
-  const taps = [], states = [];
-  let seen = 0, x = 0, y = 0, down = false, boxSeen = false, quiet = 0, last = [];
+  // snapshots: how many bytes each file had when a screen was read, so every touch can be matched to the screen
+  // that was showing around it
+  const snaps = [];
+  let boxSeen = false, quiet = 0, lastSize = -1;
   const until = Date.now() + 120000;
+  const sizes = async () => (await d.sh(devs.map((v) => `stat -c %s ${v.f} 2>/dev/null || echo 0`).join("; "))).out.match(/\d+/g).map(Number);
   try {
     while (Date.now() < until) {
-      await sleep(500);
+      await sleep(400);
+      const before = await sizes();
       const nodes = await readScreen(d);
-      const prev = last.length ? last : nodes;   // the screen as it was before these taps
-      if (nodes.length) last = nodes;
-      const r = (await d.sh(`cat /proc/uptime; dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'`)).out;
-      const u = parseFloat(r), top = (r.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
-      const st1 = { u, box: isBox(nodes), menu: isMenu(nodes), home: /ilauncher/i.test(top) };
-      if (nodes.length) states.push(st1);
-      if (st1.box) boxSeen = true;
-      const ev = (await d.sh(`cat ${f} 2>/dev/null`)).out.split("\n");
-      const before = taps.length;
-      for (const line of ev.slice(seen)) {
-        const g = line.match(/^\[\s*([\d.]+)\]\s*(\S+?):.*?(ABS_MT_POSITION_X|ABS_MT_POSITION_Y|BTN_TOUCH|ABS_MT_TRACKING_ID)\s+(\w+)/);
-        const dv = g && devs[g[2]];
-        if (!dv) continue;
-        const m = [g[0], g[1], g[3], g[4]];
-        if (m[2] === "ABS_MT_POSITION_X") x = parseInt(m[3], 16) * dv.sx;
-        else if (m[2] === "ABS_MT_POSITION_Y") y = parseInt(m[3], 16) * dv.sy;
-        else if ((m[2] === "BTN_TOUCH" && m[3] === "DOWN") || (m[2] === "ABS_MT_TRACKING_ID" && m[3] !== "ffffffff")) down = true;
-        else if (down) { down = false; const u0 = under(prev, x, y); taps.push({ x: Math.round(x), y: Math.round(y), t: +m[1], name: u0 ? nodeKey(u0).slice(0, 40) : "" }); }
-      }
-      seen = Math.max(0, ev.length - 1);
-      // done: iLauncher left the front after the box was used, or 8 s with no tap once the box has come and gone
-      if (boxSeen && !st1.box && top && !st1.home) break;
-      quiet = taps.length > before ? 0 : quiet + 1;
-      if (boxSeen && !st1.box && quiet >= 6) break;
+      const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+      const box = isBox(nodes);
+      if (nodes.length) snaps.push({ at: before, nodes, box });
+      if (box) boxSeen = true;
+      const total = before.reduce((p, q) => p + q, 0);
+      quiet = total !== lastSize ? 0 : quiet + 1;
+      lastSize = total;
+      // done: iLauncher left the front after the box was used, or a while with no touch once the box has gone
+      if (boxSeen && !box && top && !/ilauncher/i.test(top)) break;
+      if (boxSeen && !box && quiet >= 4) break;
     }
-  } finally { await d.sh(`kill ${parseInt(pid, 10) || 0} 2>/dev/null; rm -f ${f}`).catch(() => {}); }
+  } finally { await d.sh(`kill ${pids.join(" ") || 0} 2>/dev/null`).catch(() => {}); }
+  // read the records: x, y, finger down / up, with the byte place in the file
+  const taps = [];
+  for (const [i, v] of devs.entries()) {
+    const buf = await d.pull(v.f).catch(() => new Uint8Array());
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let x = 0, y = 0, down = false;
+    for (let o = 0; o + rec <= buf.byteLength; o += rec) {
+      const tsec = rec === 24 ? Number(dv.getBigInt64(o, true)) + Number(dv.getBigInt64(o + 8, true)) / 1e6 : dv.getInt32(o, true) + dv.getInt32(o + 4, true) / 1e6;
+      const type = dv.getUint16(o + rec - 8, true), code = dv.getUint16(o + rec - 6, true), val = dv.getInt32(o + rec - 4, true);
+      if (type === 3 && code === 53) x = val * v.sx;
+      else if (type === 3 && code === 54) y = val * v.sy;
+      else if ((type === 1 && code === 330 && val === 1) || (type === 3 && code === 57 && val !== -1)) down = true;
+      else if (down && ((type === 1 && code === 330 && val === 0) || (type === 3 && code === 57 && val === -1))) {
+        down = false;
+        taps.push({ x: Math.round(x), y: Math.round(y), t: tsec, dev: i, off: o });
+      }
+    }
+  }
+  await d.sh(devs.map((v) => `rm -f ${v.f}`).join("; ")).catch(() => {});
+  taps.sort((p, q) => p.t - q.t);
+  // the screen just before a touch (last snapshot taken before its bytes were written) and just after it
+  const snapIdx = (p) => { let k = -1; snaps.forEach((q, i) => { if (q.at[p.dev] <= p.off) k = i; }); return k; };
+  for (const p of taps) {
+    const k = snapIdx(p), pre = snaps[k], post = snaps[k + 1];
+    p.box = !!(pre && pre.box);
+    const u0 = (pre && under(pre.nodes, p.x, p.y)) || (post && under(post.nodes, p.x, p.y));
+    p.name = u0 ? nodeKey(u0).slice(0, 40) : "";
+    p.icon = !!(pre && pre.nodes.some((n) => (n.click || nodeKey(n)) && n.w > 0 && n.w < W * 0.6 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2));
+  }
+  say(`จับได้ ${taps.length} แตะ: ` + taps.slice(0, 30).map((p) => `${p.x},${p.y}${p.name ? " " + p.name : ""}`).join(" · "));
   if (!boxSeen) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วเว็บยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอ · ลองสอนใหม่");
-  // the box's time on screen, from the screen reads (each read is taken just before its uptime)
-  const firstBox = states.find((q) => q.box), lastBox = [...states].reverse().find((q) => q.box);
-  const gone = states.find((q) => q.u > lastBox.u && !q.box);
-  // opening taps: the leading run of quick taps (less than 1.5 s apart)
-  let k = 0;
-  while (k < taps.length && taps[k].t < firstBox.u && (k === 0 || taps[k].t - taps[k - 1].t < 1.5)) k++;
-  const open = taps.slice(0, k);
-  if (open.length < 2) throw new Error("จับการจิ้มเปิดกล่องไม่ได้ · ลองสอนใหม่ (จิ้มที่จอ ไม่ใช่ปุ่มตัวเครื่อง)");
-  const rest = taps.slice(k);
-  const inBox = rest.filter((p) => !gone || p.t < gone.u), after = rest.filter((p) => gone && p.t >= gone.u);
+  // opening taps: the quick run (less than 1.5 s apart) that ends last before the box was first seen
+  const firstBoxTap = taps.findIndex((p) => p.box);
+  const endOpen = firstBoxTap < 0 ? taps.length : firstBoxTap;
+  let k0 = endOpen - 1;
+  while (k0 > 0 && taps[k0].t - taps[k0 - 1].t < 1.5) k0--;
+  const open = taps.slice(Math.max(0, k0), endOpen);
+  if (open.length < 2) throw new Error(`จับการจิ้มเปิดกล่องได้ ${open.length} ครั้ง · ลองสอนใหม่ (จิ้มที่จอ ไม่ใช่ปุ่มตัวเครื่อง)`);
+  // Confirm: the tap on the button named Confirm, else the last tap while the box showed; after it, the rest
+  const rest = taps.slice(endOpen);
+  let ci = rest.findIndex((p) => /^(confirm|ยืนยัน|ok|ตกลง)$/i.test(p.name));
+  if (ci < 0) { ci = -1; rest.forEach((p, i) => { if (p.box) ci = i; }); }
+  const ok = ci >= 0 ? rest[ci] : null, after = ci >= 0 ? rest.slice(ci + 1) : [];
   const mid = (a) => a.slice().sort((p, q) => p - q)[Math.floor(a.length / 2)];
   const gaps = open.slice(1).map((p, i) => p.t - open[i].t);
-  const ok = inBox.length ? inBox[inBox.length - 1] : null;
   const t = {
     open: { x: Math.round(mid(open.map((p) => p.x))), y: Math.round(mid(open.map((p) => p.y))), n: open.length, gap: +mid(gaps).toFixed(2) },
     ok: ok ? { x: ok.x, y: ok.y, name: ok.name } : null,
-    after: after.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : (ok ? ok.t : p.t - 2)))).toFixed(1) })),
+    after: after.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : ok.t))).toFixed(1) })),
     at: new Date().toISOString().slice(0, 10)
   };
+  if (open.some((p) => p.icon) && open.filter((p) => p.icon).length > open.length / 2) say("⚠️ จุดเปิดกล่องทับไอคอนแอป · ตอนใช้ เว็บจะไม่จิ้มจุดนี้");
   st.save("ilTeach", { ...st.load("ilTeach", {}), [W + "x" + H]: t });
   say(`จำแล้ว (จอ ${W}x${H}) · เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ · Confirm: ${ok ? ok.x + "," + ok.y + (ok.name ? " " + ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
   return t;
@@ -2801,6 +2824,8 @@ async function ilauncherAdvanced(d, pass) {
     if (taught) {
       // the spot, count and pace the person showed ("สอนจุดแตะ"): only that many taps, so none lands after the box
       // opens (a tap outside the box closes it)
+      const onIcon = nodes.find((n) => n.w > 0 && n.w < W * 0.6 && (n.click || (nodeKey(n) && !/\d{1,2}:\d{2}|20\d\d/.test(nodeKey(n)))) && Math.abs(n.x - taught.x) <= n.w / 2 && Math.abs(n.y - taught.y) <= n.h / 2);
+      if (onIcon) throw new Error(`จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${nodeKey(onIcon)}" · ไม่จิ้มกันเปิดแอปผิด · กด สอนจุดแตะ ใหม่`);
       const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
       say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
       for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
@@ -3691,6 +3716,66 @@ async function trkSave() {
 function trkEditCancel() { trkEdit = false; trkMap = null; trkPaneShow("map"); trkLoad(true); }
 function trkAddZone() { const M = trkMap; if (!M) return; const n = Math.max(0, ...M.zones.map((z) => z.n)) + 1; M.zones.push({ n, name: "", x: 40, y: 40, w: 12, h: 12, door: false, office: false }); trkEditDraw(); }
 
+/* ---- 🗺 AP floor plan: Flash IT says "it is on 21AP14" → type 14 → the spot lights up ---- */
+const apUi = { hit: [], near: [] };
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs, ...kids) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); e.append(...kids); return e; };
+function apPlanDraw() {
+  const svg = $("apSvg"); if (!svg) return;
+  const { APS, PLAN_W, PLAN_H } = applan;
+  const hit = new Set(apUi.hit), near = new Set(apUi.near), pick = hit.size > 0;
+  svg.classList.toggle("pick", pick);
+  const nodes = [sv("rect", { class: "hall", x: 100, y: 14, width: 860, height: 440, rx: 18 })];
+  for (const m of applan.MARKS) nodes.push(sv("g", {}, sv("path", { class: "mka", d: `M${m.x} ${m.y - 26}l16 22h-9v18h-14v-18h-9z` }), sv("text", { class: "mk", x: m.x, y: m.y + 30 }, m.t)));
+  const tags = [];
+  for (const ap of APS) {
+    const on = hit.has(ap.id), nb = near.has(ap.id);
+    const g = sv("g", { class: "ap" + (on ? " hit" : "") + (nb ? " near" : ""), transform: `translate(${ap.x} ${ap.y})`, "data-id": ap.id, role: "button", tabindex: "0", "aria-label": applan.apName(ap) });
+    g.append(sv("circle", { class: "ring", r: 26 }), sv("circle", { class: "c", r: on ? 27 : 20 }), sv("text", { class: "n" }, applan.apDot(ap)));
+    if (ap.label) g.append(sv("text", { class: "nm", y: 40 }, ap.label));
+    g.addEventListener("click", () => apPick([ap.id]));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); apPick([ap.id]); } });
+    nodes.push(g);
+    if (on) {
+      const t = applan.apName(ap).replace("21AP ", "").replace("21", ""), w = Math.max(80, t.length * 14 + 24), up = ap.y > 120;
+      tags.push(sv("g", { class: "tag", transform: `translate(${Math.min(Math.max(ap.x, w / 2 + 4), PLAN_W - w / 2 - 4)} ${up ? ap.y - 58 : ap.y + 62})` }, sv("rect", { x: -w / 2, y: -18, width: w, height: 36, rx: 18 }), sv("text", {}, t)));
+    }
+  }
+  svg.replaceChildren(...nodes, ...tags);
+  $("apChipsAll").replaceChildren(...APS.map((ap) => el("button", { class: (hit.has(ap.id) ? "on " : "") + (ap.label ? "wide" : ""), text: ap.label ? (ap.id === "MEET" ? "ห้องประชุม" : "ออฟฟิศ") : ap.id, title: applan.apName(ap), onclick: () => apPick([ap.id]) })));
+  $("apClear").hidden = !pick && !$("apQ").value;
+  const card = $("apCard");
+  if (!pick) {
+    const q = $("apQ").value.trim();
+    card.replaceChildren(el("div", { class: "apres" }, q
+      ? el("div", { class: "none", text: `ไม่เจอ AP ที่ตรงกับ "${q}" · AP มีเลข 1 ถึง 22 กับห้องประชุม/ออฟฟิศ` })
+      : el("div", { class: "empty" }, "เวลา IT ตอบกลับมาว่าเครื่องอยู่ ", el("b", { text: "AP ไหน" }), el("br"), "พิมพ์เลข AP ในช่องค้นหาด้านบน", el("br"), "จุดนั้นจะสว่างบนผัง บอกว่าอยู่บริเวณไหน")));
+    return;
+  }
+  const list = apUi.hit.map((id) => APS.find((a) => a.id === id));
+  if (list.length > 1) { card.replaceChildren(el("div", { class: "apres" }, el("div", { class: "where", text: `IT บอกมา ${list.length} AP · กดดูทีละตัว` }), el("div", { class: "multi" }, ...list.map((ap) => el("button", { onclick: () => apPick([ap.id]) }, applan.apName(ap), el("small", { text: ap.g })))))); return; }
+  const ap = list[0], nb = applan.nearest(ap, 2);
+  card.replaceChildren(el("div", { class: "apres" },
+    el("div", { class: "tnote", style: "margin:0", text: "เครื่องอยู่ที่" }),
+    el("div", { class: "big", text: applan.apName(ap) }),
+    el("div", { class: "where", text: applan.whereIs(ap) }),
+    ap.note ? el("div", { class: "note", text: ap.note }) : null,
+    el("div", { class: "nb" }, "AP ข้างเคียง:", ...nb.map((n) => el("button", { text: applan.apTitle(n), title: "กดดู " + applan.apName(n), onclick: () => apPick([n.id]) }))),
+    el("div", { class: "tnote", text: "เครื่องอาจอยู่ในวงสัญญาณของ AP นี้ ห่างได้ราว 20-30 เมตร · ไปดูแถวนั้นก่อน ถ้าไม่เจอลอง AP ข้างเคียง" })));
+}
+function apPick(ids) {
+  const aps = ids.map((id) => applan.APS.find((a) => a.id === id)).filter(Boolean);
+  apUi.hit = aps.map((a) => a.id);
+  apUi.near = aps.length === 1 ? applan.nearest(aps[0], 2).map((a) => a.id) : [];
+  if (aps.length === 1) $("apQ").value = applan.apName(aps[0]);
+  apPlanDraw();
+}
+function apSearch() {
+  const q = $("apQ").value, aps = applan.parseAps(q);
+  apUi.hit = aps.map((a) => a.id);
+  apUi.near = aps.length === 1 ? applan.nearest(aps[0], 2).map((a) => a.id) : [];
+  apPlanDraw();
+}
 /* page switching: 🛠 เครื่องมือ ⇄ 📍 Tracker, and the four panes inside Tracker */
 function trkPaneShow(name) {
   if (name === "edit" && auth.me.role !== "admin") name = "map";
@@ -3699,6 +3784,7 @@ function trkPaneShow(name) {
   document.querySelectorAll("#tSub button").forEach((b) => b.classList.toggle("on", b.dataset.ts === name));
   document.querySelectorAll(".tpane").forEach((p) => (p.hidden = p.dataset.tp !== name));
   if (name === "edit") trkEditStart();
+  if (name === "ap") apPlanDraw();
   if (name === "map" || name === "list") trkLoad();
   if (name === "reg") loadCloudDevs().then(trkRegDraw).catch(trkRegDraw);
 }
@@ -3980,7 +4066,7 @@ setInterval(() => {
 setInterval(() => {
   if (!document.body.classList.contains("mode-trk") || trkEdit || document.hidden || auth.me.role === "local") return;
   if (trkPane === "reg") loadCloudDevs().then(trkRegDraw).catch(() => {});
-  else if (trkPane !== "edit") trkLoad(true);
+  else if (trkPane === "map" || trkPane === "list") trkLoad(true);
 }, 60000);
 function trkInit() {
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) setMode(b.dataset.mode); }));
@@ -4001,6 +4087,8 @@ function trkInit() {
   if ($("wfQ")) $("wfQ").addEventListener("input", () => { wifi.q = $("wfQ").value; wifiAllDraw(); });
   $("tListQ").addEventListener("input", () => { trkUi.listQ = $("tListQ").value; trkRender(); });
   if ($("tRegQ")) $("tRegQ").addEventListener("input", () => { trkUi.listQ = $("tRegQ").value; trkRegDraw(); });
+  $("apQ").addEventListener("input", apSearch);
+  $("apClear").addEventListener("click", () => { $("apQ").value = ""; apSearch(); $("apQ").focus(); });
   $("apX").addEventListener("click", () => $("apOv").classList.remove("show"));
   $("apOv").addEventListener("click", (e) => { if (e.target === $("apOv")) $("apOv").classList.remove("show"); });
   document.querySelectorAll("#apChips button").forEach((b) => b.addEventListener("click", () => { b.classList.toggle("on"); $("apOv").classList.toggle("no" + b.dataset.a, !b.classList.contains("on")); }));

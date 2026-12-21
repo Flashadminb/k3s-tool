@@ -1,5 +1,4 @@
 @echo off
-chcp 65001 >nul
 title IDATA TOOLS - setup
 set "IDT_SELF=%~f0"
 powershell -NoProfile -Command "$t=[IO.File]::ReadAllText($env:IDT_SELF,[Text.Encoding]::UTF8); & ([ScriptBlock]::Create($t.Substring($t.IndexOf('#PS'+'#')+4)))"
@@ -8,12 +7,11 @@ pause
 exit /b
 #PS#
 # One file sets up the always-on computer: Node.js + adb + the bridge in one folder of this user. No admin rights, nothing
-# outside that folder except the shortcuts. The page (src/monitor.js) fills in the three values when it is downloaded.
+# outside that folder except the shortcuts. No chcp 65001 here: Windows PowerShell then falls back to a font without Thai (shown as ????). The page (src/monitor.js) fills in the three values when it is downloaded.
 $MJS = '__MJS__'; $CMD = '__CMD__'; $TOKEN = '__TOKEN__'
 $ver = 'v22.24.0'; $NODESHA = 'f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825'
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 try {
-  [Console]::OutputEncoding = [Text.Encoding]::UTF8
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   if ([Net.WebRequest]::DefaultWebProxy) { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
   if ($TOKEN.Length -lt 24 -or $MJS.Length -lt 100) { throw 'ไฟล์นี้ไม่สมบูรณ์ ให้โหลดใหม่จากหน้า Tracker > ประวัติเครื่อง' }
@@ -26,7 +24,7 @@ try {
     $c = New-Object Net.Sockets.TcpClient; $busy = $false
     try { $c.Connect('127.0.0.1', 15037); $busy = $true } catch { } finally { $c.Close() }
     if (-not $busy) { break }
-    [void](Read-Host 'ตัวกลางเก่ายังเปิดอยู่ · ปิดหน้าต่างนั้นก่อน แล้วกด Enter')
+    [void](Read-Host 'ตัวกลางเก่ายังเปิดอยู่ · ปิดหน้าต่างนั้นก่อน แล้วกด Enter / Close the old bridge window, then press Enter')
   }
 
   $node = Join-Path $dir 'node.exe'
@@ -63,17 +61,17 @@ try {
   }
   Add-Link 'Desktop'
   Write-Host ''
-  $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y · เครื่องลอง = n)'
+  $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y · เครื่องลอง = n) / Start with Windows? y/n'
   $auto = Join-Path ([Environment]::GetFolderPath('Startup')) 'iData Bridge.lnk'
   if ($a -match '^\s*[yY]') { Add-Link 'Startup' } elseif (Test-Path $auto) { [IO.File]::Delete($auto) }
 
   Start-Process -FilePath $run -WorkingDirectory $dir
   Write-Host ''
-  Write-Host 'เสร็จแล้ว! หน้าต่างตัวกลางเปิดขึ้นมาแล้ว ให้เปิดค้างไว้' -ForegroundColor Green
+  Write-Host 'DONE · เสร็จแล้ว! หน้าต่างตัวกลางเปิดขึ้นมาแล้ว ให้เปิดค้างไว้' -ForegroundColor Green
   Write-Host 'ครั้งต่อไปเปิดจากไอคอน iData Bridge บนหน้าจอ'
   Write-Host 'ลบไฟล์ติดตั้งนี้ได้เลย (มีรหัสลับอยู่ข้างใน ห้ามส่งต่อ)'
 } catch {
   Write-Host ''
-  Write-Host "ติดตั้งไม่สำเร็จ: $($_.Exception.Message)" -ForegroundColor Red
+  Write-Host "FAILED · ติดตั้งไม่สำเร็จ: $($_.Exception.Message)" -ForegroundColor Red
   Write-Host 'ถ่ายรูปหน้าต่างนี้ส่งมาได้เลย'
 }

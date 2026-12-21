@@ -4026,14 +4026,22 @@ function wifiDraw(force) {
   // middle: one node per kind of work; the ones in use light up and the lines run to them
   const tg = $("wfTarget");
   tg.hidden = !L.mid || !tiles.length;
-  const NODE = [["pc", "pc", "คอมนี้", "ตัวกลาง ADB", ""], ["del", "trash", "ถังขยะ", "กำลังลบ", "del"], ["lock", "lock", "ล็อกแอป", "กำลังล็อก", "lock"], ["unlock", "lock", "ปลดล็อก", "Settings · USB debugging", "unlock"], ["work", "work", "งานอื่น", "กำลังทำงาน", "work"]];
-  tg.replaceChildren(...NODE.map(([k, ic, t, sub, kk]) => {
-    const n = kk ? byKind(kk) : 0, on = kk ? n > 0 : !kinds.length;
-    const nd = el("div", { class: "wfnode " + k + (on ? " on" : ""), id: "wfN-" + k });
+  // only the kinds of work that are running get a box (joined by a short line); nothing running = one "connected" box
+  const NODE = [["del", "trash", "ถังขยะ", "กำลังลบ"], ["lock", "lock", "ล็อกแอป", "กำลังล็อก"], ["unlock", "lock", "ปลดล็อก", "Settings · USB debugging"], ["work", "work", "งานอื่น", "กำลังทำงาน"]];
+  const COL = { del: "#ff2bd6", lock: "#ffcf5a", unlock: "#b6ff3b", work: "#22e6ff", pc: "#22e6ff" };
+  const mkNode = (k, ic, t, sub) => {
+    const nd = el("div", { class: "wfnode " + k + " on", id: "wfN-" + k });
     nd.innerHTML = '<div class="ic">' + WF_ICON[ic].replace('width="88" height="88"', 'width="34" height="34"') + "</div>";
-    nd.append(el("div", { class: "tt" }, el("b", { text: t }), el("small", { text: kk ? (n ? sub + " · " + n + " เครื่อง" : "ว่าง") : (kinds.length ? "ตัวกลาง ADB" : "ตัวกลาง ADB · ว่าง") })));
+    nd.append(el("div", { class: "tt" }, el("b", { text: t }), el("small", { text: sub })));
     return nd;
-  }));
+  };
+  const act = NODE.filter(([k]) => byKind(k) > 0), parts = [];
+  act.forEach(([k, ic, t, sub], i) => {
+    if (i) parts.push(el("div", { class: "wfnlink", style: `--a:${COL[act[i - 1][0]]};--b:${COL[k]}` }));
+    parts.push(mkNode(k, ic, t, sub + " · " + byKind(k) + " เครื่อง"));
+  });
+  if (!act.length) parts.push(mkNode("pc", "pc", "เชื่อมต่อแล้ว", "ตัวกลาง ADB · " + conn.length + " เครื่อง"));
+  tg.replaceChildren(...parts);
   if (L.mid) wfPlaceNodes(L);
   // popup with everything about one device (and its tools)
   const pd = conn.find((d) => d.serial === wifi.pop), pop = $("wfDetail");

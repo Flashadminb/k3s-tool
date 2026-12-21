@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>Wi-Fi page v3 (ม็อกอัป)</title>
+<style>
+:root{--cy:#22e6ff;--mg:#ff2bd6;--lime:#b6ff3b;--am:#ffcf5a;--vi:#c4a6ff;--mu:#8fa6c8;--wl:#1f3a5c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 600px at 70% 0,#10285a,#050914);color:#e8f4ff;font-family:"Noto Sans Thai",sans-serif;padding:14px 18px;width:1500px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:10px}.bar .p{border:1px solid var(--cy);color:var(--cy);border-radius:20px;padding:4px 12px;font-size:13px}
+.bar .b{margin-left:auto;display:flex;gap:8px}.btn{border:1px solid var(--wl);background:#0a1530;border-radius:12px;padding:7px 13px;font-size:14px}.btn.on{border-color:var(--cy);color:var(--cy)}
+.stage{position:relative;height:610px;border:1px solid var(--wl);border-radius:18px;background:rgba(6,12,26,.6);display:grid;grid-template-columns:1fr 240px 1fr;gap:10px;padding:12px}
+.col{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;align-content:start}
+.t{position:relative;border:1px solid var(--wl);border-radius:12px;padding:6px 8px;background:#08122a;min-width:0}
+.t.sel{border-color:var(--cy);box-shadow:0 0 12px #22e6ff66}.t.del{border-color:var(--mg);box-shadow:0 0 12px #ff2bd666}.t.lock{border-color:var(--am);box-shadow:0 0 12px #ffcf5a66}
+.t .n{font-weight:700;font-size:13px;display:flex;justify-content:space-between;gap:4px}.t .n i{font-style:normal;font-size:11px;color:var(--mu);font-weight:400}
+.t .m{font-size:11px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd{display:flex;gap:3px;margin-top:3px;flex-wrap:nowrap}.bd span{font-size:10px;border:1px solid var(--wl);border-radius:6px;padding:0 4px;white-space:nowrap}
+.bd .s{color:#6fd49a}.bd .f{color:var(--am)}.bd .p{color:var(--vi)}.bd .t2{color:#9db0c9}
+.ico{position:absolute;right:6px;top:6px;display:flex;gap:4px}.ico b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:linear-gradient(135deg,#0ea5a4,#2563eb);font-weight:400}
+.ico b.map{background:#0c2038;border:1px solid var(--cy)}
+.mid{display:flex;flex-direction:column;gap:10px;justify-content:center;align-items:center}
+.node{width:200px;border:1px solid var(--wl);border-radius:16px;padding:10px;text-align:center;background:#07101f;opacity:.45}
+.node.on{opacity:1}.node.pc.on,.node.pc{opacity:1;border-color:var(--cy)}.node.trash.on{border-color:var(--mg);box-shadow:0 0 18px #ff2bd666;color:var(--mg)}.node.lock.on{border-color:var(--am);box-shadow:0 0 18px #ffcf5a66;color:var(--am)}.node.unlock.on{border-color:var(--lime);color:var(--lime)}
+.node .e{font-size:30px}.node small{display:block;color:var(--mu);font-size:11px}
+.dock{margin-top:10px;display:flex;align-items:center;gap:14px;border:1px solid var(--wl);border-radius:16px;padding:10px 14px;background:rgba(6,12,26,.9)}
+.dock .pill{border:1px solid var(--lime);color:var(--lime);border-radius:14px;padding:3px 10px;font-size:13px}.dock .k{font-size:11px;color:var(--mu)}.dock .v{font-size:20px;font-weight:800;color:var(--cy)}
+.pop{position:absolute;right:60px;top:70px;width:520px;border:1px solid var(--cy);border-radius:18px;background:#07142a;box-shadow:0 20px 60px #000c;padding:16px;z-index:5}
+.pop h3{margin:0 0 4px}.kv{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:13px;margin:10px 0}.kv span{color:var(--mu)}
+.files{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.files div{border:1px solid var(--wl);border-radius:10px;padding:6px 8px;font-size:12px;color:var(--mu)}.files b{display:block;font-size:18px;color:#fff}
+.acts{display:flex;flex-wrap:wrap;gap:7px}.acts .btn.r{border-color:var(--mg);color:var(--mg)}.acts .btn.l{border-color:var(--lime);color:var(--lime)}.acts .btn.a{border-color:var(--am);color:var(--am)}
+.note{position:absolute;font-size:12px;color:#ffd23f;border:1px dashed #ffd23f88;border-radius:8px;padding:3px 8px;background:#0008;z-index:9}
+svg{position:absolute;inset:0;pointer-events:none}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 8px;border-bottom:1px solid #16304f;text-align:left}th{color:var(--mu);font-weight:400}
+</style>
+<body>
+<h2 style="margin:0 0 8px">① หน้า Wi-Fi ใหม่ — เครื่องอยู่สองข้าง · กลางคือปลายทางของงาน · แถบล่างโผล่เมื่อเลือกเท่านั้น</h2>
+<div class="bar"><span class="p">ตัวกลางเชื่อมแล้ว</span><span class="p">12 เครื่อง</span><div class="b"><span class="btn on">เครื่องที่ใช้งาน</span><span class="btn">📋 เครื่องทั้งหมด</span><span class="btn">⊞ ย่อ/ขยายการ์ด</span><span class="btn">เลือกทั้งหมด</span><span class="btn">ไม่เลือก</span><span class="btn">ค้นหาเครื่อง</span><span class="btn">+ จับคู่</span></div></div>
+<div class="stage" id="st">
+ <div class="col" id="L"></div>
+ <div class="mid">
+  <div class="node trash on"><div class="e">🗑</div>ถังขยะ<small>กำลังลบ · 2 เครื่อง</small></div>
+  <div class="node lock on"><div class="e">🔒</div>ล็อกแอป<small>กำลังล็อก · 1 เครื่อง</small></div>
+  <div class="node unlock"><div class="e">🔓</div>ปลดล็อก<small>ว่าง</small></div>
+  <div class="node pc"><div class="e">🖥</div>คอมนี้<small>ตัวกลาง ADB · ว่าง</small></div>
+ </div>
+ <div class="col" id="R"></div>
+ <svg id="ln" width="1470" height="610"></svg>
+</div>
+<div class="dock"><span class="pill">เลือก 3 เครื่อง</span><div><div class="k">ส่งแล้ว (S)</div><div class="v">12,894</div></div><div><div class="k">ถังขยะ (T)</div><div class="v">517</div></div><div><div class="k">ยังไม่ส่ง (F)</div><div class="v" style="color:var(--am)">2,042</div></div><span style="flex:1"></span><span class="btn on">ลบรูปที่ส่งแล้ว</span><span class="btn">ล้างถังขยะ</span><span class="btn on" style="border-color:var(--cy)">🗺 ดูตำแหน่ง</span><span class="btn a">🔒 ล็อก ▾</span><span class="btn l">🔓 ปลดล็อก</span><span class="btn r">ลบทั้งหมด</span></div>
+<div class="note" style="left:30px;top:870px">แถบล่างนี้ซ่อนอยู่ตอนยังไม่เลือกเครื่อง</div>
+<script>
+const names=["NW","AREA 22","IN FD 08","AREA01","Area02","Area04","AREA03","AREA05","AREA06","Area07","AREA08","Area09"];
+const st={1:"sel",4:"del",5:"sel",6:"lock",3:"del",7:"sel"};
+const mk=(i)=>`<div class="t ${st[i]||''}" data-i="${i}"><div class="n"><span>${names[i]}</span><i>${["CT48","K3S","Q9","K3S"][i%4]}</i></div><div class="m">${(299000+i*137)} · 🔋${100-i*3}%</div><div class="bd"><span class="s">S ${i%3?'12,894':'0'}</span><span class="t2">T ${i*40}</span><span class="f">F ${i%2?'2,042':'0'}</span>${i%3?'':'<span class="p">P 71</span>'}</div><div class="ico"><b>📶</b><b class="map">🗺</b></div></div>`;
+L.innerHTML=[0,1,2,3,4,5].map(mk).join("");R.innerHTML=[6,7,8,9,10,11].map(mk).join("");
+</script>
+</body>

@@ -5,6 +5,8 @@ name = "idata-tools"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
+# SUPA_URL is a plain variable set in the dashboard: without this line every deploy would delete it
+keep_vars = true
 
 [assets]
 directory = "site"

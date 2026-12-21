@@ -476,8 +476,11 @@ async function wifiLocate(serials) {
   await trkLoad(true);
   trkPaneShow("map");
   trkUi.blink = new Set(known); setTimeout(() => { trkUi.blink = null; if (document.body.classList.contains("mode-trk")) trkRender(); }, 60000);
-  if (known.length === 1) trkSelect(known[0]);
-  else { trkUi.serial = ""; trkUi.zone = 0; trkUi.apHot = ""; trkUi.q = ""; trkUi.matches = known; $("tQ").value = ""; trkRender(); }
+  // right side follows the zone of the picked devices (biggest group first); picked ones blink there
+  const cnt = new Map(); for (const s of known) { const z = trkZoneOf(rows.find((x) => x.serial === s)); if (z) cnt.set(z.n, (cnt.get(z.n) || 0) + 1); }
+  const top = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (!top) return trkSelect(known[0]);
+  trkUi.pick = new Set(known); trkUi.serial = ""; trkUi.zone = top[0]; trkUi.apHot = ""; trkUi.q = ""; trkUi.matches = null; trkUi.route = false; syncRouteChip(); $("tQ").value = ""; trkRender();
 }
 // plugged by USB: open a fixed Wi-Fi port on the device and remember its address for the Wi-Fi page
 async function rememberWifiPort(d) {
@@ -3361,7 +3364,7 @@ async function trackerInstall() {
 
 let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "reg", trkHistC = null, trkSeq = 0;
 let trkLiveAt = 0;
-const trkUi = { blink: null, apHot: "", zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
+const trkUi = { pick: null, blink: null, apHot: "", zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
 // zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ โซน / AP
 const TRK_ZONES0 = [[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]]
@@ -3491,8 +3494,14 @@ function trkMapDraw(rows) {
     const box = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) },
       el("span", { class: "tn" }, String(z.n), el("i", { text: z.name || "" })),
       ds.length ? el("span", { class: "tc", text: String(ds.length) }) : null,
-      el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : "") }))));
-    box.addEventListener("click", () => { trkUi.apHot = ""; trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
+      el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => {
+        const d = el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : ""), title: trkName(r.x) });
+        d.dataset.s = r.x.serial;
+        d.addEventListener("mouseenter", () => trkHover(r.x.serial, true)); d.addEventListener("mouseleave", () => trkHover(null));
+        d.addEventListener("click", (e) => { e.stopPropagation(); trkSelect(r.x.serial); });
+        return d;
+      })));
+    box.addEventListener("click", () => { trkUi.pick = null; trkUi.apHot = ""; trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
     map.append(box);
   });
   map.querySelectorAll(".tapx,.tcall").forEach((e) => e.remove());
@@ -3518,6 +3527,34 @@ function trkMapDraw(rows) {
     pts.forEach((p, i) => { const g = mk("g", { class: "rn" + (i === 0 ? " f" : i === pts.length - 1 ? " l" : "") }); g.append(mk("circle", { cx: p[0], cy: p[1], r: 7 })); const t = mk("text", { x: p[0], y: p[1] }); t.textContent = String(i + 1); g.append(t); svg.append(g); });
   }
 }
+/** hover on a dot (map) or a chip (right side): both light up together and the map shows the name tag */
+function trkHover(serial, fromMap) {
+  document.querySelectorAll(".tdot.hl,.tzc.hl,.tzchips button.hl").forEach((e) => e.classList.remove("hl"));
+  const tag = $("tHov"); if (tag) tag.hidden = true;
+  if (!serial) return;
+  document.querySelectorAll('[data-s="' + serial + '"]').forEach((e) => e.classList.add("hl"));
+  const dot = document.querySelector('#tMap .tdot[data-s="' + serial + '"]'), map = $("tMap");
+  if (!dot || !map || !tag) return;
+  const a = dot.getBoundingClientRect(), b = map.getBoundingClientRect(), x = trkAll().find((y) => y.serial === serial);
+  tag.textContent = x ? trkName(x) : serial.slice(-6);
+  tag.style.left = Math.min(b.width - 8, Math.max(8, a.left + a.width / 2 - b.left)) + "px"; tag.style.top = Math.max(18, a.top - b.top - 8) + "px"; tag.hidden = false;
+}
+/** right side for a picked zone: close-up of the zone with every device named, picked (blinking) ones first */
+function trkZoneView(box, rows) {
+  const z = trkZ(trkUi.zone), l = rows.filter((r) => r.z && r.z.n === trkUi.zone), pk = trkUi.pick || new Set();
+  const mine = l.filter((r) => pk.has(r.x.serial)), rest = l.filter((r) => !pk.has(r.x.serial));
+  const chip = (r) => { const b = el("button", { class: pk.has(r.x.serial) ? "pk" : "", onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : "") }), trkName(r.x), el("small", { text: r.kind === "bad" ? "เงียบ" : (r.x.charging ? "⚡ " : "") + (r.x.battery ?? "-") + "%" })); b.dataset.s = r.x.serial; b.addEventListener("mouseenter", () => trkHover(r.x.serial)); b.addEventListener("mouseleave", () => trkHover(null)); return b; };
+  const zs = [...new Set(rows.filter((r) => pk.has(r.x.serial) && r.z).map((r) => r.z.n))];
+  trkFill(box, el("h3", {}, (trkOffice(z) ? "🏢 " : "") + zoneName(z), el("small", { text: l.length + " เครื่อง" })),
+    zs.length > 1 ? el("div", { class: "tzsw" }, ...zs.map((n) => el("button", { class: n === trkUi.zone ? "on" : "", text: zoneName(trkZ(n)), onclick: () => { trkUi.zone = n; trkRender(); } }))) : null,
+    trkOffice(z) ? el("div", { class: "toffn", text: "เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ" }) : null,
+    mine.length ? el("div", { class: "tzsec", text: "🟡 เครื่องที่ถามตำแหน่ง (กะพริบบนแผนที่) · " + mine.length }) : null,
+    mine.length ? el("div", { class: "tzchips one" }, ...mine.map(chip)) : null,
+    rest.length ? el("div", { class: "tzsec", text: (mine.length ? "เครื่องอื่นในโซนนี้ · " : "เครื่องในโซนนี้ · ") + rest.length }) : null,
+    rest.length ? el("div", { class: "tzchips" }, ...rest.map(chip)) : null,
+    !l.length ? el("div", { class: "tnote", text: "ไม่มีเครื่องในโซนนี้" }) : null,
+    l.length ? el("div", { class: "thint", text: "ชี้ชื่อ = จุดบนแผนที่สว่างพร้อมป้ายชื่อ · ชี้จุดบนแผนที่ = ชื่อในรายการสว่าง · กดเพื่อดูละเอียด" }) : null);
+}
 function trkPanelDraw(rows) {
   const box = $("tPanel"), sel = trkSel(rows);
   if (sel) return trkUi.route ? trkRouteView(box, sel) : trkFoundView(box, sel);
@@ -3535,14 +3572,7 @@ function trkPanelDraw(rows) {
       near.length ? el("div", { class: "thint", text: "เครื่องอื่นในโซนเดียวกัน: " + near.map((r) => trkName(r.x)).join(", ") }) : null);
     return;
   }
-  if (trkUi.zone) {
-    const z = trkZ(trkUi.zone), l = rows.filter((r) => r.z && r.z.n === trkUi.zone);
-    trkFill(box, el("h3", {}, (trkOffice(z) ? "🏢 " : "") + zoneName(z), el("small", { text: l.length + " เครื่อง" })),
-      trkOffice(z) ? el("div", { class: "toffn", text: "เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ" }) : null,
-      l.length ? el("div", { class: "tzchips" }, ...l.map((r) => el("button", { onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }), trkName(r.x), el("small", { text: r.kind === "bad" ? "เงียบ" : (r.x.charging ? "⚡ " : "") + (r.x.battery ?? "-") + "%" })))) : el("div", { class: "tnote", text: "ไม่มีเครื่องในโซนนี้" }),
-      l.length ? el("div", { class: "thint", text: "กดชื่อเครื่องเพื่อดูตำแหน่ง" }) : null);
-    return;
-  }
+  if (trkUi.zone) return trkZoneView(box, rows);
   const none = rows.filter((r) => !r.z).length;
   trkFill(box, el("h3", { text: "🗺 ดูเครื่องในโซน" }), el("div", { class: "tnote", style: "font-size:15px", text: "กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น หรือพิมพ์ชื่อ/เลขเครื่องในช่องค้นหาด้านบน" }),
     none ? el("div", { class: "tnote", text: `ไม่รู้โซน ${none} เครื่อง (AP ไม่อยู่ในตาราง / Location ปิด / ไม่ได้ต่อ Wi-Fi) · ดูได้ที่ 📋 รายชื่อเครื่อง` }) : null);
@@ -3650,14 +3680,14 @@ function trkMacCell(r) {
   return el("td", {}, el("span", { class: "tnote", style: "margin:0", text: (r.macTried || r.macSeenAt) ? "อ่านไม่ได้ · เสียบอีกครั้ง" : "เสียบสายที่โต๊ะอ่าน" }));
 }
 function trkSelect(serial) {
-  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0;
+  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0; trkUi.pick = null;
   const x = trkAll().find((y) => y.serial === serial);
   $("tQ").value = x ? trkName(x) : "";
   trkPaneShow("map"); trkRender();
 }
 function trkSearch(raw) {
   const q = String(raw || "").trim().toLowerCase();
-  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0; trkUi.apHot = ""; trkUi.blink = null;
+  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0; trkUi.apHot = ""; trkUi.blink = null; trkUi.pick = null;
   const apq = q.replace(/[\s_-]/g, "");
   const hitAp = apq && /ap/.test(apq) ? trkMapNow().aps.find((p) => p.name.toLowerCase().replace(/[\s_-]/g, "") === apq) || trkMapNow().aps.find((p) => p.name.toLowerCase().replace(/[\s_-]/g, "").endsWith(apq)) : null;
   if (hitAp) { trkUi.apHot = hitAp.name; trkUi.zone = hitAp.zone; trkUi.route = false; syncRouteChip(); return trkRender(); }

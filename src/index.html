@@ -429,7 +429,7 @@ body.mode-trk .brand{color:#c4b5fd}
 .tkpis{display:flex;gap:8px}
 .tkpi{min-width:84px;padding:6px 12px;border-radius:14px;background:var(--p);border:1px solid var(--ln)}
 .tkpi b{display:block;font:700 22px/1.2 var(--display)}.tkpi small{color:var(--d);font-size:13px}
-.tmain{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;align-items:start}
+.tmain{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start}.tmain .tside{position:sticky;top:0}
 .tcard{background:var(--p);border:1px solid var(--ln);border-radius:20px;padding:16px;backdrop-filter:blur(8px)}
 .tcard h3{margin:0 0 10px;font:700 17px var(--body);display:flex;align-items:center;gap:8px}.tcard h3 small{margin-left:auto;color:var(--d);font-weight:400;font-size:13px}
 .tmh{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}.tmh h2{margin:0;font:600 17px var(--body)}
@@ -437,7 +437,7 @@ body.mode-trk .brand{color:#c4b5fd}
 .tchips button,.trng button,.tfilt button{padding:5px 12px;border-radius:999px;border:1px solid var(--ln);background:none;color:var(--m);font:600 14px var(--body);cursor:pointer}
 .tchips button.on,.trng button.on,.tfilt button.on{border-color:var(--vi);color:#fff;background:rgba(124,58,237,.25)}
 .tchips button.rt.on{border-color:var(--cy);background:rgba(124,200,255,.18)}
-.tmap{position:relative;aspect-ratio:462/346;width:min(100%,calc((100vh - 330px) * 1.335));margin-inline:auto;border-radius:14px;overflow:hidden;border:1px solid var(--ln);container-type:inline-size;touch-action:none;
+.tmap{position:relative;aspect-ratio:462/346;width:min(100%,max(1080px,calc((100vh - 230px) * 1.335)));margin-inline:auto;border-radius:14px;overflow:hidden;border:1px solid var(--ln);container-type:inline-size;touch-action:none;
 background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,rgba(150,160,255,.045) 0 1px,transparent 1px 28px),rgba(6,7,20,.8)}
 .tz{position:absolute;border:1.5px solid rgba(124,200,255,.4);background:rgba(124,200,255,.05);border-radius:8px;cursor:pointer;container-type:inline-size;transition:background .2s}
 .tz:hover{background:rgba(124,200,255,.13);border-color:rgba(124,200,255,.7)}
@@ -447,7 +447,7 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transpare
 .tz .tn i{font-style:normal;font-weight:400;color:var(--m);margin-left:4px}
 .tz .tc{position:absolute;right:5px;top:4px;min-width:22px;text-align:center;border-radius:999px;padding:0 6px;font:700 12px var(--display);background:rgba(10,12,32,.9);border:1px solid var(--ln2);color:var(--cy)}
 .tz .td{position:absolute;left:7px;right:7px;bottom:6px;display:flex;flex-wrap:wrap;gap:3px}
-.tdot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}.tdot.low{background:var(--wn)}.tdot.bad{background:var(--bd)}.tdot.of{background:var(--of)}
+.tdot{width:11px;height:11px;cursor:pointer;transition:transform .15s;border-radius:50%;background:var(--ok);flex:none}.tdot.low{background:var(--wn)}.tdot.bad{background:var(--bd)}.tdot.of{background:var(--of)}
 .tmap.nodots .td{display:none}.tmap.nonames .tn i{display:none}
 .tz.sel{border-color:var(--cy);background:rgba(124,200,255,.2);box-shadow:inset 0 0 0 1px var(--cy)}
 .tmap.finding .tz{opacity:.25}.tmap.finding .tz.hit,.tmap.finding .tz.weak{opacity:1}
@@ -678,6 +678,14 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .wfwh{display:flex;gap:8px;align-items:center}.wfwh span{font-size:13px}
 .tdot.blink{width:14px;height:14px;background:#ffd23f;animation:tbl .9s ease-in-out infinite}
 @keyframes tbl{0%,100%{box-shadow:0 0 0 0 #ffd23faa;transform:scale(1)}50%{box-shadow:0 0 0 9px #ffd23f00;transform:scale(1.4)}}
+.tdot.hl{transform:scale(1.9);box-shadow:0 0 0 3px #fff,0 0 14px 4px var(--cy);position:relative;z-index:9}
+.thov{position:absolute;z-index:20;transform:translate(-50%,-100%);background:#fff;color:#0b0a24;font:700 14px var(--display);border-radius:999px;padding:3px 12px;white-space:nowrap;pointer-events:none;box-shadow:0 4px 16px #000a}
+.tzchips.one{grid-template-columns:1fr}
+.tzchips button.pk{border-color:#ffd23f;background:rgba(255,210,63,.12)}
+.tzchips button.hl{border-color:#fff;background:rgba(124,200,255,.3)}
+.tzsec{margin:10px 0 6px;color:var(--m);font:600 13px var(--body)}
+.tzsw{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.tzsw button{padding:4px 10px;border-radius:999px;border:1px solid var(--ln);background:none;color:var(--m);font:600 13px var(--body);cursor:pointer}.tzsw button.on{border-color:#ffd23f;color:#fff;background:rgba(255,210,63,.18)}
+.tdot.blink{width:16px;height:16px}
 </style>
 </head>
 <body>
@@ -1400,7 +1408,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <section class="tcard">
           <div class="tmh"><h2>ผังฮับ BPL ฝั่ง 21</h2>
             <div class="tchips" id="tChips"><button data-o="dots" class="on">● จุดเครื่อง</button><button data-o="ap">📶 แผนที่ AP</button><button data-o="names" class="on">🏷 ชื่อโซน</button><button data-o="route" class="rt">🧭 เส้นทางเครื่อง</button><button data-act="trkLoad" title="อัปเดต">⟳</button></div></div>
-          <div class="tmap" id="tMap"><svg class="troute" id="tRoute" viewBox="0 0 462 346" preserveAspectRatio="none"></svg><div class="tpin" id="tPin" hidden><span id="tPinTag"></span><svg width="30" height="48" viewBox="0 0 34 54"><use href="#tpda"/></svg></div></div>
+          <div class="tmap" id="tMap"><div class="thov" id="tHov" hidden></div><svg class="troute" id="tRoute" viewBox="0 0 462 346" preserveAspectRatio="none"></svg><div class="tpin" id="tPin" hidden><span id="tPinTag"></span><svg width="30" height="48" viewBox="0 0 34 54"><use href="#tpda"/></svg></div></div>
           <div class="tlg"><span><i style="background:var(--ok)"></i>ปกติ</span><span><i style="background:var(--wn)"></i>แบตต่ำ</span><span><i style="background:var(--bd)"></i>เงียบ</span><span><i style="background:var(--of)"></i>อยู่ออฟฟิศ (ไม่เตือน)</span><span><i style="background:transparent;border:2px solid var(--ok);border-radius:3px"></i>น่าจะอยู่ตรงนี้</span><span><i style="background:transparent;border:2px dashed var(--wn);border-radius:3px"></i>สัญญาณอ่อนติดมา</span><span id="tUpd" style="margin-left:auto"></span></div>
           <div id="tNoAp" class="tnote" hidden></div>
         </section>

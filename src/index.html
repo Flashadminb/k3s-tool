@@ -692,6 +692,11 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .tz.grown{z-index:2}.tz:hover{z-index:3}
 .tz .td{left:10px;right:10px;bottom:9px;gap:4px}
 .tz .tn{left:9px;top:6px}
+.tapw small{position:absolute;left:50%;top:calc(50% + 1.1em);transform:translateX(-50%);font:600 12px var(--body);color:rgba(190,225,255,.75);white-space:nowrap}
+.tapw.on{border-color:rgba(124,200,255,calc(.3 + var(--k)*.5));background:radial-gradient(circle,rgba(124,200,255,calc(.1 + var(--k)*.22)),rgba(124,200,255,calc(.03 + var(--k)*.08)) 70%,transparent);box-shadow:0 0 calc(8px + var(--k)*26px) rgba(124,200,255,calc(.12 + var(--k)*.3))}
+.tapw.on b{color:rgba(215,235,255,.5)}
+.tapc{position:absolute;transform:translate(-50%,-50%);z-index:4;pointer-events:none}
+.tapc .tdot{position:absolute!important;left:50%;top:50%;pointer-events:auto}
 </style>
 </head>
 <body>

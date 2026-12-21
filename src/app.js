@@ -3489,34 +3489,63 @@ function trkMapDraw(rows) {
   map.querySelectorAll(".tz").forEach((e) => e.remove());
   map.classList.toggle("finding", !!sel && !routing);
   map.classList.toggle("routing", routing);
-  map.querySelectorAll(".tapw").forEach((e) => e.remove());
-  // watermark: every AP as a faint ring + name behind the zones
+  map.querySelectorAll(".tapw,.tapc").forEach((e) => e.remove());
   const mw = map.clientWidth || 1080, mh = mw * 346 / 462, SL = 15;   // px per dot slot
+  const mkDot = (r) => {
+    const d = el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : ""), title: trkName(r.x) });
+    d.dataset.s = r.x.serial;
+    d.addEventListener("mouseenter", () => trkHover(r.x.serial, true)); d.addEventListener("mouseleave", () => trkHover(null));
+    d.addEventListener("click", (e) => { e.stopPropagation(); trkSelect(r.x.serial); });
+    return d;
+  };
+  // each device sits inside the ring of the AP it is connected to; the more devices, the stronger the ring
+  const byAp = new Map();
+  for (const r of rows) { const m = r.z && r.x.bssid ? trkAp(r.x.bssid) : null; if (m && m.ap.zone === r.z.n) { if (!byAp.has(m.ap)) byAp.set(m.ap, []); byAp.get(m.ap).push(r); } }
+  const inRing = new Set([...byAp.values()].flat());
   const apn = {}; for (const ap of M.aps) apn[ap.zone] = (apn[ap.zone] || 0) + 1;
-  for (const [ap, pos] of trkApPos()) {
-    const zz = trkZ(ap.zone), d = zz ? Math.max(40, Math.min(210, Math.min(zz.w * mw / 100 / Math.sqrt(apn[ap.zone]), zz.h * mh / 100) * 0.78)) : 120;   // ring stays inside its own zone
-    map.append(el("div", { class: "tapw", style: `left:${pos[0]}%;top:${pos[1]}%;width:${d}px;height:${d}px` }, el("b", { text: ap.name, style: `font-size:${Math.max(11, Math.min(26, d * 0.17))}px` })));
+  const ringNeed = {};   // px a zone must offer to hold its biggest ring
+  const rings = [...trkApPos()].map(([ap, pos]) => {
+    const zz = trkZ(ap.zone), l = (byAp.get(ap) || []).slice().sort((a, b) => trkName(a.x).localeCompare(trkName(b.x), "th", { numeric: true }));
+    let d = zz ? Math.max(40, Math.min(210, Math.min(zz.w * mw / 100 / Math.sqrt(apn[ap.zone]), zz.h * mh / 100 - 22) * 0.9)) : 120;   // ring stays inside its own zone
+    const cap = (dd) => Math.floor(Math.PI * dd * 0.72 / SL) + Math.floor(Math.PI * dd * 0.4 / SL);
+    if (l.length >= 6) d = Math.max(d, 96);   // crowded: bigger ring so every device and the name stay readable
+    while (l.length > cap(d) && d < 320) d += 6;   // too many devices: the ring (and its zone) grows
+    if (zz) { const b = ringNeed[zz.n] ||= [1e9, 1e9, -1e9, -1e9]; b[0] = Math.min(b[0], pos[0] * mw / 100 - d / 2); b[1] = Math.min(b[1], pos[1] * mh / 100 - d / 2); b[2] = Math.max(b[2], pos[0] * mw / 100 + d / 2); b[3] = Math.max(b[3], pos[1] * mh / 100 + d / 2); }
+    return { ap, pos, d, l };
+  });
+  for (const { ap, pos, d, l } of rings) {
+    const k = Math.min(1, l.length / 6);
+    map.append(el("div", { class: "tapw" + (l.length ? " on" : ""), style: `left:${pos[0]}%;top:${pos[1]}%;width:${d}px;height:${d}px;--k:${k}` }, el("b", { text: ap.name, style: `font-size:${Math.max(11, Math.min(26, d * 0.17))}px` }), l.length ? el("small", { text: l.length + " เครื่อง" }) : null));
+    if (!l.length) continue;
+    const c1 = Math.floor(Math.PI * d * 0.72 / SL), n1 = Math.min(l.length, c1), n2 = l.length - n1, lay = el("div", { class: "tapc", style: `left:${pos[0]}%;top:${pos[1]}%;width:${d}px;height:${d}px` });
+    l.forEach((r, i) => {
+      const o = i < n1, n = o ? n1 : n2, j = o ? i : i - n1, R = d * (o ? 0.36 : 0.2), ang = -Math.PI / 2 + (j / n) * 2 * Math.PI + (o ? 0 : Math.PI / n);
+      const dot = mkDot(r); dot.style.marginLeft = Math.round(Math.cos(ang) * R - 6) + "px"; dot.style.marginTop = Math.round(Math.sin(ang) * R - 6) + "px";
+      lay.append(dot);
+    });
+    map.append(lay);
   }
   M.zones.forEach((z0) => {
-    const ds = by.get(z0.n) || [];
-    // a little bigger than the drawing, and grown further when its dots would not fit (never past the map edge)
+    const ds = (by.get(z0.n) || []).filter((r) => !inRing.has(r));
+    // a little bigger than the drawing, and grown further when its ring / dots would not fit (never past the map edge)
     const z = { ...z0 }, pad = 0.35; z.x = Math.max(0, z.x - pad); z.w = Math.min(100 - z.x, z.w + pad * 2); const padY = 0.5; z.y = Math.max(0, z.y - padY); z.h = Math.min(100 - z.y, z.h + padY * 2);
     let grown = false;
+    const rb = ringNeed[z0.n];
+    if (rb) {   // the rectangle always wraps its ring(s): moves and grows to match them (room on top for the zone number)
+      const L = Math.max(0, Math.min(z.x * mw / 100, rb[0] - 10)), T = Math.max(0, Math.min(z.y * mh / 100, rb[1] - 26)), R = Math.min(mw, Math.max((z.x + z.w) * mw / 100, rb[2] + 10)), B = Math.min(mh, Math.max((z.y + z.h) * mh / 100, rb[3] + 10 + (ds.length ? 26 : 0)));
+      if (Math.abs(L - z.x * mw / 100) + Math.abs(T - z.y * mh / 100) + Math.abs(R - (z.x + z.w) * mw / 100) + Math.abs(B - (z.y + z.h) * mh / 100) > 1) grown = true;
+      z.x = L / mw * 100; z.y = T / mh * 100; z.w = (R - L) / mw * 100; z.h = (B - T) / mh * 100;
+    }
     if (ds.length) {
       if (z.w * mw / 100 < SL * 3 + 14) { const nw = (SL * 3 + 14) / mw * 100; z.w = Math.min(nw, 100); z.x = Math.min(z.x, 100 - z.w); grown = true; }
-      const cols = Math.max(1, Math.floor((z.w * mw / 100 - 14) / SL)), rows = Math.ceil(ds.length / cols), nh = (rows * SL + 40) / mh * 100;
+      const cols = Math.max(1, Math.floor((z.w * mw / 100 - 14) / SL)), rws = Math.ceil(ds.length / cols), nh = (rws * SL + 40) / mh * 100;
       if (nh > z.h) { z.h = Math.min(nh, 100); z.y = Math.max(0, Math.min(z.y, 100 - z.h)); grown = true; }
     }
+    const all = (by.get(z0.n) || []);
     const box = el("div", { class: "tz" + (grown ? " grown" : "") + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z0) },
       el("span", { class: "tn" }, String(z.n), el("i", { text: z.name || "" })),
-      ds.length ? el("span", { class: "tc", text: String(ds.length) }) : null,
-      el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => {
-        const d = el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : ""), title: trkName(r.x) });
-        d.dataset.s = r.x.serial;
-        d.addEventListener("mouseenter", () => trkHover(r.x.serial, true)); d.addEventListener("mouseleave", () => trkHover(null));
-        d.addEventListener("click", (e) => { e.stopPropagation(); trkSelect(r.x.serial); });
-        return d;
-      })));
+      all.length ? el("span", { class: "tc", text: String(all.length) }) : null,
+      el("div", { class: "td" }, ...ds.slice(0, 60).map(mkDot)));
     box.addEventListener("click", () => { trkUi.pick = null; trkUi.apHot = ""; trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
     map.append(box);
   });

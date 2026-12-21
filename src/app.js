@@ -420,6 +420,8 @@ function cur() {
   return d;
 }
 const all = () => [...devices.values()].filter((d) => !d.closed);
+// the home page shows only devices on the cable; Wi-Fi ones live on the Wi-Fi page
+const usbAll = () => all().filter((d) => d.via !== "wifi");
 const targets = () => {
   if (pinnedDevs) return pinnedDevs;
   const g = groupDevs();
@@ -588,6 +590,16 @@ async function learnProfile(d) {
   log(`เรียนรู้รุ่นใหม่: ${model} เก็บรูป Flash Kit ที่ ${base}`);
 }
 
+// USB busy usually means adb on this computer (started by the Wi-Fi page) still holds the cable: ask the bridge to stop it and try once more
+async function openUsbFree(usb, onAllow, opts) {
+  try { return await adb.openUsb(usb, onAllow, opts); }
+  catch (e) {
+    if (e.message !== "BUSY") throw e;
+    log("สายถูก adb บนคอมนี้จับอยู่ · กำลังปล่อยให้อัตโนมัติ ...");
+    await adb.stopServer(); await sleep(1500);
+    return adb.openUsb(usb, onAllow, opts);
+  }
+}
 async function connectNew() {
   log("รอเลือกเครื่องในหน้าต่างของเบราว์เซอร์ ...");
   const usb = await adb.requestUsb();
@@ -614,7 +626,7 @@ async function connectNew() {
     const t = adb.authTrace;
     if (auth.me.role !== "local") log(`เครื่องรหัส ${usb.serial.slice(-6)} ยังไม่รู้จักกุญแจของฮับ (ลองแล้ว: จากระบบ ${t.shared} ชุด + ของคอมนี้ ${t.local} ชุด) กด Allow และติ๊ก "อนุญาตเสมอ" ครั้งเดียว แล้วเครื่องนี้จะใช้ได้กับทุกคอม`);
   }, 4000);
-  try { d = await adb.openUsb(usb, (s) => { busyMsg(`รอกด Allow ที่เครื่องรหัส ${String(s || "").slice(-6)}`); authWait(true, s); }); }
+  try { d = await openUsbFree(usb, (s) => { busyMsg(`รอกด Allow ที่เครื่องรหัส ${String(s || "").slice(-6)}`); authWait(true, s); }); }
   catch (e) { if (e.message === "CANCELLED") { log(`ยกเลิกการรอเครื่องรหัส ${usb.serial.slice(-6)}`); return false; } throw e; }
   finally { authWait(false, usb.serial); clearTimeout(why); }
   d.hubKey = keyNote(usb.serial);
@@ -646,7 +658,7 @@ async function autoOne(usb) {
     try {
       log("พบเครื่องที่เคยอนุญาต " + usb.serial.slice(-6) + " กำลังเชื่อมต่อ ...");
       Object.assign(adb.authTrace, { local: 0, shared: 0, prompted: false });
-      const d0 = await adb.openUsb(usb, () => authWait(true, usb.serial), { noPrompt: auth.me.role !== "local" });
+      const d0 = await openUsbFree(usb, () => authWait(true, usb.serial), { noPrompt: auth.me.role !== "local" });
       authWait(false, usb.serial);   // in: no longer waiting for "Allow" while the device info loads
       d0.hubKey = keyNote(usb.serial);
       needsAllow.delete(usb.serial);
@@ -692,12 +704,12 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitN
 if (document.fonts) document.fonts.addEventListener && document.fonts.addEventListener("loadingdone", () => fitNames());
 function renderDevices() {
   const box = $("devices");
-  const n = all().length;
+  const n = usbAll().length;
   document.body.classList.toggle("has-dev", !!n);
   document.body.classList.toggle("selecting", selectMode);
   renderHubTools(); // before layout: the select bar and hub tools are areas the devices must avoid
   if (box.classList.contains("orbit")) { renderOrbit(box); requestAnimationFrame(() => fitNames(box)); setTimeout(() => fitNames(box), 400); }
-  else box.replaceChildren(...all().map((d) => {
+  else box.replaceChildren(...usbAll().map((d) => {
     const s = d.info.storage;
     const pct = s && s.total ? Math.round((s.used / s.total) * 100) + "%" : "";
     const ban = d.info.bannedFound && d.info.bannedFound.length ? " · 🚫" + d.info.bannedFound.length : "";
@@ -786,7 +798,7 @@ function verLess(a, b) {
 }
 
 function renderOrbit(box) {
-  const ds = all();
+  const ds = usbAll();
   // devices plugged in but still waiting for "Allow" get a faint placeholder so it is clear which one to look at
   const ghosts = [...pending].filter((s) => !devices.has(s));
   const narrow = innerWidth <= 980;
@@ -902,7 +914,7 @@ function drawLinks(lay, pos) {
 function renderHubTools() {
   const tools = $("hubTools");
   if (!tools) return;
-  const n = all().length, g = groupDevs().length;
+  const n = usbAll().length, g = groupDevs().length;
   tools.hidden = n < 1;
   $("selTool").classList.toggle("on", selectMode);
   $("selTool").setAttribute("aria-pressed", String(selectMode));
@@ -1031,7 +1043,8 @@ async function pollAll() {
 
 function renderAll() {
   renderDevices();
-  const d = devices.get(selected);
+  let d = devices.get(selected);
+  if (d && d.via === "wifi") d = undefined;
   renderStorage(d);
   renderInfo(d);
   renderApps(d);

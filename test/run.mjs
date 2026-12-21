@@ -804,7 +804,7 @@ ok(Number((await page.textContent("#wfLostN")).trim()) >= 2, "a dropped Wi-Fi de
 await page.click("#wfChips button:has-text('Wi-Fi หลุด')");
 ok((await page.$$("#wfTb tr.lost")).length >= 2 && !(await page.textContent("#wfTb")).includes("ต่ออยู่"), "filter 'Wi-Fi หลุด' shows only the lost ones");
 await click("wifiViewLive");
-ok(!!(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-wifi')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-wifi')), "USB page: Wi-Fi badge only on the Wi-Fi device");
+ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && !!(await page.$('.satw[data-serial="TESTSERIAL001"]')), "USB page: shows only cable devices (no Wi-Fi device)");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
 await page.waitForFunction(() => window.__stopped === 1, null, { timeout: 8000 });
 ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && (await page.textContent("#log")).includes("ปล่อยสาย USB"), "leaving the Wi-Fi page lets go of the Wi-Fi devices and stops adb (cable free again)");

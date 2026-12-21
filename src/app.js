@@ -2794,26 +2794,35 @@ async function teachIl(d) {
     p.name = u0 ? nodeKey(u0).slice(0, 40) : "";
     p.icon = !!(pre && pre.nodes.some((n) => (n.click || nodeKey(n)) && n.w > 0 && n.w < W * 0.6 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2));
   }
-  say(`จับได้ ${taps.length} แตะ: ` + taps.slice(0, 30).map((p) => `${p.x},${p.y}${p.name ? " " + p.name : ""}`).join(" · "));
+  // only the count: the taps while the box was open may be the on-screen keyboard (the code), never logged
+  say(`จับได้ ${taps.length} แตะ`);
   if (!boxSeen) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วเว็บยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอ · ลองสอนใหม่");
-  // opening taps: the quick run (less than 1.5 s apart) that ends last before the box was first seen
-  const firstBoxTap = taps.findIndex((p) => p.box);
-  const endOpen = firstBoxTap < 0 ? taps.length : firstBoxTap;
-  let k0 = endOpen - 1;
-  while (k0 > 0 && taps[k0].t - taps[k0 - 1].t < 1.5) k0--;
-  const open = taps.slice(Math.max(0, k0), endOpen);
-  if (open.length < 2) throw new Error(`จับการจิ้มเปิดกล่องได้ ${open.length} ครั้ง · ลองสอนใหม่ (จิ้มที่จอ ไม่ใช่ปุ่มตัวเครื่อง)`);
-  // Confirm: the tap on the button named Confirm, else the last tap while the box showed; after it, the rest
-  const rest = taps.slice(endOpen);
-  let ci = rest.findIndex((p) => /^(confirm|ยืนยัน|ok|ตกลง)$/i.test(p.name));
-  if (ci < 0) { ci = -1; rest.forEach((p, i) => { if (p.box) ci = i; }); }
-  const ok = ci >= 0 ? rest[ci] : null, after = ci >= 0 ? rest.slice(ci + 1) : [];
+  // The screen is read only every 1–2 s, so "was the box showing" is late: sort the taps by what they look like.
+  //   exit    — the first tap on Exit iLauncher / ออกจาก iLauncher (by the name under the finger)
+  //   Confirm — the tap on Confirm / ยืนยัน / OK, else the last tap before exit
+  //   opening — the biggest run of quick taps (under 1.5 s apart, within 70 px of each other) before Confirm
+  let ei = taps.findIndex((p) => /exit\s*i?launcher|ออกจาก/i.test(p.name));
+  let ci = taps.findIndex((p, i) => (ei < 0 || i < ei) && /^(confirm|ยืนยัน|ok|ตกลง)$/i.test(p.name));
+  if (ci < 0 && ei > 0) ci = ei - 1;
+  if (ci < 0) taps.forEach((p, i) => { if (p.box) ci = i; });
+  const pre = taps.slice(0, ci < 0 ? taps.length : ci);
+  let best = [], run = [];
+  for (const p of pre) {
+    const q = run[run.length - 1];
+    if (q && p.t - q.t < 1.5 && Math.hypot(p.x - run[0].x, p.y - run[0].y) < 70) run.push(p); else run = [p];
+    if (run.length > best.length) best = run.slice();
+  }
+  const open = best;
+  if (open.length < 3) throw new Error(`จับชุดจิ้มเปิดกล่องได้ ${open.length} ครั้ง · ลองสอนใหม่ (จิ้มรัวๆ ที่จุดเดียว)`);
+  if (ci >= 0 && ci <= taps.indexOf(open[open.length - 1])) ci = -1;
+  const ok = ci >= 0 ? taps[ci] : null;
+  const after = ok ? taps.slice(ci + 1) : (ei >= 0 ? taps.slice(ei) : []);
   const mid = (a) => a.slice().sort((p, q) => p - q)[Math.floor(a.length / 2)];
   const gaps = open.slice(1).map((p, i) => p.t - open[i].t);
   const t = {
     open: { x: Math.round(mid(open.map((p) => p.x))), y: Math.round(mid(open.map((p) => p.y))), n: open.length, gap: +mid(gaps).toFixed(2) },
     ok: ok ? { x: ok.x, y: ok.y, name: ok.name } : null,
-    after: after.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : ok.t))).toFixed(1) })),
+    after: after.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : ok ? ok.t : p.t - 2))).toFixed(1) })),
     at: new Date().toISOString().slice(0, 10)
   };
   if (open.some((p) => p.icon) && open.filter((p) => p.icon).length > open.length / 2) say("⚠️ จุดเปิดกล่องทับไอคอนแอป · ตอนใช้ เว็บจะไม่จิ้มจุดนี้");

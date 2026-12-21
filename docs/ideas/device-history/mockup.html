@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8"><title>ประวัติรายเครื่อง + เตือนหาย (ม็อกอัป)</title>
+<style>
+:root{--cy:#22e6ff;--red:#ff4d5e;--am:#ffcf5a;--ok:#5dffa8;--mu:#8fa6c8;--wl:#1f3a5c;--vi:#c4a6ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 600px at 70% 0,#10285a,#050914);color:#e8f4ff;font-family:"Noto Sans Thai",sans-serif;padding:18px;width:1500px;font-size:14px}
+h2{margin:22px 0 8px;font-size:17px;color:var(--cy)}h2 small{color:var(--mu);font-weight:400;font-size:13px}
+.row{display:flex;gap:16px;align-items:flex-start}
+.card{border:1px solid var(--wl);border-radius:16px;background:rgba(8,18,42,.85);padding:14px}
+.alert{display:flex;gap:10px;align-items:center;background:linear-gradient(90deg,#5a0f1c,#3a0b16);border:1px solid var(--red);border-radius:12px;padding:9px 14px;box-shadow:0 0 16px #ff4d5e55;margin-bottom:10px}
+.alert b{color:#ffb3bb}.alert .go{margin-left:auto;border:1px solid var(--red);border-radius:10px;padding:3px 10px;color:#ffb3bb;font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red);animation:b 1s infinite}@keyframes b{50%{opacity:.3}}
+.tabs{display:flex;gap:8px;margin-bottom:10px}.tab{border:1px solid var(--wl);border-radius:10px;padding:5px 12px;color:var(--mu)}.tab.on{border-color:var(--cy);color:var(--cy)}
+.tl{position:relative;margin-left:8px;padding-left:22px;border-left:2px solid var(--wl)}
+.ev{position:relative;padding:6px 0;display:flex;gap:10px}.ev:before{content:"";position:absolute;left:-29px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--cy);border:2px solid #050914}
+.ev.bad:before{background:var(--red)}.ev.warn:before{background:var(--am)}.ev.ok:before{background:var(--ok)}
+.ev time{color:var(--mu);width:46px;flex:none;font-variant-numeric:tabular-nums}.ev span{color:var(--mu);font-size:12px}
+.ev.bad b{color:#ffb3bb}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.kv div{border:1px solid var(--wl);border-radius:10px;padding:6px 10px;background:#08122a}.kv small{display:block;color:var(--mu);font-size:11px}
+table{border-collapse:collapse;width:100%}td,th{padding:6px 8px;border-bottom:1px solid var(--wl);text-align:left;font-size:13px}th{color:var(--mu);font-weight:400}
+.pill{border-radius:20px;padding:1px 9px;font-size:12px;border:1px solid}.pill.r{color:#ffb3bb;border-color:var(--red)}.pill.y{color:var(--am);border-color:var(--am)}.pill.g{color:var(--ok);border-color:var(--ok)}
+.tg{background:#0e1f33;border-radius:14px;padding:10px 12px;margin-bottom:8px;border-left:3px solid var(--cy);max-width:460px;line-height:1.5}.tg.r{border-left-color:var(--red)}.tg.y{border-left-color:var(--am)}.tg.g{border-left-color:var(--ok)}.tg small{color:var(--mu)}
+.set label{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--wl)}.set i{font-style:normal;color:var(--am)}
+.map{height:90px;border:1px dashed var(--wl);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--mu);margin-top:10px}
+</style>
+<h1 style="margin:0 0 4px;font-size:22px">ประวัติรายเครื่อง + เตือนเครื่องหาย <small style="color:var(--mu);font-size:13px">ม็อกอัป · ยังไม่ได้ทำจริง · ข้อมูลในภาพเป็นตัวอย่าง</small></h1>
+
+<h2>1) แถบแดงบนสุด · ขึ้นที่หน้า ประวัติ / Wi-Fi / Tracker <small>หายต่อเนื่องเกิน 5 นาที (ปรับได้) · ติดๆดับๆ ไม่ขึ้นแดง</small></h2>
+<div class="card">
+ <div class="alert"><span class="dot"></span><b>2 เครื่องหายไปนานกว่ากำหนด</b> · Area02 ดับมา 12 นาที · Area11 ดับมา 47 นาที<span class="go">ดูรายชื่อ ›</span></div>
+ <div class="alert" style="background:linear-gradient(90deg,#4a3a08,#2e2406);border-color:var(--am);box-shadow:0 0 16px #ffcf5a44"><span class="dot" style="background:var(--am);box-shadow:0 0 10px var(--am)"></span><b style="color:#ffe9a8">ตัวกลางเงียบมา 6 นาที</b> <span style="color:var(--mu)">· เลยยังไม่รู้สถานะเครื่อง ไปดูที่คอมตัวกลาง (ไม่แจ้งทีละเครื่อง)</span></div>
+ <div class="tabs"><span class="tab">ทั้งหมด 120</span><span class="tab">ต่ออยู่ 112</span><span class="tab on" style="color:#ffb3bb;border-color:var(--red)">หายนาน 2</span><span class="tab" style="color:var(--am)">ติดๆดับๆ 6</span></div>
+ <table><tr><th>เครื่อง</th><th>สถานะ</th><th>หายมา</th><th>แบตล่าสุด</th><th>AP ล่าสุด</th><th>คำใบ้ (เดา)</th></tr>
+ <tr><td><b>Area11 · 299411</b></td><td><span class="pill r">ต่อไม่ได้</span></td><td>47 นาที</td><td>6% · ไม่ชาร์จ</td><td>22AP3</td><td>น่าจะแบตหมด</td></tr>
+ <tr><td><b>Area02 · 299132</b></td><td><span class="pill r">ต่อไม่ได้</span></td><td>12 นาที</td><td>81%</td><td>ประตู-ลานรถ AP9</td><td>อาจออกไปกับรถ</td></tr>
+ <tr><td>Area07 · 294734</td><td><span class="pill y">ติดๆดับๆ</span></td><td>—</td><td>55%</td><td>21AP7</td><td>หลุดแล้วกลับ 4 ครั้งใน 1 ชม.</td></tr>
+ <tr><td>Area20 · 298001</td><td><span class="pill g">ต่ออยู่</span></td><td>—</td><td>100% · ⚡ชาร์จ</td><td>21AP2</td><td></td></tr></table>
+</div>
+
+<h2>2) ประวัติรายเครื่อง <small>กดที่เครื่อง (หน้า Wi-Fi หรือ Tracker) แล้วเห็นไทม์ไลน์ · เรียงล่าสุดก่อน</small></h2>
+<div class="row">
+ <div class="card" style="width:720px">
+  <div style="font-size:18px;font-weight:700;margin-bottom:8px">Area11 · 299411 <span class="pill r">ต่อไม่ได้ 47 นาที</span></div>
+  <div class="kv"><div><small>แบต</small>6% (ไม่ชาร์จ)</div><div><small>อุณหภูมิ</small>31°C</div><div><small>AP ล่าสุด</small>22AP3</div><div><small>เปิดเครื่องมา</small>ก่อนดับ 3 วัน</div></div>
+  <div class="tl">
+   <div class="ev bad"><time>15:12</time><div><b>ต่อไม่ได้ ผ่านมา 47 นาที</b><br><span>แบตตอนนั้น 6% · น่าจะแบตหมด</span></div></div>
+   <div class="ev warn"><time>14:40</time><div>🪫 แบตต่ำ 10% และไม่ได้ชาร์จ<br><span>ส่งเตือน Telegram แล้ว</span></div></div>
+   <div class="ev"><time>14:05</time><div>📍 ย้าย 22AP1 → <b>22AP3</b></div></div>
+   <div class="ev"><time>13:50</time><div>⚡ เลิกชาร์จ (ถอดจากที่ชาร์จ) · แบต 74%</div></div>
+   <div class="ev warn"><time>13:22</time><div>🆕 พบแอปใหม่ที่ไม่อยู่ในรายการอนุญาต: <b>com.example.chat</b></div></div>
+   <div class="ev"><time>12:30</time><div>📍 ย้าย 21AP7 → 22AP1</div></div>
+   <div class="ev ok"><time>12:04</time><div>🔄 รีสตาร์ต แล้วต่อกลับได้เอง (หาย 2 นาที)</div></div>
+   <div class="ev"><time>08:15</time><div>⚡ เริ่มชาร์จ · แบต 31%</div></div>
+  </div>
+  <div class="map">🗺 แผนที่เล็ก: เส้นทางที่เครื่องนี้ผ่านวันนี้ (กดไปหน้า Tracker)</div>
+ </div>
+ <div style="flex:1">
+  <div class="card set">
+   <b style="color:var(--cy)">ตั้งค่าเตือน</b>
+   <label>ถือว่า "หาย" เมื่อต่อไม่ได้เกิน<i>5 นาที</i></label>
+   <label>แบตต่ำเตือนเมื่อต่ำกว่า (และไม่ชาร์จ)<i>15%</i></label>
+   <label>แจ้งเมื่อพบแอปนอกรายการอนุญาต<i>เปิด</i></label>
+   <label>แจ้งเมื่อเครื่องร้อนเกิน<i>45°C</i></label>
+   <label>แจ้งเมื่อพื้นที่ว่างเหลือน้อยกว่า<i>10%</i></label>
+   <label>แจ้ง "กลับมาแล้ว"<i>เปิด</i></label>
+   <label>อ่านตำแหน่ง AP ทุก<i>30 วินาที</i></label>
+   <label>เก็บประวัติ<i>90 วัน</i></label>
+   <label>Telegram<i>เชื่อมแล้ว · กลุ่ม "BPL แจ้งเครื่อง"</i></label>
+  </div>
+  <div class="card" style="margin-top:12px;color:var(--mu);font-size:13px;line-height:1.6">ตัวกลางส่งขึ้นเฉพาะตอนมีเปลี่ยน · ตัวเลข "คำใบ้" เป็นการเดา ไม่ใช่ความจริงแน่นอน</div>
+ </div>
+</div>
+
+<h2>3) ตัวอย่างข้อความใน Telegram</h2>
+<div class="row"><div>
+ <div class="tg r">🔴 <b>เครื่องต่อไม่ได้เกิน 5 นาที</b><br>Area11 · 299411<br>AP ล่าสุด 22AP3 · แบต 6% (ไม่ชาร์จ)<br><small>น่าจะแบตหมด · ไปตรวจที่เครื่อง</small></div>
+ <div class="tg r">🔴 <b>หายพร้อมกัน 23 เครื่อง</b> (14:02)<br>ส่วนใหญ่ AP โซน 21AP4-21AP6<br><small>อาจเป็นที่ Wi-Fi โซนนี้ · แจ้งรวมข้อความเดียว</small></div>
+ <div class="tg y">🟡 <b>ตัวกลางเงียบมา 6 นาที</b><br><small>ยังไม่แจ้งทีละเครื่อง · ไปตรวจคอมตัวกลาง</small></div>
+</div><div>
+ <div class="tg y">🟡 <b>พบแอปนอกรายการ</b><br>Area11 · com.example.chat · ติดตั้ง 13:22</div>
+ <div class="tg y">🟡 <b>แบตต่ำ 12% ไม่ได้ชาร์จ</b> · Area05 · 21AP2</div>
+ <div class="tg g">🟢 <b>กลับมาแล้ว</b> · Area02 หายไป 12 นาที · ตอนนี้ 21AP7</div>
+</div></div>

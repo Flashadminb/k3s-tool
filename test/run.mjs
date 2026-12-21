@@ -813,6 +813,11 @@ await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.
 await click("wifiWhere");
 await page.waitForFunction(() => document.querySelector("#wfLog").textContent.includes("AA:BB:CC:00:00:07"), null, { timeout: 8000 });
 ok(true, "'where are they' reads the access point of the connected devices");
+ok((await page.$$("#wfList .wfdev .wfbd span.s")).length >= 1 && (await page.$$("#wfList .wfdev .wfpin")).length >= 1, "each Wi-Fi device row shows S/T/F counts and a map pin");
+await click("wifiViewAll");
+await page.click("#wfChips button:has-text('ทั้งหมด')");
+ok((await page.$$("#wfTb .wfpin")).length >= 1 && (await page.textContent("#wfTb")).includes("AA:BB:CC:00:00:07"), "all-devices view shows the last known place with a map pin");
+await click("wifiViewLive");
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

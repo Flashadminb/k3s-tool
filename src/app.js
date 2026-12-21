@@ -2711,22 +2711,32 @@ async function teachIl(d) {
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
   const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
   const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
-  const mx = parseInt((caps.match(/ABS_MT_POSITION_X[^\n]*max (\d+)/) || [])[1], 10);
-  const my = parseInt((caps.match(/ABS_MT_POSITION_Y[^\n]*max (\d+)/) || [])[1], 10);
-  if (!mx || !my) throw new Error("อ่านจอสัมผัสของเครื่องนี้ไม่ได้ · สอนจุดแตะไม่ได้");
-  const sx = W / (mx + 1), sy = H / (my + 1), f = "/data/local/tmp/idt-ilev.txt";
+  // each input device has its own range: scale a touch by the range of the device it came from (a phone can list
+  // more than one device with touch axes, and the first one listed is not always the screen)
+  const devs = {};
+  for (const blk of caps.split(/(?=add device)/)) {
+    const dev = (blk.match(/add device \d+:\s*(\S+)/) || [])[1];
+    const mx = parseInt((blk.match(/ABS_MT_POSITION_X[^\n]*max (\d+)/) || [])[1], 10), my = parseInt((blk.match(/ABS_MT_POSITION_Y[^\n]*max (\d+)/) || [])[1], 10);
+    if (dev && mx && my) devs[dev] = { sx: W / (mx + 1), sy: H / (my + 1), mx, my };
+  }
+  if (!Object.keys(devs).length) throw new Error("อ่านจอสัมผัสของเครื่องนี้ไม่ได้ · สอนจุดแตะไม่ได้");
+  say("จอสัมผัส: " + Object.entries(devs).map(([k, v]) => `${k} ${v.mx}x${v.my}`).join(" · ") + ` · จอภาพ ${W}x${H}`);
+  const f = "/data/local/tmp/idt-ilev.txt";
+  const under = (ns, x, y) => ns.filter((n) => n.w > 0 && nodeKey(n) && n.w < W * 0.95 && Math.abs(n.x - x) <= n.w / 2 && Math.abs(n.y - y) <= Math.max(20, n.h / 2)).sort((p, q) => p.w * p.h - q.w * q.h)[0];
   const isBox = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && ns.some((n) => /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i.test(n.text)));
   const isMenu = (ns) => ns.some((n) => /exit\s*i?launcher|configuration|add application/i.test(n.text + " " + n.desc));
   const pid = (await d.sh(`rm -f ${f}; getevent -lt > ${f} 2>/dev/null & echo $!`)).out.trim();
   setStatus(d, { title: "ทำที่เครื่องเองจนจบ · เว็บกำลังดู", big: "👆" });
   say("เริ่มดู: ทำที่เครื่องเองจนจบ (จิ้มเปิดกล่อง → พิมพ์รหัส → Confirm → Exit iLauncher) · หลังกล่องขึ้น แต่ละขั้นเว้นสัก 2 วิ · รอได้ 2 นาที");
   const taps = [], states = [];
-  let seen = 0, x = 0, y = 0, down = false, boxSeen = false, quiet = 0;
+  let seen = 0, x = 0, y = 0, down = false, boxSeen = false, quiet = 0, last = [];
   const until = Date.now() + 120000;
   try {
     while (Date.now() < until) {
       await sleep(500);
       const nodes = await readScreen(d);
+      const prev = last.length ? last : nodes;   // the screen as it was before these taps
+      if (nodes.length) last = nodes;
       const r = (await d.sh(`cat /proc/uptime; dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'`)).out;
       const u = parseFloat(r), top = (r.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
       const st1 = { u, box: isBox(nodes), menu: isMenu(nodes), home: /ilauncher/i.test(top) };
@@ -2735,12 +2745,14 @@ async function teachIl(d) {
       const ev = (await d.sh(`cat ${f} 2>/dev/null`)).out.split("\n");
       const before = taps.length;
       for (const line of ev.slice(seen)) {
-        const m = line.match(/^\[\s*([\d.]+)\].*?(ABS_MT_POSITION_X|ABS_MT_POSITION_Y|BTN_TOUCH|ABS_MT_TRACKING_ID)\s+(\w+)/);
-        if (!m) continue;
-        if (m[2] === "ABS_MT_POSITION_X") x = parseInt(m[3], 16) * sx;
-        else if (m[2] === "ABS_MT_POSITION_Y") y = parseInt(m[3], 16) * sy;
+        const g = line.match(/^\[\s*([\d.]+)\]\s*(\S+?):.*?(ABS_MT_POSITION_X|ABS_MT_POSITION_Y|BTN_TOUCH|ABS_MT_TRACKING_ID)\s+(\w+)/);
+        const dv = g && devs[g[2]];
+        if (!dv) continue;
+        const m = [g[0], g[1], g[3], g[4]];
+        if (m[2] === "ABS_MT_POSITION_X") x = parseInt(m[3], 16) * dv.sx;
+        else if (m[2] === "ABS_MT_POSITION_Y") y = parseInt(m[3], 16) * dv.sy;
         else if ((m[2] === "BTN_TOUCH" && m[3] === "DOWN") || (m[2] === "ABS_MT_TRACKING_ID" && m[3] !== "ffffffff")) down = true;
-        else if (down) { down = false; taps.push({ x: Math.round(x), y: Math.round(y), t: +m[1] }); }
+        else if (down) { down = false; const u0 = under(prev, x, y); taps.push({ x: Math.round(x), y: Math.round(y), t: +m[1], name: u0 ? nodeKey(u0).slice(0, 40) : "" }); }
       }
       seen = Math.max(0, ev.length - 1);
       // done: iLauncher left the front after the box was used, or 8 s with no tap once the box has come and gone
@@ -2765,12 +2777,12 @@ async function teachIl(d) {
   const ok = inBox.length ? inBox[inBox.length - 1] : null;
   const t = {
     open: { x: Math.round(mid(open.map((p) => p.x))), y: Math.round(mid(open.map((p) => p.y))), n: open.length, gap: +mid(gaps).toFixed(2) },
-    ok: ok ? { x: ok.x, y: ok.y } : null,
-    after: after.map((p, i) => ({ x: p.x, y: p.y, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : (ok ? ok.t : p.t - 2)))).toFixed(1) })),
+    ok: ok ? { x: ok.x, y: ok.y, name: ok.name } : null,
+    after: after.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? after[i - 1].t : (ok ? ok.t : p.t - 2)))).toFixed(1) })),
     at: new Date().toISOString().slice(0, 10)
   };
   st.save("ilTeach", { ...st.load("ilTeach", {}), [W + "x" + H]: t });
-  say(`จำแล้ว (จอ ${W}x${H}) · เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ · Confirm: ${ok ? ok.x + "," + ok.y : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
+  say(`จำแล้ว (จอ ${W}x${H}) · เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ · Confirm: ${ok ? ok.x + "," + ok.y + (ok.name ? " " + ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
   return t;
 }
 async function ilauncherAdvanced(d, pass) {
@@ -2847,8 +2859,11 @@ async function ilauncherAdvanced(d, pass) {
 async function ilAfterTaps(d, after) {
   for (const p of after) {
     await sleep(p.wait * 1000);
-    log(`${label(d)}: iLauncher · แตะตามที่สอน ${p.x},${p.y}`);
-    await d.sh(`input tap ${p.x} ${p.y}`);
+    // tap the thing by its name where it is now; the spot only when the name is not on screen
+    const n = p.name ? (await readScreen(d)).find((q) => nodeKey(q) && nodeKey(q).slice(0, 40) === p.name && q.w > 0) : null;
+    const at = n ? { x: n.x, y: n.y } : p;
+    log(`${label(d)}: iLauncher · แตะตามที่สอน ${p.name || "?"} ${n ? "(เจอชื่อบนจอ)" : "(จุดเดิม)"} ที่ ${at.x},${at.y}`);
+    await d.sh(`input tap ${at.x} ${at.y}`);
   }
   await sleep(1800);
   const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";

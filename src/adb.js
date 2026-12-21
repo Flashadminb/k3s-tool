@@ -285,3 +285,17 @@ export async function mdnsConnect() {
 }
 /** stop the computer's adb server: it keeps every USB device claimed, so the cable can only be used by the page after this */
 export async function stopServer() { try { await server().killServer(); } catch (e) { /* not running */ } }
+
+/** Fixed Wi-Fi port for a device plugged by USB (adb tcpip): the Wi-Fi page can then reconnect without pairing codes or reading a new port.
+ *  Returns { ip, port, restarted }; restarted = adbd was restarted, so the USB link drops for a moment and comes back. The setting lasts until the device reboots. */
+export async function enableWifiPort(dev, port = 5555) {
+  let ip = "";
+  try { const r = await dev.sh("ip -f inet addr show wlan0"); const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(r.out); if (m) ip = m[1]; } catch (e) { /* no wlan0 */ }
+  if (!ip) return { ip: "", port, restarted: false };
+  let cur = {};
+  try { cur = await dev.adb.tcpip.getListenAddresses(); } catch (e) { /* older adbd */ }
+  const have = cur.servicePort || cur.persistPort || 0;
+  if (have) return { ip, port: have, restarted: false };
+  await dev.adb.tcpip.setPort(port);
+  return { ip, port, restarted: true };
+}

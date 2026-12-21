@@ -1301,6 +1301,11 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <div class="wnote" id="wfBridgeHow" hidden>วิธี: โหลดทั้ง 2 ไฟล์ไปวางในโฟลเดอร์ <b>platform-tools</b> (ที่มี adb.exe) แล้วดับเบิลคลิก adb-bridge.cmd · ต้องลง Node.js ไว้ก่อน · เปิดหน้าต่างค้างไว้ตอนใช้งาน · ตัวกลางเปิด adb เฉพาะตอนอยู่หน้า Wi-Fi และปล่อยสาย USB ให้เองเมื่อสลับไปหน้าเครื่องมือ (ถ้าสายยังขึ้นว่า "ถูกโปรแกรมอื่นใช้อยู่" ให้สั่ง <code>adb kill-server</code>)</div>
       </div>
       <div class="wcard">
+        <h2>จำพอร์ต Wi-Fi ตอนเสียบสาย</h2>
+        <div class="wnote">เสียบสาย USB ครั้งเดียว ระบบเปิดพอร์ต Wi-Fi ตายตัว (5555) ให้เครื่องแล้วจำที่อยู่ไว้ หน้า Wi-Fi ต่อให้เองโดยไม่ต้องจับคู่ใหม่ · พอร์ตหายเมื่อเครื่องรีสตาร์ท เสียบสายอีกครั้งก็กลับมา</div>
+        <div class="wrow"><button data-act="wifiAutoPort" id="wfAutoPort">เปิดอยู่</button></div>
+      </div>
+      <div class="wcard">
         <h2>จับคู่เครื่องใหม่ <span class="wnote" style="margin:0">ครั้งแรกครั้งเดียว</span></h2>
         <div class="wnote">ที่เครื่อง: ตัวเลือกสำหรับนักพัฒนา › Wireless debugging › เปิด › แตะ <b>จับคู่อุปกรณ์ด้วยรหัสการจับคู่</b> แล้วกรอกตามที่เครื่องแสดง</div>
         <div class="wrow"><input type="text" id="wfAddr" placeholder="IP:พอร์ตจับคู่ เช่น 10.21.120.45:38211" autocomplete="off"><input type="text" id="wfCode" inputmode="numeric" maxlength="6" placeholder="รหัส 6 หลัก" autocomplete="off"><button data-act="wifiPair">จับคู่</button></div>

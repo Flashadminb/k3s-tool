@@ -430,6 +430,16 @@ const targets = () => {
 const label = (d) => { const n = st.nameOf(d.serial); return (n || d.info.model || "เครื่อง") + " · " + d.serial.slice(-6); };
 const shortName = (d) => st.nameOf(d.serial) || d.serial.slice(-6);
 
+// plugged by USB: open a fixed Wi-Fi port on the device and remember its address for the Wi-Fi page
+async function rememberWifiPort(d) {
+  try {
+    const r = await adb.enableWifiPort(d);
+    if (!r.ip) { log(label(d) + ": ยังไม่ได้ต่อ Wi-Fi จึงจำพอร์ตไม่ได้"); return; }
+    st.updateRegistry(d.serial, { wifiAddr: r.ip + ":" + r.port, wifiAddrAt: Date.now() });
+    log(label(d) + ": จำพอร์ต Wi-Fi แล้ว " + r.ip + ":" + r.port + (r.restarted ? " (สายจะหลุดแว้บหนึ่งแล้วกลับมาเอง)" : ""));
+    if (r.restarted) d.rebooting = true;   // the USB link drops on purpose: no "dropped" warning
+  } catch (e) { log(label(d) + ": จำพอร์ต Wi-Fi ไม่สำเร็จ: " + (e.message || e)); }
+}
 async function addDevice(d) {
   const old = devices.get(d.serial);
   if (old && !old.closed) { await d.close(); return old; }
@@ -441,6 +451,7 @@ async function addDevice(d) {
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, { via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }); } catch (e) {}
   if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
+  if (d.via !== "wifi" && st.load("autoWifiPort", true)) rememberWifiPort(d);
   if (d.usbIds) {
     const ids = st.load("usbIds", []), key = d.usbIds.vid + ":" + d.usbIds.pid;
     if (!ids.includes(key)) st.save("usbIds", [...ids, key]);
@@ -3713,7 +3724,7 @@ async function wifiLoad(autoConnect) {
       // mDNS finds nothing on some networks: try the last address each Wi-Fi device was reached at (same port while Wireless debugging stays on)
       const known = new Set(wifiDevs().map((d) => d.addr));
       for (const r of registryRows()) {
-        const a = r.via === "wifi" && r.addr;
+        const a = r.wifiAddr || (r.via === "wifi" && r.addr);
         if (!a || known.has(a) || Date.now() - (wifi.tried.get(a) || 0) < 30000) continue;
         wifi.tried.set(a, Date.now());
         try { await adb.connectWifi(a); } catch (e) { /* gone: the device shows as Wi-Fi lost */ }
@@ -3754,6 +3765,7 @@ function wifiDraw(force) {
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfBridgeAct").hidden = $("wfBridgeHow").hidden = wifi.up !== false;
   $("wfSetup").hidden = !(wifi.setupOpen || wifi.up === false);
+  { const b = $("wfAutoPort"); if (b) b.textContent = st.load("autoWifiPort", true) ? "✅ เปิดอยู่ (กดเพื่อปิด)" : "⬜ ปิดอยู่ (กดเพื่อเปิด)"; }
   $("wfBridgeNote").textContent = wifi.up === false ? "เปิดตัวกลางบนคอมนี้แล้วกด ลองใหม่" : wifi.up ? "คลิกเครื่องทางซ้ายเพื่อเลือก · เลือกได้หลายเครื่อง · ออกจากหน้านี้เมื่อไหร่ สาย USB จะกลับมาใช้ได้เอง" : "";
   const conn = wifiDevs(), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
@@ -4014,6 +4026,7 @@ const actions = {
   wifiViewAll: () => wifiView("all"),
   wifiAll: () => { wifiDevs().forEach((d) => wifi.sel.add(d.serial)); wifiDraw(); },
   wifiNone: () => { wifi.sel.clear(); wifiDraw(); },
+  wifiAutoPort: () => { const on = !st.load("autoWifiPort", true); st.save("autoWifiPort", on); wifiDraw(true); const b = $("wfAutoPort"); if (b) b.textContent = on ? "✅ เปิดอยู่" : "⬜ ปิดอยู่"; },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },

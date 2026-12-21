@@ -54,3 +54,5 @@ export async function openWifi(addr) { const d = new Device((window.__wifiMap ||
 export async function pairWifi(addr, code) { window.__paired = [addr, code]; }
 export async function connectWifi(addr) { window.__connected = addr; }
 export async function stopServer() { window.__stopped = (window.__stopped || 0) + 1; }
+
+export async function enableWifiPort(dev) { window.__wport = (window.__wport || 0) + 1; return { ip: "10.0.0.9", port: 5555, restarted: false }; }

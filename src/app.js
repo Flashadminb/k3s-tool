@@ -1094,7 +1094,15 @@ async function df(d) {
   return parseDf(a, true) || parseDf(b.split("\n").filter((l) => /\d/.test(l)).slice(0, 2).join("\n"), true) || { total: 0, used: 0 };
 }
 
+// over Wi-Fi only 2 devices count files at once: many heavy `find` runs together can make a Wi-Fi link stall and drop
+let wfCountRun = 0; const wfCountQ = [];
 async function refreshStorage(d) {
+  if (d.via !== "wifi") return refreshStorageNow(d);
+  if (wfCountRun >= 2) await new Promise((res) => wfCountQ.push(res));
+  wfCountRun++;
+  try { return await refreshStorageNow(d); } finally { wfCountRun--; const n = wfCountQ.shift(); if (n) n(); }
+}
+async function refreshStorageNow(d) {
   const p = d.info.profile;
   const s = await df(d);
   d.info.storage = { ...s, counting: true };
@@ -1824,7 +1832,7 @@ async function lockDevice(d, force) {
   // Settings closed means only the web can open it again (to switch USB debugging back on, or to start a phone that
   // was switched off). Only allowed when the device took a key kept on the server: otherwise just the one browser
   // holding its key could ever unlock it (a K3S had to be reset).
-  if (mode !== "off" && auth.me.role !== "local" && d.hubKey !== true) {
+  if (mode !== "off" && auth.me.role !== "local" && d.hubKey !== true && !(force && force.noKeyOk)) {
     plan = plan.filter((x) => !x.isSettings); mode = "off";
     log(`⚠️ ${label(d)}: ไม่ปิด Settings ให้ เพราะเครื่องนี้ยังไม่ได้อนุญาตกุญแจของฮับ (ถ้าเครื่องดับหรือ USB หลุดระหว่างล็อก จะปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้) · แก้: ที่คอมที่เครื่องนี้ต่อได้ กด แชร์กุญแจ ADB (ตั้งค่า > บัญชีของฉัน) แล้วถอด-เสียบใหม่ หรือกด Allow กับเว็บนี้ใหม่ แล้วกดล็อกอีกครั้ง · ดูสถานะได้ที่ ประวัติ > ทะเบียนเครื่อง`);
   }
@@ -4250,7 +4258,17 @@ const actions = {
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
   wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
   wifiWhere: () => wifiLocate(wifi.sel.size ? [...wifi.sel] : wifiDevs().map((d) => d.serial)),
-  wifiLock: () => wifiOnTicked(() => actions.lockApply()),
+  // lock from the Wi-Fi page: the owner picks how Settings is handled (pause it, or switch it off completely) and accepts that
+  // a device left switched off must be unlocked with the cable (or over Wi-Fi if it still answers)
+  wifiLock: () => wifiOnTicked(() => run("ล็อกออกงาน", async () => {
+    const ts = targets(), mode = ($("wfLockMode") || {}).value === "disable" ? "disable" : "suspend";
+    const what = mode === "disable" ? "ล็อกปกติ: ปิดแอปที่เลือก และปิด Settings ทั้งหมด (ไอคอน Settings หายไป)\n⚠️ ถ้าเครื่องรีสตาร์ตจะค้างหน้าแฟลช ต้องเสียบสาย USB แล้วกด ปลดล็อก (หน้า USB)" : "พัก Settings: ปิดแอปที่เลือก และพัก Settings (ไอคอนเป็นสีเทา กดเข้าไม่ได้ เครื่องเปิดติดปกติ) · Android 9 ขึ้นไป";
+    if (!(await confirmBox(`ล็อกออกงาน ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])} ผ่าน Wi-Fi?\n${what}\nไม่ได้ถอนแอป กด ปลดล็อก แล้วกลับมาเหมือนเดิม`))) return false;
+    const fails = [];
+    await Promise.all(ts.map(async (d) => { const f = await lockDevice(d, { mode, noKeyOk: true }); if (f.length) fails.push(label(d) + ": " + f.join(", ")); }));
+    renderAll();
+    if (fails.length) log("บางแอปปิดไม่ได้ (ระบบบริษัทหรือระบบเครื่องกันไว้): " + fails.join(" / "));
+  })),
   wifiUnlock: () => wifiOnTicked(() => actions.lockRelease()),
   wifiPair: async () => {
     const a = $("wfAddr").value.trim(), c = $("wfCode").value.trim();

@@ -258,9 +258,9 @@ try {
     ok(v.ready && !v.silent && v.devs.length === 4 && v.devs.every((x) => x.st === "ok" && !x.od.length) && v.devs.find((x) => x.s === "M3").w.join() === "low", "members see every device; no app warning before a list is locked");
     const t0 = Date.now();
     await send([dev("M1", { a: B, aT: t0 - 5, c: 1 }), dev("M2", { up: 0, at: 0 }), dev("M3", { b: 9 }), dev("M4")]);
-    let hs = (await req("/api/mon/hist?serial=M1", { cookie: nokC })).j;
+    let hs = (await req("/api/mon/hist?serial=M1", { cookie: nokC })).j.l;
     ok(hs.map((x) => x.k).sort().join() === "ap,chg,new" && hs.find((x) => x.k === "ap").v.b === B, "the move and the charger are in the history of that device");
-    ok((await one("M2")).st === "flap" && (await req("/api/mon/hist?serial=M2", { cookie: nokC })).j[0].k === "down", "a drop is kept, not red at once");
+    ok((await one("M2")).st === "flap" && (await req("/api/mon/hist?serial=M2", { cookie: nokC })).j.l[0].k === "down", "a drop is kept, not red at once");
     ok((await post("/api/mon/cfg", { lost: 3 }, nokC)).status === 403 && (await post("/api/mon/base", { model: "K3S", pk: apps }, nokC)).status === 403 && (await post("/api/mon/allow", { pkg: "com.odd.chat" }, nokC)).status === 403 && (await req("/api/mon?serial=M2", { method: "DELETE", cookie: nokC })).status === 403, "members cannot change alert settings, app lists or devices");
     ok((await post("/api/mon/cfg", { lost: 3, low: 20, read: 60, app: true }, owner)).j.cfg.lost === 3 && (await mon()).cfg.read === 60, "owner changes the alert settings");
     const ap = (await req("/api/mon/apps?model=K3S", { cookie: owner })).j;
@@ -269,13 +269,13 @@ try {
     const all4 = () => [dev("M1", { a: B, c: 1 }), dev("M2"), dev("M3", { b: 9 }), dev("M4")];
     r = await send(all4()); ok(r.j.read === 60 && (await one("M2")).od.join() === "com.odd.chat" && !(await one("M1")).od.length, "after locking, the app left out is reported on the device that has it");
     await send(all4(), [{ s: "M1", pk: [...apps, "com.new.game"] }]);
-    ok((await one("M1")).od.join() === "com.new.game" && (await req("/api/mon/hist?serial=M1", { cookie: owner })).j.some((x) => x.k === "app" && x.v.p[0] === "com.new.game"), "a newly installed app is reported");
+    ok((await one("M1")).od.join() === "com.new.game" && (await req("/api/mon/hist?serial=M1", { cookie: owner })).j.l.some((x) => x.k === "app" && x.v.p[0] === "com.new.game"), "a newly installed app is reported");
     await post("/api/mon/allow", { pkg: "com.odd.chat" }, owner); await post("/api/mon/ban", { pkg: "com.scan.tool" }, owner);
     await send(all4());
     ok(!(await one("M2")).od.includes("com.odd.chat") && (await one("M2")).od.join() === "com.scan.tool", "allowed app goes quiet; a banned one is reported although it was in the list");
     ok((await req("/api/mon?serial=M4", { method: "DELETE", cookie: owner })).status === 400, "a connected device cannot be dropped from the watch");
     await send(all4().slice(0, 3));
-    ok((await req("/api/mon?serial=M4", { method: "DELETE", cookie: owner })).status === 200 && !(await one("M4")) && !(await req("/api/mon/hist?serial=M4", { cookie: owner })).j.length, "owner drops a device that is no longer used, history included");
+    ok((await req("/api/mon?serial=M4", { method: "DELETE", cookie: owner })).status === 200 && !(await one("M4")) && !(await req("/api/mon/hist?serial=M4", { cookie: owner })).j.l.length, "owner drops a device that is no longer used, history included");
     ok(!("state" in (await req("/api/settings", { cookie: owner })).j), "the shared settings stay as they were");
     // 150 devices at once, as in the hub
     r = await send([...all4().slice(0, 3), ...Array.from({ length: 147 }, (_, i) => dev("BULK" + i))]);

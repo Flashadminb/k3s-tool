@@ -92,15 +92,17 @@ async function hist(older) {
   const s = ui.serial, my = ++ui.seq, last = ui.evs[ui.evs.length - 1];
   const u = "/api/mon/hist?serial=" + encodeURIComponent(s) + (older && last ? "&before=" + last.at : "");
   try {
-    const l = await X.auth.apiGet(u);
+    const { l, miss } = await X.auth.apiGet(u);
     if (my !== ui.seq) return;
+    if (miss && !ui.miss) X.log("⚠️ อ่านประวัติจาก Supabase ไม่ได้ตอนนี้ · ที่เห็นยังไม่ครบ");
+    ui.miss = miss;
     if (!older && ui.evs.length > 200) { const top = l.filter((x) => x.at > ui.evs[0].at); ui.evs = [...top, ...ui.evs]; }   // older pages are open: keep them
     else { ui.evs = older ? [...ui.evs, ...l] : l; ui.more = l.length === 200; }
     // times without any data (the bridge was off) belong to every device
     const from = ui.evs.length ? ui.evs[ui.evs.length - 1].at : 0;
     const g = await X.auth.apiGet("/api/mon/hist?serial=&since=" + from);
     if (my !== ui.seq) return;
-    ui.gaps = g;
+    ui.gaps = g.l;
   } catch (e) { X.log("โหลดประวัติไม่ได้: " + e.message); }
   drawDev();
 }
@@ -172,6 +174,11 @@ function appBtns(p) {
     X.el("button", { class: "r", text: "⛔ ห้ามแอปนี้", onclick: () => act(async () => { await X.auth.apiPost("/api/mon/ban", { pkg: p }); X.ban(p); }, "เพิ่ม " + p + " ในแอปต้องห้ามแล้ว · ถอนออกได้ที่หน้า แอป") })];
 }
 const CF = [["lost", "ถือว่า \"ต่อไม่ได้นาน\" เมื่อเกิน", "นาที"], ["silent", "ถือว่าตัวกลางเงียบเมื่อเกิน", "นาที"], ["low", "เตือนแบตต่ำกว่า (และไม่ชาร์จ)", "%"], ["hot", "เตือนเครื่องร้อนตั้งแต่", "°C"], ["full", "เตือนพื้นที่ว่างน้อยกว่า", "%"], ["read", "อ่านเครื่องทุก", "วินาที"], ["keep", "เก็บประวัติ", "วัน"]];
+const storeText = (s) => !s.on ? "Cloudflare"
+  : s.why === "full" ? `Cloudflare ชั่วคราว · Supabase ถึงเพดาน ${s.cap} MB`
+  : s.why === "bad" ? "Cloudflare · SUPA_URL หรือ SUPA_KEY ไม่ถูกต้อง"
+  : s.why ? `Cloudflare ชั่วคราว · ติดต่อ Supabase ไม่ได้ (${s.msg || "ไม่ทราบสาเหตุ"})`
+  : s.mb == null ? "Supabase · รอข้อมูลชุดแรก" : `Supabase · ใช้ ${s.mb} จาก ${s.cap} MB`;
 function drawCfg() {
   const el = X.el, box = $("monCfg"), c = data.cfg;
   if (box.contains(document.activeElement)) return;       // being edited
@@ -179,6 +186,7 @@ function drawCfg() {
     ...CF.map(([k, t, u]) => el("label", {}, t, el("span", {}, owner() ? el("input", { type: "number", "data-k": k, value: String(c[k]) }) : el("b", { text: String(c[k]) }), " " + u))),
     el("label", {}, "เตือนเมื่อพบแอปนอกรายการอนุญาต", owner() ? el("input", { type: "checkbox", "data-k": "app", ...(c.app ? { checked: "" } : {}) }) : el("b", { text: c.app ? "เปิด" : "ปิด" })),
     el("label", {}, "Telegram", el("span", { class: "tnote", text: "ยังไม่เปิด (ทำเป็นขั้นถัดไป)" })),
+    el("label", {}, "เก็บประวัติไว้ที่", el("span", { class: "tnote", id: "monStore", text: storeText(data.store || {}) })),
     owner() ? el("div", { class: "mrow" }, el("button", { id: "monCfgSave", text: "บันทึก", onclick: () => act(async () => {
       const b = {}; box.querySelectorAll("[data-k]").forEach((i) => (b[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value === "" ? null : Number(i.value)));
       await X.auth.apiPost("/api/mon/cfg", b);
@@ -228,6 +236,7 @@ function drawSetup() {
     step("2", "เปิดไฟล์ด้วย Notepad คัดลอกข้อความ ไปวางที่ Cloudflare › Workers & Pages › idata-tools › Settings › Variables and Secrets › Add › ชนิด Secret · ชื่อ ", el("code", { text: "MON_TOKEN" }), " แล้วกด Deploy"),
     step("3", "วางไฟล์ token ในโฟลเดอร์ platform-tools ข้างตัวกลาง และโหลดตัวกลางตัวใหม่ทับของเดิม: ", el("a", { href: "/wifi/adb-bridge.mjs", download: "", text: "adb-bridge.mjs" }), " · ", el("a", { href: "/wifi/adb-bridge.cmd", download: "", text: "adb-bridge.cmd" })),
     step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้"),
+    step("+", "เก็บประวัติที่ Supabase: รัน scripts/supabase-history.sql ในโปรเจกต์ แล้วใส่ Secret 2 ตัวใน Cloudflare ที่เดียวกับข้อ 2: ", el("code", { text: "SUPA_URL" }), " (Project URL) และ ", el("code", { text: "SUPA_KEY" }), " (Secret key ห้ามส่งในแชต) · ไม่ใส่ = เก็บที่ Cloudflare"),
     el("div", { class: "tnote", text: "⚠️ คอมนี้ใช้เว็บโหมดสาย USB / scrcpy ไม่ได้ เพราะตัวกลางจับสายไว้ · ใช้คอมเดียวพอ" }));
   if (!data.at) fold.open = true;
   fill(box, fold);

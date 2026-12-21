@@ -12,6 +12,9 @@
  *
  * D1's free plan allows 100,000 written rows a day for the WHOLE account and then refuses every query, the login
  * included. So this file counts its own writes and stops keeping history (never the login) at DAY_ROWS.
+ *
+ * With the secrets SUPA_URL + SUPA_KEY set, events and snapshots go to Supabase (scripts/supabase-history.sql) and D1
+ * keeps only the state. If Supabase is full or does not answer, they go to D1 as before; reading joins both places.
  */
 export const MON_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS mon_state(k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID`,
@@ -26,7 +29,7 @@ const OTHER_MS = 150e3;             // a second bridge is refused while the firs
 const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/;
 
 // [default, lowest, highest]
-const CFG = { lost: [5, 2, 240], silent: [5, 2, 60], low: [15, 5, 50], hot: [45, 35, 60], full: [10, 3, 50], read: [30, 15, 120], keep: [90, 7, 90] };
+const CFG = { lost: [5, 2, 240], silent: [5, 2, 60], low: [15, 5, 50], hot: [45, 35, 60], full: [10, 3, 50], read: [30, 15, 120], keep: [30, 7, 30] };
 const num = (v, lo, hi) => { const n = Math.round(Number(v)); return v !== null && v !== "" && Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
 export function cleanCfg(c) {
   const out = { app: !(c && c.app === false) };
@@ -147,6 +150,24 @@ const eq = async (a, b) => {
   let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
   return d === 0;
 };
+
+/* ---------- Supabase ---------- */
+export const SUPA_CAP = 400;        // MB, the same number as in scripts/supabase-history.sql
+const RETRY = { err: 5 * MIN, full: HOUR };
+/** null = not set up, { bad } = the values cannot be right */
+function supaOf(env) {
+  const url = String(env.SUPA_URL || "").trim().replace(/\/(rest\/v1)?\/*$/, ""), key = String(env.SUPA_KEY || "").trim();
+  if (!url && !key) return null;
+  return /^(https:\/\/[a-z0-9-]+\.supabase\.co|http:\/\/localhost:\d+)$/.test(url) && /^[\w.-]{20,}$/.test(key) && !key.startsWith("sb_publishable_") ? { url, key } : { bad: true };
+}
+async function rpc(S, fn, p) {
+  if (S.bad) throw new Error("bad settings");
+  const r = await fetch(S.url + "/rest/v1/rpc/" + fn, { method: "POST", signal: AbortSignal.timeout(6000), body: JSON.stringify({ p }),
+    // the new sb_secret_ keys are not JWTs and may only stand in apikey; the old service_role key needs both
+    headers: { "content-type": "application/json", apikey: S.key, ...(S.key.startsWith("eyJ") ? { authorization: "Bearer " + S.key } : {}) } });
+  if (!r.ok) { await r.body?.cancel(); throw new Error("HTTP " + r.status); }
+  return r.json();
+}
 /** POST /api/mon/report. The token is the Worker secret MON_TOKEN; a wrong one costs no database work. */
 export async function monReport(req, env, body, json, now = Date.now()) {
   const want = String(env.MON_TOKEN || "").trim(), got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
@@ -179,11 +200,23 @@ export async function monReport(req, env, body, json, now = Date.now()) {
     used += r.reduce((a, x) => a + (x.meta.changes || 0), 0);
     st.purged = day;
   }
-  const q = [];
-  if (room()) {
+  const up = Object.values(st.d).filter((d) => d.up), snap = [Math.floor(now / MIN) * MIN, up.length, up.map((d) => d.i + ":" + (d.b ?? "")).join(",")];
+  // Supabase first; after a failure it is left alone for a while and D1 takes over
+  const S = supaOf(env), q = [];
+  let kept = false;
+  if (!S) delete st.sb;
+  else if (!st.sb || !st.sb.until || now >= st.sb.until) {
+    const mb = st.sb ? st.sb.mb : undefined;
+    try {
+      const a = await rpc(S, "mon_add", { evs, snap, keep: cfg.keep });
+      kept = a.ok === true;
+      st.sb = kept ? { mb: a.mb } : { mb: a.mb ?? mb, why: a.full ? "full" : "err", until: now + (a.full ? RETRY.full : RETRY.err) };
+    } catch (e) { st.sb = { mb, why: S.bad ? "bad" : "err", msg: String(e.message).slice(0, 60), until: S.bad ? now : now + RETRY.err }; }
+  }
+  if (kept) st.full = 0;
+  else if (room()) {
     if (evs.length) { q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT value->>0, value->>1, value->>2, value->>3 FROM json_each(?)").bind(JSON.stringify(evs))); used += evs.length; }
-    const up = Object.values(st.d).filter((d) => d.up);
-    q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_snap(at,n,v) VALUES(?,?,?)").bind(Math.floor(now / MIN) * MIN, up.length, up.map((d) => d.i + ":" + (d.b ?? "")).join(",")));
+    q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_snap(at,n,v) VALUES(?,?,?)").bind(...snap));
     used++;
     st.full = 0;
   } else st.full = day;
@@ -199,14 +232,21 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     const { st, cfg, base } = await loadAll(env);
     const quiet = st.at ? now - st.at : 0, silent = !st.at || quiet > cfg.silent * MIN;
     return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
+      store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
       devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, a: d.a || null, r: d.r ?? null, g: d.g || null,
         at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
   }
   if (p === "/api/mon/hist" && m === "GET") {
     const before = Number(url.searchParams.get("before")) || now + DAY, since = Number(url.searchParams.get("since")) || 0;
-    const r = await env.DB.prepare("SELECT at, kind, v FROM mon_ev WHERE serial=? AND at<? AND at>=? ORDER BY at DESC LIMIT 200").bind(url.searchParams.get("serial") || "", before, since).all();
-    return json((r.results || []).map((x) => ({ at: x.at, k: x.kind, v: parse(x.v, {}) })));
+    const serial = url.searchParams.get("serial") || "", S = supaOf(env);
+    let miss = false;
+    const [r, far] = await Promise.all([
+      env.DB.prepare("SELECT at, kind, v FROM mon_ev WHERE serial=? AND at<? AND at>=? ORDER BY at DESC LIMIT 200").bind(serial, before, since).all(),
+      S ? rpc(S, "mon_hist", { serial, before, since }).catch(() => { miss = true; return []; }) : []]);
+    // the same event can be in both places (Supabase kept it but its answer was lost)
+    const all = new Map([...(r.results || []).map((x) => ({ at: x.at, k: x.kind, v: parse(x.v, {}) })), ...far].map((x) => [x.at + x.k, x]));
+    return json({ l: [...all.values()].sort((a, b) => b.at - a.at).slice(0, 200), miss });
   }
   if (p === "/api/mon/apps" && m === "GET") {
     const model = url.searchParams.get("model") || "";
@@ -243,6 +283,8 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     const s = url.searchParams.get("serial") || "", { st } = await loadAll(env);
     if (!st.d[s]) return bad("ไม่พบเครื่อง", 404);
     if (st.d[s].up) return bad("เครื่องนี้ยังต่ออยู่ ลบออกไม่ได้");
+    const S = supaOf(env);
+    if (S) try { await rpc(S, "mon_drop", { serial: s }); } catch (e) { return bad("ติดต่อ Supabase ไม่ได้ ยังไม่ได้ลบ ลองใหม่อีกครั้ง", 502); }
     delete st.d[s];
     await env.DB.batch([put(env, "state", st), env.DB.prepare("DELETE FROM mon_ev WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_apps WHERE serial=?").bind(s)]);
     await logAct("เลิกเฝ้าเครื่อง · " + s);

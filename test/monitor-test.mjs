@@ -12,7 +12,7 @@ const until = async (f, ms = 8000) => { const e = Date.now() + ms; while (Date.n
 /* ---------- 1) rules ---------- */
 const MIN = 60e3, T0 = Date.UTC(2026, 0, 5, 3), AP1 = "AA:00:00:00:00:01", AP2 = "AA:00:00:00:00:02";
 const cfg = cleanCfg({});
-ok(cfg.lost === 5 && cfg.low === 15 && cfg.keep === 90 && cfg.app && cleanCfg({ lost: 999, read: 1, keep: "x" }).lost === 240 && cleanCfg({ read: 1 }).read === 15 && cleanCfg({ keep: "x" }).keep === 90, "settings: defaults, limits, nonsense ignored");
+ok(cfg.lost === 5 && cfg.low === 15 && cfg.keep === 30 && cfg.app && cleanCfg({ lost: 999, read: 1, keep: "x" }).lost === 240 && cleanCfg({ read: 1 }).read === 15 && cleanCfg({ keep: "x" }).keep === 30, "settings: defaults, limits, nonsense ignored");
 let st = { d: {} }, t = T0;
 const dev = (o = {}) => ({ s: "A1", m: "K3S", up: 1, b: 60, c: 0, h: 30, f: 50, u: T0 - 3600e3, a: AP1, r: -50, at: t, tr: [], ...o });
 const rep = (d, extra = {}) => applyReport(st, { now: t, d: d ? [].concat(d) : [], ...extra }, cfg, t);

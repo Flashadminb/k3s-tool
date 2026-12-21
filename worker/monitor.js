@@ -6,6 +6,7 @@
  * a minute to /api/mon/report. This file compares it with the last state and writes only what changed.
  *
  *   mon_state  k='state' every device now (one row, overwritten) · 'cfg' alert settings · 'base' allowed apps per model
+ *              'keys' the computers set up with the one-file installer: SHA-256 of their token, never the token
  *   mon_ev     what happened, per device (key = serial + time + kind: one written row each, no extra index)
  *   mon_snap   once a minute: which devices were connected + battery ("id:battery,...")
  *   mon_apps   the installed apps of each device, rewritten only when they change
@@ -168,11 +169,17 @@ async function rpc(S, fn, p) {
   if (!r.ok) { await r.body?.cancel(); throw new Error("HTTP " + r.status); }
   return r.json();
 }
-/** POST /api/mon/report. The token is the Worker secret MON_TOKEN; a wrong one costs no database work. */
+/* the installer's tokens: made here, handed out once inside the file, kept only as a hash, one per computer */
+const KEYS = 5, KEYFORM = /^idb_[\w-]{43}$/;
+const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const loadKeys = async (env) => parse((await env.DB.prepare("SELECT v FROM mon_state WHERE k='keys'").first() || {}).v, []);
+/** POST /api/mon/report. The token is the Worker secret MON_TOKEN or one from the installer; one of the wrong shape costs no database work. */
 export async function monReport(req, env, body, json, now = Date.now()) {
   const want = String(env.MON_TOKEN || "").trim(), got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (want.length < 24) return json({ error: "ยังไม่ได้ตั้ง MON_TOKEN ใน Cloudflare" }, 503);
-  if (!got || !(await eq(got, want))) return json({ error: "token ไม่ตรง" }, 401);
+  if (KEYFORM.test(got)) {
+    const h = await hex(got);
+    if (!(await loadKeys(env)).some((k) => k.h === h)) return json({ error: "token นี้ถูกยกเลิกแล้ว โหลดตัวติดตั้งใหม่จากเว็บ" }, 401);
+  } else if (want.length < 24 || !got || !(await eq(got, want))) return json({ error: "token ไม่ตรง" }, 401);
   const { st, cfg, base } = await loadAll(env);
   const id = String(body.id || "").slice(0, 40);
   if (st.by && id !== st.by && now - (st.at || 0) < OTHER_MS) return json({ error: "มีตัวกลางอีกเครื่องส่งข้อมูลอยู่" }, 409);
@@ -257,6 +264,21 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
   }
   if (!p.startsWith("/api/mon")) return null;
   if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
+  if (p === "/api/mon/key" && m === "GET") return json((await loadKeys(env)).map((k) => ({ id: k.h.slice(0, 12), at: k.at, by: k.by, name: k.name })));
+  if (p === "/api/mon/key" && m === "POST") {
+    const keys = await loadKeys(env), name = String(body.name || "").trim().slice(0, 40) || "คอม";
+    if (keys.length >= KEYS) return bad(`มีครบ ${KEYS} เครื่องแล้ว ยกเลิกเครื่องที่ไม่ใช้ก่อน`);
+    const token = "idb_" + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+    keys.push({ h: await hex(token), at: now, by: who.name, name });
+    await put(env, "keys", keys).run(); await logAct("โหลดตัวติดตั้งตัวกลาง · " + name);
+    return json({ token });
+  }
+  if (p === "/api/mon/key" && m === "DELETE") {
+    const id = url.searchParams.get("id") || "", keys = await loadKeys(env), k = keys.find((x) => x.h.slice(0, 12) === id);
+    if (!k) return bad("ไม่พบ", 404);
+    await put(env, "keys", keys.filter((x) => x !== k)).run(); await logAct("ยกเลิกตัวกลาง · " + k.name);
+    return json({ ok: true });
+  }
   if (p === "/api/mon/cfg" && m === "POST") {
     const cfg = cleanCfg(body); await put(env, "cfg", cfg).run(); await logAct("ตั้งค่าเตือนเครื่องหาย"); return json({ ok: true, cfg });
   }

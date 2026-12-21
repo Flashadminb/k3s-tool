@@ -223,21 +223,50 @@ async function review(model) {
       await X.auth.apiPost("/api/mon/base", { model, pk: [...box.querySelectorAll("input:checked")].map((i) => i.value) }); ui.review = null;
     }, "ล็อกรายการแอปของ " + model + " แล้ว") }), el("button", { text: "ยกเลิก", onclick: close })));
 }
+const b64 = (buf) => { let t = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
+/** the installer with the bridge and a fresh token of its own inside */
+async function oneFile() {
+  const btn = $("monOne"); btn.disabled = true;
+  try {
+    const get = async (f) => { const r = await fetch("/wifi/" + f, { cache: "no-store" }); if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); };
+    const [tpl, mjs, cmd] = await Promise.all(["idata-bridge-setup.cmd", "adb-bridge.mjs", "adb-bridge.cmd"].map(get));
+    const { token } = await X.auth.apiPost("/api/mon/key", { name: $("monPc").value });
+    X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", token), "idata-bridge-setup.cmd", "application/octet-stream");
+    X.log("โหลดตัวติดตั้งแล้ว · ดับเบิลคลิกไฟล์ idata-bridge-setup.cmd ที่คอมที่จะใช้");
+    await drawKeys();
+  } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
+  btn.disabled = false;
+}
+async function drawKeys() {
+  const el = X.el, box = $("monKeys"); if (!box) return;
+  let l; try { l = await X.auth.apiGet("/api/mon/key"); } catch (e) { return; }
+  fill(box, l.length ? el("div", { class: "tnote", text: "คอมที่โหลดตัวติดตั้งไว้ · ยกเลิกได้ถ้าไฟล์หลุดหรือเลิกใช้" }) : null, ...l.map((k) => el("div", { class: "mapp" },
+    el("span", {}, el("b", { text: k.name }), " ", el("small", { text: new Date(k.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) + " · " + k.by })),
+    el("button", { text: "ยกเลิก", onclick: async () => {
+      if (!(await X.confirmBox(`ยกเลิก ${k.name}?\nตัวกลางที่คอมนั้นจะส่งข้อมูลไม่ได้อีก จนกว่าจะโหลดตัวติดตั้งใหม่`))) return;
+      await act(() => X.auth.apiDel("/api/mon/key?id=" + k.id), "ยกเลิก " + k.name + " แล้ว"); drawKeys();
+    } }))));
+}
 function drawSetup() {
   const el = X.el, box = $("monSetup");
   box.hidden = !owner();
   if (box.hidden || box.childElementCount) return;
   const step = (n, ...t) => el("div", { class: "mstep" }, el("b", { text: n }), el("div", {}, ...t));
   const fold = el("details", {}, el("summary", { text: "🔧 ตั้งตัวกลางที่คอมประจำ (ทำครั้งเดียว)" }),
-    step("1", el("button", { id: "monTok", text: "⬇ สร้างไฟล์ adb-bridge.token", onclick: () => {
-      const t = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
-      X.download(t, "adb-bridge.token", "application/octet-stream");
-    } }), el("small", { text: "กุญแจลับ ห้ามส่งในแชต · กดสร้างใหม่ได้ถ้ารั่ว (ต้องทำข้อ 2-3 ใหม่)" })),
-    step("2", "เปิดไฟล์ด้วย Notepad คัดลอกข้อความ ไปวางที่ Cloudflare › Workers & Pages › idata-tools › Settings › Variables and Secrets › Add › ชนิด Secret · ชื่อ ", el("code", { text: "MON_TOKEN" }), " แล้วกด Deploy"),
-    step("3", "วางไฟล์ token ในโฟลเดอร์ platform-tools ข้างตัวกลาง และโหลดตัวกลางตัวใหม่ทับของเดิม: ", el("a", { href: "/wifi/adb-bridge.mjs", download: "", text: "adb-bridge.mjs" }), " · ", el("a", { href: "/wifi/adb-bridge.cmd", download: "", text: "adb-bridge.cmd" })),
-    step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้"),
+    step("1", el("input", { id: "monPc", maxlength: "40", placeholder: "ชื่อคอม เช่น คอมหลัก" }), " ", el("button", { id: "monOne", text: "⬇ โหลดตัวติดตั้ง (ไฟล์เดียวจบ)", onclick: oneFile }), el("small", { text: "ลงทีละเครื่อง เครื่องใหม่ให้กดโหลดใหม่ · ในไฟล์มีรหัสลับ ห้ามส่งต่อหรือส่งในแชต" })),
+    step("2", "ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า \"เสร็จแล้ว\" · โหลด Node.js กับ adb ให้เอง ไม่ต้องหาโฟลเดอร์ ไม่ต้องใส่รหัส"),
+    step("3", "เปิดหน้าต่างตัวกลางค้างไว้ (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้"),
+    el("div", { id: "monKeys" }),
+    el("details", { id: "monManual" }, el("summary", { text: "ตั้งเองทีละไฟล์ (ถ้าตัวติดตั้งใช้ไม่ได้)" }),
+      step("1", el("button", { id: "monTok", text: "⬇ สร้างไฟล์ adb-bridge.token", onclick: () => {
+        const t = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+        X.download(t, "adb-bridge.token", "application/octet-stream");
+      } }), el("small", { text: "กุญแจลับ ห้ามส่งในแชต · กดสร้างใหม่ได้ถ้ารั่ว (ต้องทำข้อ 2-3 ใหม่)" })),
+      step("2", "เปิดไฟล์ด้วย Notepad คัดลอกข้อความ ไปวางที่ Cloudflare › Workers & Pages › idata-tools › Settings › Variables and Secrets › Add › ชนิด Secret · ชื่อ ", el("code", { text: "MON_TOKEN" }), " แล้วกด Deploy"),
+      step("3", "วางไฟล์ token ในโฟลเดอร์ platform-tools ข้างตัวกลาง และโหลดตัวกลางตัวใหม่ทับของเดิม: ", el("a", { href: "/wifi/adb-bridge.mjs", download: "", text: "adb-bridge.mjs" }), " · ", el("a", { href: "/wifi/adb-bridge.cmd", download: "", text: "adb-bridge.cmd" })),
+      step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้")),
     step("+", "เก็บประวัติที่ Supabase: รัน scripts/supabase-history.sql ในโปรเจกต์ แล้วใส่ Secret 2 ตัวใน Cloudflare ที่เดียวกับข้อ 2: ", el("code", { text: "SUPA_URL" }), " (Project URL) และ ", el("code", { text: "SUPA_KEY" }), " (Secret key ห้ามส่งในแชต) · ไม่ใส่ = เก็บที่ Cloudflare"),
     el("div", { class: "tnote", text: "⚠️ คอมนี้ใช้เว็บโหมดสาย USB / scrcpy ไม่ได้ เพราะตัวกลางจับสายไว้ · ใช้คอมเดียวพอ" }));
   if (!data.at) fold.open = true;
-  fill(box, fold);
+  fill(box, fold); drawKeys();
 }

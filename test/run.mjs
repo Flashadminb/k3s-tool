@@ -806,6 +806,7 @@ ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && (await page.textCont
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length >= 1, null, { timeout: 30000 });
 ok(true, "back on the Wi-Fi page: the device connects again by itself");
+ok((await page.evaluate(() => window.__wport || 0)) >= 1 && (await page.textContent("#log")).includes("จำพอร์ต Wi-Fi แล้ว 10.0.0.9:5555"), "a USB device gets a fixed Wi-Fi port and its address is remembered");
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

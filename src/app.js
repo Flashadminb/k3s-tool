@@ -518,7 +518,7 @@ async function addDevice(d) {
     dropDevice(d);
   });
   try { st.save("everConnected", true); } catch (e) {}
-  if (d.via === "wifi") wifiReadAps([d], true);
+  if (d.via === "wifi") { wifiReadAps([d], true); setTimeout(() => wifiResume(d), 1500); }
   // First visit opens the guide; once a device is connected, jump to the main delete tab
   if (document.querySelector(".tabs .on").dataset.tab === "guide") showTab($("tab-home") ? "home" : "data");
   renderAll();
@@ -1061,7 +1061,8 @@ const trashStatCmd = (d) => noTrash(d) || !hasCap(d, "find") ? "echo 0 0" : `${T
 // (the -P check runs before the pipeline: put inside it, it would swallow the file list)
 const DEL_PAR = [4, 8, 16];
 const delPar = () => { const n = +st.load("delPar", 4); return DEL_PAR.includes(n) ? n : 4; };
-const parCheck = () => `if echo | xargs -P 2 true 2>/dev/null; then P="-P ${delPar()}"; else P=""; fi;`;
+// over Wi-Fi at most 2 deletes run side by side (many parallel streams can stall a Wi-Fi link)
+const parCheck = (d) => `if echo | xargs -P 2 true 2>/dev/null; then P="-P ${d && d.via === "wifi" ? Math.min(2, delPar()) : delPar()}"; else P=""; fi;`;
 const BATCH_DEL = `xargs -0 -n 300 $P sh -c 'rm -f "$@"; echo $#' _`;
 // Photos and videos outside Flash Kit's own folders (camera, screenshots, Pictures, other apps)
 const MEDIA = "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.heic' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.3gp' \\)";
@@ -1162,14 +1163,14 @@ const folderDel = (d, dir) => (fastDelOn(d) ? fastDelCmd(d, dir) : "") + delCmd(
 const KIND = {
   success: { label: "รูป success", short: "ลบ success", cmd: (p, d) => folderDel(d, p.success) },
   fail: { label: "รูป fail", short: "ลบ fail", cmd: (p, d) => folderDel(d, p.fail) },
-  trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${parCheck()} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
+  trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${parCheck(d)} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
 };
 // Files go through find -print0 | xargs (never `rm -rf dir/*`, which fails with "argument list too long").
 // Missing folder (fresh device) means nothing to delete, not an error. Each output line = files removed by one batch.
 // Older devices without find or xargs -0: a plain shell loop, printing a count every 100 files for the progress bar
 const LOOP_DEL = (rm) => `{ n=0; while IFS= read -r f; do ${rm} "$f"; n=$((n+1)); if [ $n -ge 100 ]; then echo $n; n=0; fi; done; echo $n; }`;
 function delCmd(d, dir) {
-  if (hasCap(d, "find") && hasCap(d, "x0")) return `${parCheck()} [ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f -print0 | ${BATCH_DEL}`;
+  if (hasCap(d, "find") && hasCap(d, "x0")) return `${parCheck(d)} [ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f -print0 | ${BATCH_DEL}`;
   if (hasCap(d, "find")) return `[ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f 2>/dev/null | ${LOOP_DEL("rm -f")}`;
   // no find at all: remove each entry of the folder (subfolders whole), the folder itself stays for Flash Kit
   return `cd ${q(dir + "/")} 2>/dev/null || exit 0; ls -a | grep -vx '\\.\\{1,2\\}' | sed 's|^|./|' | ${LOOP_DEL("rm -rf")}`;
@@ -1369,6 +1370,32 @@ async function cleanup(d, kinds, how = "กดเอง") {
   return freed;
 }
 
+// A delete over Wi-Fi that is cut by a drop is remembered and run again by itself when the device connects back,
+// until it finishes (what is already deleted stays deleted, so running it again only does the rest).
+const wfResume = new Map();
+async function cleanupTracked(d, kinds) {
+  if (d.via !== "wifi") return cleanup(d, kinds);
+  const ent = { kinds, at: Date.now(), tries: 0 };
+  wfResume.set(d.serial, ent);
+  try { const r = await cleanup(d, kinds); wfResume.delete(d.serial); return r; }
+  catch (e) {
+    if (/UNPLUGGED|disconnect|closed/i.test(String(e && e.message))) { wfSay(label(d) + " หลุดระหว่างลบ · จะลบต่อให้เองเมื่อเครื่องต่อ Wi-Fi กลับมา (ที่ลบไปแล้วไม่ลบซ้ำ)", true); }
+    else wfResume.delete(d.serial);
+    throw e;
+  }
+}
+function wifiResume(d) {
+  const ent = wfResume.get(d.serial);
+  if (!ent || d.via !== "wifi") return;
+  if (Date.now() - ent.at > 90 * 60000 || ent.tries >= 8) { wfResume.delete(d.serial); log(label(d) + ": เลิกลบต่อ (นานเกินไปหรือหลุดหลายครั้ง) กดลบใหม่ได้เลย"); return; }
+  ent.tries++;
+  wfSay(label(d) + " ต่อกลับมาแล้ว · ลบต่อให้ (ครั้งที่ " + ent.tries + ")");
+  wifiOnTicked(() => run("ลบต่อ (หลังต่อ Wi-Fi กลับ)", async () => {
+    progStart();
+    try { await cleanup(d, ent.kinds); wfResume.delete(d.serial); }
+    catch (e) { if (/UNPLUGGED|disconnect|closed/i.test(String(e && e.message))) { wfSay(label(d) + " หลุดอีก · จะลบต่อเมื่อต่อกลับ", true); return; } wfResume.delete(d.serial); throw e; }
+  }), [d.serial]);
+}
 async function cleanupAction(kinds, text) {
   const ts = targets();
   const who = ts.length > 1 ? `\n\nจะทำกับทุกเครื่อง ${ts.length} เครื่อง พร้อมกัน` : `\n\nเครื่อง: ${label(ts[0])}`;
@@ -1376,7 +1403,7 @@ async function cleanupAction(kinds, text) {
   if (!(await auth.guard("delete", kinds.join(" + ") + " · " + ts.map(label).join(", ")))) return false;
   progStart();
   // every device works at the same time; one failing does not stop the others
-  const res = await Promise.allSettled(ts.map((d) => cleanup(d, kinds)));
+  const res = await Promise.allSettled(ts.map((d) => cleanupTracked(d, kinds)));
   const bad = res.map((r, i) => (r.status === "rejected" ? `${label(ts[i])}: ${r.reason && r.reason.message}` : "")).filter(Boolean);
   if (bad.length) throw new Error(bad.join(" / "));
 }
@@ -3924,16 +3951,21 @@ async function wifiLoad(autoConnect) {
     wifi.up = await adb.bridgeUp();
     wifi.list = [];
     if (wifi.up) {
-      await adb.mdnsConnect();
-      // mDNS finds nothing on some networks: try the last address each Wi-Fi device was reached at (same port while Wireless debugging stays on)
-      const known = new Set(wifiDevs().map((d) => d.addr));
+      // one link per device: a device reached twice (Wireless debugging name AND ip:5555) makes adb drop one of the two again and again
+      const ipOf = (a) => String(a || "").replace(/:\d+$/, "");
+      let cur = []; try { cur = await adb.wifiDevices(); } catch (e) { /* ignore */ }
+      const regAddr = new Map(registryRows().map((r) => [r.serial, r.wifiAddr]));
+      const ips = new Set([...wifiDevs().map((d) => ipOf(regAddr.get(d.serial))), ...wifiDevs().map((d) => ipOf(d.addr)), ...cur.filter((x) => x.state === "device").map((x) => ipOf(x.serial))]);
+      await adb.mdnsConnect(ips);
+      // mDNS finds nothing on some networks: try the last address each Wi-Fi device was reached at
       for (const r of registryRows()) {
         const a = r.wifiAddr || (r.via === "wifi" && r.addr);
-        if (!a || known.has(a) || Date.now() - (wifi.tried.get(a) || 0) < 30000) continue;
-        wifi.tried.set(a, Date.now());
+        if (!a || ips.has(ipOf(a)) || Date.now() - (wifi.tried.get(a) || 0) < 30000) continue;
+        wifi.tried.set(a, Date.now()); ips.add(ipOf(a));
         try { await adb.connectWifi(a); } catch (e) { /* gone: the device shows as Wi-Fi lost */ }
       }
-      try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
+      try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); }
+    }
   } finally { wifi.loading = false; }
   wifiDraw();
   if (wifi.up && wifi.list.some((x) => x.state === "unauthorized") && Date.now() - (wifi.allowSay || 0) > 20000) { wifi.allowSay = Date.now(); wfSay("เครื่องรอการอนุญาต: กด Allow ที่หน้าจอเครื่อง แล้วระบบจะต่อให้เอง", true); }

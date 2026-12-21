@@ -273,11 +273,12 @@ export async function openWifi(serial) {
 export async function pairWifi(addr, code) { await server().wireless.pair(addr, code); }
 export async function connectWifi(addr) { await server().wireless.connect(addr); }
 /** devices that announce themselves on the network (Wireless debugging switched on and already paired with this computer): connect them */
-export async function mdnsConnect() {
+export async function mdnsConnect(skipIps = new Set()) {
   let n = 0;
   try {
     for (const x of await server().mDns.getServices()) {
       if (!/_adb-tls-connect/.test(x.service)) continue;
+      if (skipIps.has(String(x.address).replace(/:\d+$/, ""))) continue;   // that device is already connected another way: a second link to the same device makes adb drop one of them
       try { await server().wireless.connect(x.address); n++; } catch (e) { /* already connected or gone */ }
     }
   } catch (e) { /* adb server without mDNS */ }

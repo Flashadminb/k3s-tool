@@ -317,6 +317,7 @@ try {
   await page.click("#modeSw button[data-mode=trk]");
   ok(!(await page.isVisible(".stage")) && !(await page.isVisible("#tabs")) && (await page.isVisible("#trkApp")), "Tracker is its own page: the tools menu steps aside");
   // the device+MAC list for IT is the default view; the full tracker (map, zones, app install) is hidden but still works — reveal it to test
+  await page.waitForSelector("#trkReg", { state: "visible", timeout: 5000 }).catch(() => {});      // empty (no height) until the list has arrived
   ok(await page.isVisible("#trkReg") && !(await page.isVisible("#tMap")), "Tracker opens on the device + MAC list, with the map hidden");
   await page.$$eval("#tSub button", (bs) => bs.forEach((b) => (b.hidden = false)));
   await page.click("#tSub button[data-ts=map]");
@@ -421,8 +422,21 @@ try {
   await page.fill('#monCfg [data-k="lost"]', "7"); await page.click("#monCfgSave");
   await page.waitForFunction(() => document.querySelector('#monCfg [data-k="lost"]').value === "7" && document.getElementById("log").textContent.includes("บันทึกค่าเตือนแล้ว"), null, { timeout: 10000 });
   ok(true, "alert settings saved from the page");
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monSetup summary").then(() => page.click("#monTok"))]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monSetup summary").then(() => page.click("#monManual summary")).then(() => page.click("#monTok"))]);
   ok(dl.suggestedFilename() === "adb-bridge.token" && !(await page.textContent("body")).includes(require("fs").readFileSync(await dl.path(), "utf8")), "the token is made as a file and never shown on the page");
+  await page.fill("#monPc", "คอมลอง");
+  const [one] = await Promise.all([page.waitForEvent("download"), page.click("#monOne")]);
+  const inst = require("fs").readFileSync(await one.path(), "utf8"), tk = (inst.match(/idb_[\w-]{43}/) || [])[0];
+  if (process.env.INST) require("fs").writeFileSync(process.env.INST, inst);
+  ok(one.suggestedFilename() === "idata-bridge-setup.cmd" && tk && !/__(MJS|CMD|TOKEN)__/.test(inst) && !/[^\r]\n/.test(inst) && Buffer.from(inst.match(/\$MJS = '([^']+)'/)[1], "base64").equals(require("fs").readFileSync("tools/adb-bridge.mjs")), "one file holds the installer, the bridge and its own token");
+  await page.waitForSelector("#monKeys .mapp");
+  ok((await page.textContent("#monKeys")).includes("คอมลอง") && !(await page.textContent("body")).includes(tk), "the computer is listed, its token is not shown");
+  const rep = (t) => post("/api/mon/report", { id: "never", now: Date.now(), d: [], pk: [] }, null, { authorization: "Bearer " + t });
+  ok((await rep(tk)).status !== 401 && (await rep("idb_" + "A".repeat(43))).status === 401, "its token is accepted, an invented one is not");
+  ok((await req("/api/mon/key", { cookie: nokC })).status === 403 && (await post("/api/mon/key", {}, nokC)).status === 403, "members cannot get an installer");
+  if (process.env.SHOT) await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-monsetup.png" });
+  await page.click("#monKeys button"); await page.click("#dlgOk"); await page.waitForSelector("#monKeys .mapp", { state: "detached" });
+  ok((await rep(tk)).status === 401, "a cancelled computer can no longer report");
   globalThis.__silent = true;
   await page.click("#modeSw button[data-mode=wifi]");
   await page.waitForSelector("#wifiApp .malert.y", { timeout: 10000 });

@@ -7,5 +7,5 @@ if (existsSync("dist/preview.html")) copyFileSync("dist/preview.html", "site/pre
 for (const f of readdirSync("public")) copyFileSync("public/" + f, "site/" + f);
 // the Wi-Fi bridge the 📶 Wi-Fi page asks the computer to run (served behind the login like everything else)
 mkdirSync("site/wifi", { recursive: true });
-for (const f of ["adb-bridge.mjs", "adb-bridge.cmd"]) copyFileSync("tools/" + f, "site/wifi/" + f);
+for (const f of ["adb-bridge.mjs", "adb-bridge.cmd", "idata-bridge-setup.cmd"]) copyFileSync("tools/" + f, "site/wifi/" + f);
 console.log("site/ ready");

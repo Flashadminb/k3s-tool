@@ -476,8 +476,11 @@ async function wifiLocate(serials) {
   await trkLoad(true);
   trkPaneShow("map");
   trkUi.blink = new Set(known); setTimeout(() => { trkUi.blink = null; if (document.body.classList.contains("mode-trk")) trkRender(); }, 60000);
-  if (known.length === 1) trkSelect(known[0]);
-  else { trkUi.serial = ""; trkUi.zone = 0; trkUi.apHot = ""; trkUi.q = ""; trkUi.matches = known; $("tQ").value = ""; trkRender(); }
+  // right side follows the zone of the picked devices (biggest group first); picked ones blink there
+  const cnt = new Map(); for (const s of known) { const z = trkZoneOf(rows.find((x) => x.serial === s)); if (z) cnt.set(z.n, (cnt.get(z.n) || 0) + 1); }
+  const top = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (!top) return trkSelect(known[0]);
+  trkUi.pick = new Set(known); trkUi.serial = ""; trkUi.zone = top[0]; trkUi.apHot = ""; trkUi.q = ""; trkUi.matches = null; trkUi.route = false; syncRouteChip(); $("tQ").value = ""; trkRender();
 }
 // plugged by USB: open a fixed Wi-Fi port on the device and remember its address for the Wi-Fi page
 async function rememberWifiPort(d) {
@@ -518,7 +521,7 @@ async function addDevice(d) {
     dropDevice(d);
   });
   try { st.save("everConnected", true); } catch (e) {}
-  if (d.via === "wifi") wifiReadAps([d], true);
+  if (d.via === "wifi") { wifiReadAps([d], true); setTimeout(() => wifiResume(d), 1500); }
   // First visit opens the guide; once a device is connected, jump to the main delete tab
   if (document.querySelector(".tabs .on").dataset.tab === "guide") showTab($("tab-home") ? "home" : "data");
   renderAll();
@@ -1061,7 +1064,8 @@ const trashStatCmd = (d) => noTrash(d) || !hasCap(d, "find") ? "echo 0 0" : `${T
 // (the -P check runs before the pipeline: put inside it, it would swallow the file list)
 const DEL_PAR = [4, 8, 16];
 const delPar = () => { const n = +st.load("delPar", 4); return DEL_PAR.includes(n) ? n : 4; };
-const parCheck = () => `if echo | xargs -P 2 true 2>/dev/null; then P="-P ${delPar()}"; else P=""; fi;`;
+// over Wi-Fi at most 2 deletes run side by side (many parallel streams can stall a Wi-Fi link)
+const parCheck = (d) => `if echo | xargs -P 2 true 2>/dev/null; then P="-P ${d && d.via === "wifi" ? Math.min(2, delPar()) : delPar()}"; else P=""; fi;`;
 const BATCH_DEL = `xargs -0 -n 300 $P sh -c 'rm -f "$@"; echo $#' _`;
 // Photos and videos outside Flash Kit's own folders (camera, screenshots, Pictures, other apps)
 const MEDIA = "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.heic' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.3gp' \\)";
@@ -1162,14 +1166,14 @@ const folderDel = (d, dir) => (fastDelOn(d) ? fastDelCmd(d, dir) : "") + delCmd(
 const KIND = {
   success: { label: "รูป success", short: "ลบ success", cmd: (p, d) => folderDel(d, p.success) },
   fail: { label: "รูป fail", short: "ลบ fail", cmd: (p, d) => folderDel(d, p.fail) },
-  trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${parCheck()} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
+  trash: { label: "ขยะ .trashed", short: "ล้างถังขยะ", cmd: (p, d) => noTrash(d) || !hasCap(d, "find") ? "true" : hasCap(d, "x0") ? `${parCheck(d)} ${TRASH_FIND} -print0 2>/dev/null | ${BATCH_DEL}` : `${TRASH_FIND} 2>/dev/null | ${LOOP_DEL("rm -f")}` }
 };
 // Files go through find -print0 | xargs (never `rm -rf dir/*`, which fails with "argument list too long").
 // Missing folder (fresh device) means nothing to delete, not an error. Each output line = files removed by one batch.
 // Older devices without find or xargs -0: a plain shell loop, printing a count every 100 files for the progress bar
 const LOOP_DEL = (rm) => `{ n=0; while IFS= read -r f; do ${rm} "$f"; n=$((n+1)); if [ $n -ge 100 ]; then echo $n; n=0; fi; done; echo $n; }`;
 function delCmd(d, dir) {
-  if (hasCap(d, "find") && hasCap(d, "x0")) return `${parCheck()} [ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f -print0 | ${BATCH_DEL}`;
+  if (hasCap(d, "find") && hasCap(d, "x0")) return `${parCheck(d)} [ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f -print0 | ${BATCH_DEL}`;
   if (hasCap(d, "find")) return `[ -d ${q(dir)} ] || exit 0; ${findIn(d, dir)} -type f 2>/dev/null | ${LOOP_DEL("rm -f")}`;
   // no find at all: remove each entry of the folder (subfolders whole), the folder itself stays for Flash Kit
   return `cd ${q(dir + "/")} 2>/dev/null || exit 0; ls -a | grep -vx '\\.\\{1,2\\}' | sed 's|^|./|' | ${LOOP_DEL("rm -rf")}`;
@@ -1369,6 +1373,32 @@ async function cleanup(d, kinds, how = "กดเอง") {
   return freed;
 }
 
+// A delete over Wi-Fi that is cut by a drop is remembered and run again by itself when the device connects back,
+// until it finishes (what is already deleted stays deleted, so running it again only does the rest).
+const wfResume = new Map();
+async function cleanupTracked(d, kinds) {
+  if (d.via !== "wifi") return cleanup(d, kinds);
+  const ent = { kinds, at: Date.now(), tries: 0 };
+  wfResume.set(d.serial, ent);
+  try { const r = await cleanup(d, kinds); wfResume.delete(d.serial); return r; }
+  catch (e) {
+    if (/UNPLUGGED|disconnect|closed/i.test(String(e && e.message))) { wfSay(label(d) + " หลุดระหว่างลบ · จะลบต่อให้เองเมื่อเครื่องต่อ Wi-Fi กลับมา (ที่ลบไปแล้วไม่ลบซ้ำ)", true); }
+    else wfResume.delete(d.serial);
+    throw e;
+  }
+}
+function wifiResume(d) {
+  const ent = wfResume.get(d.serial);
+  if (!ent || d.via !== "wifi") return;
+  if (Date.now() - ent.at > 90 * 60000 || ent.tries >= 8) { wfResume.delete(d.serial); log(label(d) + ": เลิกลบต่อ (นานเกินไปหรือหลุดหลายครั้ง) กดลบใหม่ได้เลย"); return; }
+  ent.tries++;
+  wfSay(label(d) + " ต่อกลับมาแล้ว · ลบต่อให้ (ครั้งที่ " + ent.tries + ")");
+  wifiOnTicked(() => run("ลบต่อ (หลังต่อ Wi-Fi กลับ)", async () => {
+    progStart();
+    try { await cleanup(d, ent.kinds); wfResume.delete(d.serial); }
+    catch (e) { if (/UNPLUGGED|disconnect|closed/i.test(String(e && e.message))) { wfSay(label(d) + " หลุดอีก · จะลบต่อเมื่อต่อกลับ", true); return; } wfResume.delete(d.serial); throw e; }
+  }), [d.serial]);
+}
 async function cleanupAction(kinds, text) {
   const ts = targets();
   const who = ts.length > 1 ? `\n\nจะทำกับทุกเครื่อง ${ts.length} เครื่อง พร้อมกัน` : `\n\nเครื่อง: ${label(ts[0])}`;
@@ -1376,7 +1406,7 @@ async function cleanupAction(kinds, text) {
   if (!(await auth.guard("delete", kinds.join(" + ") + " · " + ts.map(label).join(", ")))) return false;
   progStart();
   // every device works at the same time; one failing does not stop the others
-  const res = await Promise.allSettled(ts.map((d) => cleanup(d, kinds)));
+  const res = await Promise.allSettled(ts.map((d) => cleanupTracked(d, kinds)));
   const bad = res.map((r, i) => (r.status === "rejected" ? `${label(ts[i])}: ${r.reason && r.reason.message}` : "")).filter(Boolean);
   if (bad.length) throw new Error(bad.join(" / "));
 }
@@ -3361,7 +3391,7 @@ async function trackerInstall() {
 
 let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "reg", trkHistC = null, trkSeq = 0;
 let trkLiveAt = 0;
-const trkUi = { blink: null, apHot: "", zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
+const trkUi = { pick: null, blink: null, apHot: "", zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
 // zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ โซน / AP
 const TRK_ZONES0 = [[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]]
@@ -3486,13 +3516,64 @@ function trkMapDraw(rows) {
   map.querySelectorAll(".tz").forEach((e) => e.remove());
   map.classList.toggle("finding", !!sel && !routing);
   map.classList.toggle("routing", routing);
-  M.zones.forEach((z) => {
-    const ds = by.get(z.n) || [];
-    const box = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) },
+  map.querySelectorAll(".tapw,.tapc").forEach((e) => e.remove());
+  const mw = map.clientWidth || 1080, mh = mw * 346 / 462, SL = 15;   // px per dot slot
+  const mkDot = (r) => {
+    const d = el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : ""), title: trkName(r.x) });
+    d.dataset.s = r.x.serial;
+    d.addEventListener("mouseenter", () => trkHover(r.x.serial, true)); d.addEventListener("mouseleave", () => trkHover(null));
+    d.addEventListener("click", (e) => { e.stopPropagation(); trkSelect(r.x.serial); });
+    return d;
+  };
+  // each device sits inside the ring of the AP it is connected to; the more devices, the stronger the ring
+  const byAp = new Map();
+  for (const r of rows) { const m = r.z && r.x.bssid ? trkAp(r.x.bssid) : null; if (m && m.ap.zone === r.z.n) { if (!byAp.has(m.ap)) byAp.set(m.ap, []); byAp.get(m.ap).push(r); } }
+  const inRing = new Set([...byAp.values()].flat());
+  const apn = {}; for (const ap of M.aps) apn[ap.zone] = (apn[ap.zone] || 0) + 1;
+  const ringNeed = {};   // px a zone must offer to hold its biggest ring
+  const rings = [...trkApPos()].map(([ap, pos]) => {
+    const zz = trkZ(ap.zone), l = (byAp.get(ap) || []).slice().sort((a, b) => trkName(a.x).localeCompare(trkName(b.x), "th", { numeric: true }));
+    let d = zz ? Math.max(40, Math.min(210, Math.min(zz.w * mw / 100 / Math.sqrt(apn[ap.zone]), zz.h * mh / 100 - 22) * 0.9)) : 120;   // ring stays inside its own zone
+    const cap = (dd) => Math.floor(Math.PI * dd * 0.72 / SL) + Math.floor(Math.PI * dd * 0.4 / SL);
+    if (l.length >= 6) d = Math.max(d, 96);   // crowded: bigger ring so every device and the name stay readable
+    while (l.length > cap(d) && d < 320) d += 6;   // too many devices: the ring (and its zone) grows
+    if (zz) { const b = ringNeed[zz.n] ||= [1e9, 1e9, -1e9, -1e9]; b[0] = Math.min(b[0], pos[0] * mw / 100 - d / 2); b[1] = Math.min(b[1], pos[1] * mh / 100 - d / 2); b[2] = Math.max(b[2], pos[0] * mw / 100 + d / 2); b[3] = Math.max(b[3], pos[1] * mh / 100 + d / 2); }
+    return { ap, pos, d, l };
+  });
+  for (const { ap, pos, d, l } of rings) {
+    const k = Math.min(1, l.length / 6);
+    map.append(el("div", { class: "tapw" + (l.length ? " on" : ""), style: `left:${pos[0]}%;top:${pos[1]}%;width:${d}px;height:${d}px;--k:${k}` }, el("b", { text: ap.name, style: `font-size:${Math.max(11, Math.min(26, d * 0.17))}px` }), l.length ? el("small", { text: l.length + " เครื่อง" }) : null));
+    if (!l.length) continue;
+    const c1 = Math.floor(Math.PI * d * 0.72 / SL), n1 = Math.min(l.length, c1), n2 = l.length - n1, lay = el("div", { class: "tapc", style: `left:${pos[0]}%;top:${pos[1]}%;width:${d}px;height:${d}px` });
+    l.forEach((r, i) => {
+      const o = i < n1, n = o ? n1 : n2, j = o ? i : i - n1, R = d * (o ? 0.36 : 0.2), ang = -Math.PI / 2 + (j / n) * 2 * Math.PI + (o ? 0 : Math.PI / n);
+      const dot = mkDot(r); dot.style.marginLeft = Math.round(Math.cos(ang) * R - 6) + "px"; dot.style.marginTop = Math.round(Math.sin(ang) * R - 6) + "px";
+      lay.append(dot);
+    });
+    map.append(lay);
+  }
+  M.zones.forEach((z0) => {
+    const ds = (by.get(z0.n) || []).filter((r) => !inRing.has(r));
+    // a little bigger than the drawing, and grown further when its ring / dots would not fit (never past the map edge)
+    const z = { ...z0 }, pad = 0.35; z.x = Math.max(0, z.x - pad); z.w = Math.min(100 - z.x, z.w + pad * 2); const padY = 0.5; z.y = Math.max(0, z.y - padY); z.h = Math.min(100 - z.y, z.h + padY * 2);
+    let grown = false;
+    const rb = ringNeed[z0.n];
+    if (rb) {   // the rectangle always wraps its ring(s): moves and grows to match them (room on top for the zone number)
+      const L = Math.max(0, Math.min(z.x * mw / 100, rb[0] - 10)), T = Math.max(0, Math.min(z.y * mh / 100, rb[1] - 26)), R = Math.min(mw, Math.max((z.x + z.w) * mw / 100, rb[2] + 10)), B = Math.min(mh, Math.max((z.y + z.h) * mh / 100, rb[3] + 10 + (ds.length ? 26 : 0)));
+      if (Math.abs(L - z.x * mw / 100) + Math.abs(T - z.y * mh / 100) + Math.abs(R - (z.x + z.w) * mw / 100) + Math.abs(B - (z.y + z.h) * mh / 100) > 1) grown = true;
+      z.x = L / mw * 100; z.y = T / mh * 100; z.w = (R - L) / mw * 100; z.h = (B - T) / mh * 100;
+    }
+    if (ds.length) {
+      if (z.w * mw / 100 < SL * 3 + 14) { const nw = (SL * 3 + 14) / mw * 100; z.w = Math.min(nw, 100); z.x = Math.min(z.x, 100 - z.w); grown = true; }
+      const cols = Math.max(1, Math.floor((z.w * mw / 100 - 14) / SL)), rws = Math.ceil(ds.length / cols), nh = (rws * SL + 40) / mh * 100;
+      if (nh > z.h) { z.h = Math.min(nh, 100); z.y = Math.max(0, Math.min(z.y, 100 - z.h)); grown = true; }
+    }
+    const all = (by.get(z0.n) || []);
+    const box = el("div", { class: "tz" + (grown ? " grown" : "") + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z0) },
       el("span", { class: "tn" }, String(z.n), el("i", { text: z.name || "" })),
-      ds.length ? el("span", { class: "tc", text: String(ds.length) }) : null,
-      el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : "") }))));
-    box.addEventListener("click", () => { trkUi.apHot = ""; trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
+      all.length ? el("span", { class: "tc", text: String(all.length) }) : null,
+      el("div", { class: "td" }, ...ds.slice(0, 60).map(mkDot)));
+    box.addEventListener("click", () => { trkUi.pick = null; trkUi.apHot = ""; trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
     map.append(box);
   });
   map.querySelectorAll(".tapx,.tcall").forEach((e) => e.remove());
@@ -3518,6 +3599,34 @@ function trkMapDraw(rows) {
     pts.forEach((p, i) => { const g = mk("g", { class: "rn" + (i === 0 ? " f" : i === pts.length - 1 ? " l" : "") }); g.append(mk("circle", { cx: p[0], cy: p[1], r: 7 })); const t = mk("text", { x: p[0], y: p[1] }); t.textContent = String(i + 1); g.append(t); svg.append(g); });
   }
 }
+/** hover on a dot (map) or a chip (right side): both light up together and the map shows the name tag */
+function trkHover(serial, fromMap) {
+  document.querySelectorAll(".tdot.hl,.tzc.hl,.tzchips button.hl").forEach((e) => e.classList.remove("hl"));
+  const tag = $("tHov"); if (tag) tag.hidden = true;
+  if (!serial) return;
+  document.querySelectorAll('[data-s="' + serial + '"]').forEach((e) => e.classList.add("hl"));
+  const dot = document.querySelector('#tMap .tdot[data-s="' + serial + '"]'), map = $("tMap");
+  if (!dot || !map || !tag) return;
+  const a = dot.getBoundingClientRect(), b = map.getBoundingClientRect(), x = trkAll().find((y) => y.serial === serial);
+  tag.textContent = x ? trkName(x) : serial.slice(-6);
+  tag.style.left = Math.min(b.width - 8, Math.max(8, a.left + a.width / 2 - b.left)) + "px"; tag.style.top = Math.max(18, a.top - b.top - 8) + "px"; tag.hidden = false;
+}
+/** right side for a picked zone: close-up of the zone with every device named, picked (blinking) ones first */
+function trkZoneView(box, rows) {
+  const z = trkZ(trkUi.zone), l = rows.filter((r) => r.z && r.z.n === trkUi.zone), pk = trkUi.pick || new Set();
+  const mine = l.filter((r) => pk.has(r.x.serial)), rest = l.filter((r) => !pk.has(r.x.serial));
+  const chip = (r) => { const b = el("button", { class: pk.has(r.x.serial) ? "pk" : "", onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) + (trkUi.blink && trkUi.blink.has(r.x.serial) ? " blink" : "") }), trkName(r.x), el("small", { text: r.kind === "bad" ? "เงียบ" : (r.x.charging ? "⚡ " : "") + (r.x.battery ?? "-") + "%" })); b.dataset.s = r.x.serial; b.addEventListener("mouseenter", () => trkHover(r.x.serial)); b.addEventListener("mouseleave", () => trkHover(null)); return b; };
+  const zs = [...new Set(rows.filter((r) => pk.has(r.x.serial) && r.z).map((r) => r.z.n))];
+  trkFill(box, el("h3", {}, (trkOffice(z) ? "🏢 " : "") + zoneName(z), el("small", { text: l.length + " เครื่อง" })),
+    zs.length > 1 ? el("div", { class: "tzsw" }, ...zs.map((n) => el("button", { class: n === trkUi.zone ? "on" : "", text: zoneName(trkZ(n)), onclick: () => { trkUi.zone = n; trkRender(); } }))) : null,
+    trkOffice(z) ? el("div", { class: "toffn", text: "เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ" }) : null,
+    mine.length ? el("div", { class: "tzsec", text: "🟡 เครื่องที่ถามตำแหน่ง (กะพริบบนแผนที่) · " + mine.length }) : null,
+    mine.length ? el("div", { class: "tzchips one" }, ...mine.map(chip)) : null,
+    rest.length ? el("div", { class: "tzsec", text: (mine.length ? "เครื่องอื่นในโซนนี้ · " : "เครื่องในโซนนี้ · ") + rest.length }) : null,
+    rest.length ? el("div", { class: "tzchips" }, ...rest.map(chip)) : null,
+    !l.length ? el("div", { class: "tnote", text: "ไม่มีเครื่องในโซนนี้" }) : null,
+    l.length ? el("div", { class: "thint", text: "ชี้ชื่อ = จุดบนแผนที่สว่างพร้อมป้ายชื่อ · ชี้จุดบนแผนที่ = ชื่อในรายการสว่าง · กดเพื่อดูละเอียด" }) : null);
+}
 function trkPanelDraw(rows) {
   const box = $("tPanel"), sel = trkSel(rows);
   if (sel) return trkUi.route ? trkRouteView(box, sel) : trkFoundView(box, sel);
@@ -3535,14 +3644,7 @@ function trkPanelDraw(rows) {
       near.length ? el("div", { class: "thint", text: "เครื่องอื่นในโซนเดียวกัน: " + near.map((r) => trkName(r.x)).join(", ") }) : null);
     return;
   }
-  if (trkUi.zone) {
-    const z = trkZ(trkUi.zone), l = rows.filter((r) => r.z && r.z.n === trkUi.zone);
-    trkFill(box, el("h3", {}, (trkOffice(z) ? "🏢 " : "") + zoneName(z), el("small", { text: l.length + " เครื่อง" })),
-      trkOffice(z) ? el("div", { class: "toffn", text: "เครื่องในโซนนี้ถูกเอาเข้าออฟฟิศ: เก็บ · ชาร์จ · ส่งแอดมิน ไม่นับเป็นเครื่องหาย และไม่แจ้งเตือนแม้จะเงียบ" }) : null,
-      l.length ? el("div", { class: "tzchips" }, ...l.map((r) => el("button", { onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }), trkName(r.x), el("small", { text: r.kind === "bad" ? "เงียบ" : (r.x.charging ? "⚡ " : "") + (r.x.battery ?? "-") + "%" })))) : el("div", { class: "tnote", text: "ไม่มีเครื่องในโซนนี้" }),
-      l.length ? el("div", { class: "thint", text: "กดชื่อเครื่องเพื่อดูตำแหน่ง" }) : null);
-    return;
-  }
+  if (trkUi.zone) return trkZoneView(box, rows);
   const none = rows.filter((r) => !r.z).length;
   trkFill(box, el("h3", { text: "🗺 ดูเครื่องในโซน" }), el("div", { class: "tnote", style: "font-size:15px", text: "กดโซนบนแผนที่ เพื่อดูชื่อเครื่องทั้งหมดในโซนนั้น หรือพิมพ์ชื่อ/เลขเครื่องในช่องค้นหาด้านบน" }),
     none ? el("div", { class: "tnote", text: `ไม่รู้โซน ${none} เครื่อง (AP ไม่อยู่ในตาราง / Location ปิด / ไม่ได้ต่อ Wi-Fi) · ดูได้ที่ 📋 รายชื่อเครื่อง` }) : null);
@@ -3650,14 +3752,14 @@ function trkMacCell(r) {
   return el("td", {}, el("span", { class: "tnote", style: "margin:0", text: (r.macTried || r.macSeenAt) ? "อ่านไม่ได้ · เสียบอีกครั้ง" : "เสียบสายที่โต๊ะอ่าน" }));
 }
 function trkSelect(serial) {
-  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0;
+  trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0; trkUi.pick = null;
   const x = trkAll().find((y) => y.serial === serial);
   $("tQ").value = x ? trkName(x) : "";
   trkPaneShow("map"); trkRender();
 }
 function trkSearch(raw) {
   const q = String(raw || "").trim().toLowerCase();
-  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0; trkUi.apHot = ""; trkUi.blink = null;
+  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0; trkUi.apHot = ""; trkUi.blink = null; trkUi.pick = null;
   const apq = q.replace(/[\s_-]/g, "");
   const hitAp = apq && /ap/.test(apq) ? trkMapNow().aps.find((p) => p.name.toLowerCase().replace(/[\s_-]/g, "") === apq) || trkMapNow().aps.find((p) => p.name.toLowerCase().replace(/[\s_-]/g, "").endsWith(apq)) : null;
   if (hitAp) { trkUi.apHot = hitAp.name; trkUi.zone = hitAp.zone; trkUi.route = false; syncRouteChip(); return trkRender(); }
@@ -3924,16 +4026,21 @@ async function wifiLoad(autoConnect) {
     wifi.up = await adb.bridgeUp();
     wifi.list = [];
     if (wifi.up) {
-      await adb.mdnsConnect();
-      // mDNS finds nothing on some networks: try the last address each Wi-Fi device was reached at (same port while Wireless debugging stays on)
-      const known = new Set(wifiDevs().map((d) => d.addr));
+      // one link per device: a device reached twice (Wireless debugging name AND ip:5555) makes adb drop one of the two again and again
+      const ipOf = (a) => String(a || "").replace(/:\d+$/, "");
+      let cur = []; try { cur = await adb.wifiDevices(); } catch (e) { /* ignore */ }
+      const regAddr = new Map(registryRows().map((r) => [r.serial, r.wifiAddr]));
+      const ips = new Set([...wifiDevs().map((d) => ipOf(regAddr.get(d.serial))), ...wifiDevs().map((d) => ipOf(d.addr)), ...cur.filter((x) => x.state === "device").map((x) => ipOf(x.serial))]);
+      await adb.mdnsConnect(ips);
+      // mDNS finds nothing on some networks: try the last address each Wi-Fi device was reached at
       for (const r of registryRows()) {
         const a = r.wifiAddr || (r.via === "wifi" && r.addr);
-        if (!a || known.has(a) || Date.now() - (wifi.tried.get(a) || 0) < 30000) continue;
-        wifi.tried.set(a, Date.now());
+        if (!a || ips.has(ipOf(a)) || Date.now() - (wifi.tried.get(a) || 0) < 30000) continue;
+        wifi.tried.set(a, Date.now()); ips.add(ipOf(a));
         try { await adb.connectWifi(a); } catch (e) { /* gone: the device shows as Wi-Fi lost */ }
       }
-      try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
+      try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); }
+    }
   } finally { wifi.loading = false; }
   wifiDraw();
   if (wifi.up && wifi.list.some((x) => x.state === "unauthorized") && Date.now() - (wifi.allowSay || 0) > 20000) { wifi.allowSay = Date.now(); wfSay("เครื่องรอการอนุญาต: กด Allow ที่หน้าจอเครื่อง แล้วระบบจะต่อให้เอง", true); }

@@ -686,6 +686,12 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .tzsec{margin:10px 0 6px;color:var(--m);font:600 13px var(--body)}
 .tzsw{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.tzsw button{padding:4px 10px;border-radius:999px;border:1px solid var(--ln);background:none;color:var(--m);font:600 13px var(--body);cursor:pointer}.tzsw button.on{border-color:#ffd23f;color:#fff;background:rgba(255,210,63,.18)}
 .tdot.blink{width:16px;height:16px}
+.tapw{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid rgba(124,200,255,.14);background:radial-gradient(circle,rgba(124,200,255,.07),transparent 70%);display:grid;place-items:center;pointer-events:none;z-index:0}
+.tapw::before{content:"";position:absolute;inset:22%;border-radius:50%;border:1.5px dashed rgba(124,200,255,.12)}
+.tapw b{font-family:var(--display);font-weight:700;color:rgba(190,215,255,.17);letter-spacing:.04em;white-space:nowrap}
+.tz.grown{z-index:2}.tz:hover{z-index:3}
+.tz .td{left:10px;right:10px;bottom:9px;gap:4px}
+.tz .tn{left:9px;top:6px}
 </style>
 </head>
 <body>

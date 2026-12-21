@@ -3489,9 +3489,25 @@ function trkMapDraw(rows) {
   map.querySelectorAll(".tz").forEach((e) => e.remove());
   map.classList.toggle("finding", !!sel && !routing);
   map.classList.toggle("routing", routing);
-  M.zones.forEach((z) => {
-    const ds = by.get(z.n) || [];
-    const box = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) },
+  map.querySelectorAll(".tapw").forEach((e) => e.remove());
+  // watermark: every AP as a faint ring + name behind the zones
+  const mw = map.clientWidth || 1080, mh = mw * 346 / 462, SL = 15;   // px per dot slot
+  const apn = {}; for (const ap of M.aps) apn[ap.zone] = (apn[ap.zone] || 0) + 1;
+  for (const [ap, pos] of trkApPos()) {
+    const zz = trkZ(ap.zone), d = zz ? Math.max(40, Math.min(210, Math.min(zz.w * mw / 100 / Math.sqrt(apn[ap.zone]), zz.h * mh / 100) * 0.78)) : 120;   // ring stays inside its own zone
+    map.append(el("div", { class: "tapw", style: `left:${pos[0]}%;top:${pos[1]}%;width:${d}px;height:${d}px` }, el("b", { text: ap.name, style: `font-size:${Math.max(11, Math.min(26, d * 0.17))}px` })));
+  }
+  M.zones.forEach((z0) => {
+    const ds = by.get(z0.n) || [];
+    // a little bigger than the drawing, and grown further when its dots would not fit (never past the map edge)
+    const z = { ...z0 }, pad = 0.35; z.x = Math.max(0, z.x - pad); z.w = Math.min(100 - z.x, z.w + pad * 2); const padY = 0.5; z.y = Math.max(0, z.y - padY); z.h = Math.min(100 - z.y, z.h + padY * 2);
+    let grown = false;
+    if (ds.length) {
+      if (z.w * mw / 100 < SL * 3 + 14) { const nw = (SL * 3 + 14) / mw * 100; z.w = Math.min(nw, 100); z.x = Math.min(z.x, 100 - z.w); grown = true; }
+      const cols = Math.max(1, Math.floor((z.w * mw / 100 - 14) / SL)), rows = Math.ceil(ds.length / cols), nh = (rows * SL + 40) / mh * 100;
+      if (nh > z.h) { z.h = Math.min(nh, 100); z.y = Math.max(0, Math.min(z.y, 100 - z.h)); grown = true; }
+    }
+    const box = el("div", { class: "tz" + (grown ? " grown" : "") + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z0) },
       el("span", { class: "tn" }, String(z.n), el("i", { text: z.name || "" })),
       ds.length ? el("span", { class: "tc", text: String(ds.length) }) : null,
       el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => {

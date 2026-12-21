@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ม็อกอัป Wi-Fi: ช่องกลางขึ้นเฉพาะที่ทำงาน</title>
+<style>
+:root{--cy:#22e6ff;--mg:#ff2bd6;--am:#ffcf5a;--lime:#b6ff3b;--mu:#7f93b5;--wl:#1c3a5c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 100%,#12306a,#050b1c 60%);color:#e8f1ff;font-family:system-ui,"Noto Sans Thai",sans-serif;min-height:100vh;padding:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar button{background:#0a1730;color:#cfe6ff;border:1px solid var(--wl);border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+.bar button.on{border-color:var(--cy);color:var(--cy);box-shadow:0 0 12px rgba(34,230,255,.4)}
+.note{font-size:13px;color:var(--mu);margin:0 0 10px}
+.stage{position:relative;border:1px solid var(--wl);border-radius:22px;padding:16px;background:rgba(4,10,24,.6);max-width:980px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:70px;gap:10px;position:relative;z-index:2}
+.t{border:1px solid var(--wl);border-radius:12px;background:rgba(6,12,26,.95);padding:8px 10px;font-size:12px;color:var(--mu)}
+.t b{display:block;color:#fff;font-size:14px}
+.t.busy{border-color:var(--c);box-shadow:0 0 14px var(--c)}
+/* กลาง: ว่างตรงกลางเหมือนเดิม แต่ข้างในมีเฉพาะที่ทำงาน */
+.mid{position:absolute;z-index:3;left:25%;right:25%;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:stretch;padding:0 8px}
+.nd{display:flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--c);border-radius:16px;background:rgba(6,12,26,.97);color:var(--c);box-shadow:0 0 22px color-mix(in srgb,var(--c) 55%,transparent);animation:in .35s ease both}
+.nd i{font-style:normal;font-size:24px}.nd b{display:block;font-size:15px}.nd small{font-size:12px;opacity:.85}
+/* ตัวต่อระหว่างช่อง: เส้นสั้นๆ มีจุดวิ่ง */
+.link{height:14px;width:2px;margin:0 auto;background:linear-gradient(var(--a),var(--b));position:relative;animation:in .35s ease both}
+.link::after{content:"";position:absolute;left:-3px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff;animation:run 1.1s linear infinite}
+@keyframes run{from{top:-4px}to{top:10px}}@keyframes in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.idle{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:#4d6489;text-align:center}
+svg.ln{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.del{--c:var(--mg)}.lock{--c:var(--am)}.unlock{--c:var(--lime)}.work{--c:var(--cy)}
+.cmp{max-width:980px;margin:14px auto 0;font-size:13px;color:#b8cbe8;line-height:1.6}
+</style></head><body>
+<p class="note">กดปุ่มด้านล่างเพื่อดูแต่ละสถานการณ์ (ม็อกอัป ยังไม่ได้แก้เว็บจริง)</p>
+<div class="bar" id="bar"></div>
+<div class="stage" id="stage"><svg class="ln" id="ln"></svg><div class="grid" id="grid"></div><div class="mid" id="mid"></div><div class="idle" id="idle"></div></div>
+<div class="cmp" id="cmp"></div>
+<script>
+const KIND={del:["🗑","ถังขยะ","กำลังลบ","#ff2bd6"],lock:["🔒","ล็อกแอป","กำลังล็อก","#ffcf5a"],unlock:["🔓","ปลดล็อก","Settings · USB","#b6ff3b"],work:["⚙","งานอื่น","กำลังทำงาน","#22e6ff"]};
+const DEV=[["AREA 22","K3S · 299062"],["IN FD 08","Q9 · 1Q1410"],["Area02","K3S · 299132"],["AREA01","K3S · 222699"],["Area04","K3S · 240895"],["AREA03","K3S · 257313"],["NW","CT48 · 016295"],["AREA05","K3S · 250001"]];
+const SC=[
+ ["ไม่มีงาน",{}],
+ ["ลบ 1 อย่าง",{0:"del",1:"del",5:"del"}],
+ ["ลบ + ล็อกแอป",{0:"del",1:"del",3:"lock",4:"lock",5:"del"}],
+ ["ครบ 4 อย่าง",{0:"del",1:"lock",3:"unlock",4:"work",5:"del"}]];
+const bar=document.getElementById("bar");
+SC.forEach((s,i)=>{const b=document.createElement("button");b.textContent=s[0];b.onclick=()=>show(i);bar.append(b)});
+function show(i){
+ [...bar.children].forEach((b,j)=>b.classList.toggle("on",i===j));
+ const m=SC[i][1],g=document.getElementById("grid");g.innerHTML="";
+ // ช่องว่างตรงกลาง 2 คอลัมน์: เว้นไว้ แล้วเรียงเครื่องรอบๆ
+ const order=[0,1,2,"x","x",3,4,"x","x",5,6,7],slots=[];
+ DEV.forEach((d,k)=>{});
+ const pos=[[1,1],[1,4],[2,1],[3,1],[2,4],[3,4],[4,1],[4,4]];
+ DEV.forEach((d,k)=>{const t=document.createElement("div");t.className="t"+(m[k]?" busy "+m[k]:"");t.id="t"+k;t.style.gridRow=pos[k][0];t.style.gridColumn=pos[k][1];t.innerHTML=`<b>${d[0]}</b>${d[1]}`;g.append(t)});
+ g.style.gridTemplateRows="repeat(4,70px)";
+ const kinds=["del","lock","unlock","work"].filter(k=>Object.values(m).includes(k));
+ const mid=document.getElementById("mid");mid.innerHTML="";
+ kinds.forEach((k,n)=>{
+  if(n){const l=document.createElement("div");l.className="link";l.style.setProperty("--a",KIND[kinds[n-1]][3]);l.style.setProperty("--b",KIND[k][3]);mid.append(l)}
+  const c=Object.values(m).filter(x=>x===k).length,nd=document.createElement("div");nd.className="nd "+k;nd.id="n"+k;
+  nd.innerHTML=`<i>${KIND[k][0]}</i><div><b>${KIND[k][1]}</b><small>${KIND[k][2]} · ${c} เครื่อง</small></div>`;mid.append(nd)});
+ document.getElementById("idle").textContent=kinds.length?"":"ว่าง · ไม่มีงานที่ทำอยู่\n(ช่องกลางไม่แสดงอะไร)";
+ document.getElementById("cmp").innerHTML=kinds.length?`<b>${kinds.length} สถานะ</b> → ขึ้น ${kinds.length} ช่อง ${kinds.length>1?"ต่อกันด้วยเส้น (ซ้ายบน→ล่าง)":"ช่องเดียว"} · เส้นจากเครื่องที่ทำงานวิ่งเข้าช่องของตัวเอง · ไม่มีช่อง “คอมนี้”`:"ตอนว่างช่องกลางโล่ง ไม่ต้องมีกรอบเปล่าๆ";
+ requestAnimationFrame(lines);
+}
+function lines(){
+ const svg=document.getElementById("ln"),st=document.getElementById("stage").getBoundingClientRect();svg.innerHTML="";
+ document.querySelectorAll(".t.busy").forEach(t=>{
+  const k=[...t.classList].find(c=>KIND[c]),n=document.getElementById("n"+k);if(!n)return;
+  const a=t.getBoundingClientRect(),b=n.getBoundingClientRect(),left=a.left+a.width/2<st.left+st.width/2;
+  const x1=(left?a.right:a.left)-st.left,y1=a.top+a.height/2-st.top,x2=(left?b.left:b.right)-st.left,y2=b.top+b.height/2-st.top,mx=(x1+x2)/2;
+  svg.insertAdjacentHTML("beforeend",`<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${KIND[k][3]}" stroke-width="2" stroke-dasharray="6 6" opacity=".85"><animate attributeName="stroke-dashoffset" from="${left?24:-24}" to="0" dur="1s" repeatCount="indefinite"/></path>`)});
+}
+addEventListener("resize",lines);show(2);
+</script></body></html>

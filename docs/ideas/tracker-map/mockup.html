@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>Tracker · แผนที่ AP (ม็อกอัป)</title>
+<style>
+:root{--bg:#070b1a;--card:#0e1530;--line:#2a3a78;--tx:#eaf2ff;--mut:#8ea0cf;--cy:#22e6ff;--yl:#ffd23f;--ok:#5eead4;--vi:#a78bfa}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 700px at 70% -10%,#16225a,#070b1a);color:var(--tx);font-family:"Noto Sans Thai","Sarabun",sans-serif;padding:22px}
+h1{margin:0 0 4px;font-size:26px}.sub{color:var(--mut);margin-bottom:14px}
+.top{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.q{flex:1;display:flex;align-items:center;gap:10px;background:#0b1130;border:2px solid var(--yl);border-radius:14px;padding:12px 16px;font-size:22px;box-shadow:0 0 22px #ffd23f44}
+.q b{color:var(--yl)}.q small{color:var(--mut);font-size:15px;margin-left:auto}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:17px}
+.btn.on{border-color:var(--cy);color:var(--cy)}
+.grid{display:grid;grid-template-columns:1fr 360px;gap:16px}
+.map{position:relative;background:#050816;border:1px solid var(--line);border-radius:16px;height:830px;overflow:hidden}
+.z{position:absolute;border:2px solid #3d55b0;background:#101a46;border-radius:10px}
+.z i{position:absolute;left:8px;top:5px;font-style:normal;font-size:17px;font-weight:700;color:#b9c8f5}
+.z.hot{background:#3a3110;border-color:var(--yl);box-shadow:0 0 0 3px #ffd23f55,0 0 40px #ffd23f66;z-index:1}
+.z.hot i{color:var(--yl)}
+.z.door{border-style:dashed}
+.ap{position:absolute;transform:translate(-50%,-50%);text-align:center;z-index:3}
+.ap .d{width:26px;height:26px;border-radius:7px;background:var(--vi);margin:0 auto;border:2px solid #fff3;display:grid;place-items:center;font-size:13px}
+.ap span{display:block;margin-top:3px;background:#000c;padding:1px 7px;border-radius:7px;font-weight:700;font-size:16px}
+.ap em{position:absolute;right:-8px;top:-10px;background:var(--ok);color:#012;font-style:normal;font-weight:800;font-size:14px;border-radius:12px;min-width:24px;padding:0 5px}
+.ap.hot .d{background:var(--yl);width:38px;height:38px;box-shadow:0 0 0 8px #ffd23f33,0 0 0 18px #ffd23f1c;font-size:20px}
+.ap.hot span{background:var(--yl);color:#1a1300;font-size:21px;padding:2px 12px}
+.ap.dim{opacity:.4}
+.call{position:absolute;z-index:5;background:#ffd23f;color:#1a1300;border-radius:14px;padding:12px 16px;font-size:20px;font-weight:700;box-shadow:0 10px 30px #0008;line-height:1.35}
+.call small{display:block;font-weight:500;font-size:15px}
+.dev{position:absolute;z-index:4;font-size:20px}
+.side .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.side h2{margin:0 0 8px;font-size:20px;color:var(--yl)}
+.row{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #22306a;font-size:18px}.row:first-of-type{border:0}
+.row small{display:block;color:var(--mut);font-size:14px}
+.pill{background:#1c2a63;border-radius:10px;padding:2px 10px;font-size:15px}
+.lg{display:flex;gap:18px;padding:10px 4px;color:var(--mut);font-size:15px}
+.lg i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+</style>
+<h1>📍 Tracker · แผนที่ AP</h1><div class="sub">IT ตอบว่า "อยู่ AP ไหน" → พิมพ์ชื่อ → โซนนั้นสว่างขึ้น ป้ายใหญ่บอกว่าอยู่ตรงไหนของคลัง</div>
+<div class="top"><div class="q">🔍 <b>21AP7</b><small>พิมพ์ชื่อ AP หรือเลขเครื่อง แล้วกด Enter</small></div><div class="btn on">● จุดเครื่อง</div><div class="btn on">📶 AP</div><div class="btn on">🏷 ชื่อโซน</div><div class="btn">⟳</div></div>
+<div class="grid"><div class="map" id="m"></div>
+<div class="side"><div class="card"><h2>21AP7 · โซน 4</h2><div style="font-size:17px;color:var(--mut)">ฝั่งบนของคลัง ใกล้ AP 21AP6 และ 21AP8</div>
+<div style="margin-top:10px;font-size:18px"><span class="pill">ต่ออยู่ 6 เครื่อง</span> <span class="pill">เห็นล่าสุด 09:41</span></div></div>
+<div class="card"><h2>เครื่องที่อยู่ใน AP นี้</h2>
+<div class="row"><div>เครื่อง 07 · 294734<small>K3S · สัญญาณแรง</small></div><span class="pill">AP7</span></div>
+<div class="row"><div>เครื่อง 12 · 299062<small>K3S · สัญญาณกลาง</small></div><span class="pill">AP7</span></div>
+<div class="row"><div>Q9 · 188120<small>Q9 · สัญญาณแรง</small></div><span class="pill">AP7</span></div>
+<div class="row"><div>… อีก 3 เครื่อง<small>กดดูทั้งหมด</small></div><span class="pill">›</span></div></div>
+<div class="card"><h2>📍 หน้า Wi-Fi</h2><div style="font-size:17px;line-height:1.5">ปุ่ม <b>"เครื่องอยู่ไหน"</b> อ่าน AP จากเครื่องที่ต่ออยู่ทุกเครื่อง แล้วส่งมาโชว์บนแผนที่นี้เอง</div></div></div></div>
+<div class="lg"><span><i style="background:var(--vi)"></i>AP</span><span><i style="background:var(--yl)"></i>AP / โซนที่ค้นหา</span><span><i style="background:var(--ok)"></i>เลข = จำนวนเครื่องที่ต่อ</span><span>เส้นประ = ประตูรถ</span></div>
+<script>
+const Z=[[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]];
+const NM={1:"คัดแยก A",7:"สายพาน",9:"โหลดขาออก",12:"ประตูรถ 1",13:"ประตูรถ 2",14:"ประตูรถ 3",11:"ออฟฟิศ"};
+const AP={1:[10,.5,.5],2:[7,.25,.5],3:[1,.2,.45],4:[1,.5,.45],5:[1,.8,.45],6:[3,.5,.5],7:[4,.3,.5],8:[4,.72,.5],9:[5,.5,.3],10:[7,.5,.5],11:[7,.78,.5],12:[6,.5,.5],13:[8,.5,.5],14:[12,.3,.5],15:[12,.7,.5],16:[13,.5,.5],17:[14,.17,.5],18:[14,.5,.5],19:[5,.5,.75],20:[9,.5,.25],21:[9,.5,.7],22:[14,.84,.5]};
+const HOT=7,S=2.4,m=document.getElementById("m"),ox=105,oy=28,zs={};
+Z.forEach((z,i)=>{const n=i+1,d=document.createElement("div");d.className="z"+(n>=12?" door":"")+(n===AP[HOT][0]?" hot":"");
+d.style.cssText=`left:${(z[0]-ox)*S}px;top:${(z[1]-oy)*S}px;width:${z[2]*S}px;height:${z[3]*S}px`;d.innerHTML=`<i>${n}${NM[n]?" · "+NM[n]:""}</i>`;m.append(d);zs[n]=z});
+const cnt={2:9,3:3,4:3,5:3,6:6,7:6,8:5,9:1,10:0,11:7,12:5,13:10,14:4,15:4,16:7,17:4,18:5,19:2,20:7,21:7,22:4};
+for(const k in AP){const[zn,fx,fy]=AP[k],z=zs[zn],a=document.createElement("div");a.className="ap"+(+k===HOT?" hot":" dim");
+a.style.left=((z[0]-ox+z[2]*fx)*S)+"px";a.style.top=((z[1]-oy+z[3]*fy+4)*S)+"px";
+a.innerHTML=`<div class="d">${+k===HOT?"📶":""}</div><span>21AP${k}</span>${cnt[k]?`<em>${cnt[k]||1}</em>`:""}`;m.append(a);
+if(+k===HOT){const c=document.createElement("div");c.className="call";c.style.left=(parseFloat(a.style.left)-120)+"px";c.style.top=(parseFloat(a.style.top)+70)+"px";c.innerHTML="📍 อยู่ตรงนี้<small>21AP7 · โซน 4 · ฝั่งบนของคลัง</small>";m.append(c)}}
+</script>

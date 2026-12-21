@@ -3700,7 +3700,7 @@ function trkRegDraw() {
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
-const wifi = { released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 const wifiDevs = () => [...devices.values()].filter((d) => d.via === "wifi" && !d.closed);
 async function wifiLoad(autoConnect) {
   if (wifi.loading) return;
@@ -3708,7 +3708,17 @@ async function wifiLoad(autoConnect) {
   try {
     wifi.up = await adb.bridgeUp();
     wifi.list = [];
-    if (wifi.up) { await adb.mdnsConnect(); try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
+    if (wifi.up) {
+      await adb.mdnsConnect();
+      // mDNS finds nothing on some networks: try the last address each Wi-Fi device was reached at (same port while Wireless debugging stays on)
+      const known = new Set(wifiDevs().map((d) => d.addr));
+      for (const r of registryRows()) {
+        const a = r.via === "wifi" && r.addr;
+        if (!a || known.has(a) || Date.now() - (wifi.tried.get(a) || 0) < 30000) continue;
+        wifi.tried.set(a, Date.now());
+        try { await adb.connectWifi(a); } catch (e) { /* gone: the device shows as Wi-Fi lost */ }
+      }
+      try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
   } finally { wifi.loading = false; }
   wifiDraw();
   if (autoConnect && wifi.up) {

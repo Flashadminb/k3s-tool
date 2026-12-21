@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="th"><meta charset="utf-8"><title>ม็อกอัป หน้า Wi-Fi แบบไซเบอร์</title>
+<style>
+:root{--bg:#04060d;--cy:#22e6ff;--mg:#ff2bd6;--lime:#b6ff3b;--tx:#e8f4ff;--mut:#8aa3c2;--line:rgba(34,230,255,.28);--warn:#ffd24a}
+*{box-sizing:border-box}body{margin:0;background:#02030a;color:var(--tx);font-family:"Anuphan","Noto Sans Thai",system-ui,sans-serif;padding:20px}
+.cap{color:var(--cy);font-weight:700;font-size:14px;margin:0 0 8px;letter-spacing:.5px}
+.frame{position:relative;width:1240px;height:700px;border:1px solid var(--line);border-radius:22px;overflow:hidden;margin-bottom:26px;
+ background:radial-gradient(1200px 600px at 50% 38%,rgba(34,230,255,.10),transparent 60%),radial-gradient(700px 400px at 85% 90%,rgba(255,43,214,.10),transparent 60%),var(--bg)}
+.frame:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(34,230,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(34,230,255,.06) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%)}
+.top{position:absolute;left:0;right:0;top:0;height:64px;display:flex;align-items:center;gap:18px;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(4,8,18,.7)}
+.logo{font-weight:800;color:var(--cy);letter-spacing:2px;text-shadow:0 0 14px var(--cy)}.logo small{display:block;font-size:10px;color:var(--mut);letter-spacing:2px;font-weight:500}
+.modesw{display:flex;border:1px solid var(--line);border-radius:12px;padding:3px;margin-left:12px}.modesw span{padding:6px 12px;border-radius:9px;font-size:13px;color:var(--mut)}
+.modesw .on{background:linear-gradient(135deg,#0ea5a4,#2563eb);color:#fff;box-shadow:0 0 14px rgba(34,230,255,.5)}
+.pill{margin-left:auto;border:1px solid var(--cy);color:var(--cy);border-radius:20px;padding:6px 14px;font-size:13px;box-shadow:0 0 12px rgba(34,230,255,.35)}
+.pill.bridge{margin-left:0;border-color:var(--lime);color:var(--lime);box-shadow:0 0 12px rgba(182,255,59,.3)}
+svg.net{position:absolute;left:0;top:64px;width:1240px;height:470px}
+.flow{fill:none;stroke:var(--cy);stroke-width:2;stroke-dasharray:6 10;animation:dash 1.1s linear infinite;filter:drop-shadow(0 0 4px var(--cy))}
+.flow.del{stroke:var(--mg);filter:drop-shadow(0 0 5px var(--mg));animation-duration:.5s;stroke-width:2.6}
+.flow.off{stroke:#3a4a63;filter:none;animation:none;stroke-dasharray:3 9}
+@keyframes dash{to{stroke-dashoffset:-32}}
+.hub{position:absolute;left:520px;top:158px;width:200px;height:200px;display:grid;place-items:center}
+.hub .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--cy);box-shadow:0 0 30px rgba(34,230,255,.5),inset 0 0 30px rgba(34,230,255,.25)}
+.hub .ring.r2{inset:-18px;border:1px dashed rgba(34,230,255,.5);box-shadow:none;animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hub.del .ring{border-color:var(--mg);box-shadow:0 0 36px rgba(255,43,214,.6),inset 0 0 30px rgba(255,43,214,.3)}.hub.del .ring.r2{border-color:rgba(255,43,214,.6)}
+.hub .in{position:relative;text-align:center}.hub .pda{width:54px;height:84px;margin:0 auto 6px;border:2px solid var(--cy);border-radius:10px;position:relative;box-shadow:0 0 14px var(--cy)}
+.hub .pda:before{content:"";position:absolute;inset:8px 6px 20px;border:1px solid var(--cy);border-radius:4px;background:repeating-linear-gradient(0deg,rgba(34,230,255,.25) 0 2px,transparent 2px 6px)}
+.hub .pda:after{content:"";position:absolute;left:18px;bottom:6px;width:14px;height:8px;border:1px solid var(--cy);border-radius:3px}
+.hub.del .pda,.hub.del .pda:before,.hub.del .pda:after{border-color:var(--mg)}.hub.del .pda{box-shadow:0 0 14px var(--mg)}
+.hub b{font-size:15px;color:var(--cy);letter-spacing:1px;text-shadow:0 0 10px var(--cy)}.hub.del b{color:var(--mg);text-shadow:0 0 10px var(--mg)}.hub small{display:block;color:var(--mut);font-size:12px}
+.node{position:absolute;width:250px;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:rgba(6,12,26,.88);box-shadow:0 0 18px rgba(34,230,255,.18)}
+.node:before{content:"";position:absolute;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--cy);box-shadow:0 0 12px var(--cy)}
+.node.t:before{bottom:-7px}.node.b:before{top:-7px}
+.node.del{border-color:rgba(255,43,214,.6);box-shadow:0 0 22px rgba(255,43,214,.3)}.node.del:before{background:var(--mg);box-shadow:0 0 12px var(--mg)}
+.node.off{opacity:.55;border-style:dashed}.node.off:before{background:#3a4a63;box-shadow:none}
+.nm{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}.nm i{font-style:normal;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:8px;padding:0 6px}
+.meta{font-size:12px;color:var(--mut);margin-top:3px}.bar{height:5px;border-radius:4px;background:#101a30;margin-top:8px;overflow:hidden}.bar u{display:block;height:100%;background:linear-gradient(90deg,var(--cy),var(--lime))}
+.tag{position:absolute;right:10px;top:10px;font-size:10px;border-radius:8px;padding:1px 7px;border:1px solid var(--lime);color:var(--lime)}.tag.mg{border-color:var(--mg);color:var(--mg)}.tag.gr{border-color:#3a4a63;color:#6b7c96}
+.chips{position:absolute;font-size:10px;color:var(--mg);border:1px solid var(--mg);border-radius:8px;padding:1px 7px;background:rgba(255,43,214,.1);box-shadow:0 0 8px rgba(255,43,214,.5)}
+.dock{position:absolute;left:22px;right:22px;bottom:18px;height:104px;border:1px solid var(--line);border-radius:18px;display:flex;align-items:center;gap:26px;padding:0 24px;background:rgba(4,8,18,.82);box-shadow:0 0 24px rgba(34,230,255,.12)}
+.stat{min-width:150px}.stat .k{font-size:12px;color:var(--mut)}.stat .v{font-size:30px;font-weight:800;color:var(--cy);text-shadow:0 0 12px rgba(34,230,255,.6)}.stat .v.w{color:var(--warn);text-shadow:0 0 12px rgba(255,210,74,.5)}.stat .v.m{color:var(--mg);text-shadow:0 0 12px rgba(255,43,214,.6)}
+.sp{flex:1}.btn{border:1px solid var(--line);color:var(--tx);background:rgba(34,230,255,.07);border-radius:14px;padding:12px 16px;font-size:14px;font-weight:600;text-align:center}
+.btn.go{border-color:var(--cy);color:var(--cy);box-shadow:0 0 14px rgba(34,230,255,.4)}.btn.red{border-color:var(--mg);color:var(--mg);box-shadow:0 0 14px rgba(255,43,214,.35)}.btn.run{background:var(--mg);color:#1a0214;border-color:var(--mg);box-shadow:0 0 22px rgba(255,43,214,.7)}
+.btn small{display:block;font-size:10px;color:var(--mut);font-weight:400}
+.warn{position:absolute;left:22px;right:22px;bottom:130px;font-size:12px;color:var(--warn);text-align:center}
+.pair{position:absolute;right:22px;top:80px;font-size:12px;color:var(--cy);border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
+.busy{position:absolute;left:50%;top:76px;transform:translateX(-50%);border:1px solid var(--mg);color:var(--mg);border-radius:18px;padding:8px 18px;font-weight:700;background:rgba(20,2,16,.85);box-shadow:0 0 20px rgba(255,43,214,.5)}
+</style>
+
+<p class="cap">1) หน้า 📶 Wi-Fi แบบไซเบอร์ · ปกติ (3 เครื่อง: 2 ต่ออยู่ 1 หลุด)</p>
+<div class="frame">
+ <div class="top"><div class="logo">IDATA WI-FI<small>BPL HUB · FLASH KIT</small></div>
+  <div class="modesw"><span>🛠 เครื่องมือ</span><span>📍 Tracker</span><span class="on">📶 Wi-Fi</span></div>
+  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 2 เครื่อง</span></div>
+ <svg class="net" viewBox="0 0 1240 470"><path class="flow" d="M280 110 C 420 110 480 190 540 235"/><path class="flow" d="M960 110 C 820 110 760 190 700 235"/><path class="flow off" d="M620 440 C 620 380 620 330 620 300"/></svg>
+ <div class="node t" style="left:155px;top:108px"><span class="tag">ต่ออยู่</span><div class="nm">AREA 22 <i>✎</i></div><div class="meta">K3S · 299062 · 10.21.120.92 · 🔋 76%</div><div class="bar"><u style="width:42%"></u></div><div class="meta">ใช้ไป 42% · รูป success 1,240 ไฟล์</div></div>
+ <div class="node t" style="left:835px;top:108px"><span class="tag">ต่ออยู่</span><div class="nm">โต๊ะแพ็ก 3 <i>✎</i></div><div class="meta">Q9 · 004127 · 10.21.120.52 · 🔋 91%</div><div class="bar"><u style="width:67%"></u></div><div class="meta">ใช้ไป 67% · รูป success 3,015 ไฟล์</div></div>
+ <div class="node off" style="left:495px;top:410px;width:250px"><span class="tag gr">หลุด</span><div class="nm">เครื่อง 07 <i>✎</i></div><div class="meta">K3S · 294734 · เปิด Wireless debugging ที่เครื่องใหม่</div></div>
+ <div class="hub"><div class="ring r2"></div><div class="ring"></div><div class="in"><div class="pda"></div><b>IDATA</b><small>ตัวกลาง · คอมนี้</small></div></div>
+ <div class="pair">＋ จับคู่เครื่องใหม่</div>
+ <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v">4,255</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v">38</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">12</div></div><div class="sp"></div>
+  <div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn go">ลบรูปที่ส่งแล้ว</div><div class="btn">ล้างถังขยะ</div><div class="btn red">ลบทั้งหมด</div></div>
+</div>
+
+<p class="cap">2) กดลบ: เส้นเปลี่ยนเป็นสีชมพู วิ่งเข้าหา IDATA แล้วทิ้ง · ชื่อไฟล์ลอยตามเส้น</p>
+<div class="frame">
+ <div class="top"><div class="logo">IDATA WI-FI<small>BPL HUB · FLASH KIT</small></div>
+  <div class="modesw"><span>🛠 เครื่องมือ</span><span>📍 Tracker</span><span class="on">📶 Wi-Fi</span></div>
+  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 2 เครื่อง</span></div>
+ <div class="busy">กำลังลบรูปที่ส่งแล้ว · 2 เครื่อง · 380 ไฟล์/วิ</div>
+ <svg class="net" viewBox="0 0 1240 470"><path class="flow del" d="M280 110 C 420 110 480 190 540 235"/><path class="flow del" d="M960 110 C 820 110 760 190 700 235"/><path class="flow off" d="M620 440 C 620 380 620 330 620 300"/>
+  <circle r="5" fill="#ff2bd6"><animateMotion dur="1.2s" repeatCount="indefinite" path="M280 110 C 420 110 480 190 540 235"/></circle><circle r="5" fill="#ff2bd6"><animateMotion dur="1.2s" begin=".4s" repeatCount="indefinite" path="M280 110 C 420 110 480 190 540 235"/></circle>
+  <circle r="5" fill="#ff2bd6"><animateMotion dur="1.2s" repeatCount="indefinite" path="M960 110 C 820 110 760 190 700 235"/></circle></svg>
+ <div class="chips" style="left:352px;top:178px">IMG_20261220_0831.jpg</div><div class="chips" style="left:420px;top:212px">1744-scan.jpg</div><div class="chips" style="left:820px;top:182px">q9_00412.jpg</div>
+ <div class="node t del" style="left:155px;top:108px"><span class="tag mg">กำลังลบ</span><div class="nm">AREA 22 <i>✎</i></div><div class="meta">K3S · 299062 · 10.21.120.92 · 🔋 76%</div><div class="bar"><u style="width:38%"></u></div><div class="meta">ลบแล้ว 612 / 1,240 ไฟล์</div></div>
+ <div class="node t del" style="left:835px;top:108px"><span class="tag mg">กำลังลบ</span><div class="nm">โต๊ะแพ็ก 3 <i>✎</i></div><div class="meta">Q9 · 004127 · 10.21.120.52 · 🔋 91%</div><div class="bar"><u style="width:61%"></u></div><div class="meta">ลบแล้ว 1,404 / 3,015 ไฟล์</div></div>
+ <div class="node off" style="left:495px;top:410px;width:250px"><span class="tag gr">หลุด</span><div class="nm">เครื่อง 07 <i>✎</i></div><div class="meta">K3S · 294734 · ไม่ได้ร่วมงานนี้</div></div>
+ <div class="hub del"><div class="ring r2"></div><div class="ring"></div><div class="in"><div class="pda"></div><b>IDATA</b><small>กำลังทิ้ง ...</small></div></div>
+ <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v m">2,239</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v">38</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">12</div></div><div class="sp"></div>
+  <div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn run">⏹ หยุด</div><div class="btn">ล้างถังขยะ</div><div class="btn red">ลบทั้งหมด</div></div>
+</div>
+</html>

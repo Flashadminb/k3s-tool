@@ -807,6 +807,12 @@ await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length >= 1, null, { timeout: 30000 });
 ok(true, "back on the Wi-Fi page: the device connects again by itself");
 ok((await page.evaluate(() => window.__wport || 0)) >= 1 && (await page.textContent("#log")).includes("จำพอร์ต Wi-Fi แล้ว 10.0.0.9:5555"), "a USB device gets a fixed Wi-Fi port and its address is remembered");
+ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("Wi-Fi")')) && !(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-tag:has-text("เปิด Wi-Fi")')), "USB page: a device never reached over Wi-Fi shows the 'open Wi-Fi debug' tag, a Wi-Fi one does not");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
+await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length >= 1, null, { timeout: 30000 });
+await click("wifiWhere");
+await page.waitForFunction(() => document.querySelector("#wfLog").textContent.includes("AA:BB:CC:00:00:07"), null, { timeout: 8000 });
+ok(true, "'where are they' reads the access point of the connected devices");
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

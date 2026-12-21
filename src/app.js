@@ -431,6 +431,18 @@ const targets = () => {
 const label = (d) => { const n = st.nameOf(d.serial); return (n || d.info.model || "เครื่อง") + " · " + d.serial.slice(-6); };
 const shortName = (d) => st.nameOf(d.serial) || d.serial.slice(-6);
 
+// has this device ever been reached over Wi-Fi from this hub (so no setup is needed any more)?
+const wifiReady = (serial) => { try { const r = registryRows().find((x) => x.serial === serial); return !!(r && r.wifiOkAt); } catch (e) { return false; } };
+// the guide behind the "📶 เปิด Wi-Fi" tag: unplug, go to the Wi-Fi page, the page connects and the device asks Allow
+async function wifiGuide(d) {
+  const ok = await confirmBox(`ตั้งให้ ${label(d)} ต่อผ่าน Wi-Fi\n\n① ถอดสาย USB ออก\n② กด ตกลง ระบบจะพาไปหน้า Wi-Fi และสั่งต่อเครื่องให้\n③ ที่หน้าจอเครื่องจะมีหน้าต่าง Allow (อนุญาต) ให้กด Allow แล้วเครื่องจะขึ้นเอง\n\nอยากใช้สายต่อก่อน: กด ยกเลิก (ข้ามไปได้ ป้ายนี้จะยังอยู่)`);
+  if (!ok) return;
+  st.updateRegistry(d.serial, { wifiWanted: Date.now() });
+  setMode("wifi");
+  wfSay("ถอดสายแล้วรอสักครู่ ระบบกำลังต่อ " + label(d) + " · ถ้าที่เครื่องมีหน้าต่าง Allow ให้กด Allow");
+  wifi.tried.clear();
+  wifiLoad(true);
+}
 // plugged by USB: open a fixed Wi-Fi port on the device and remember its address for the Wi-Fi page
 async function rememberWifiPort(d) {
   try {
@@ -450,7 +462,7 @@ async function addDevice(d) {
   d.info.profile = st.profileFor(d.info.model);
   await learnProfile(d).catch(() => {});
   devices.set(d.serial, d);
-  try { st.updateRegistry(d.serial, { via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }); } catch (e) {}
+  try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : {})); } catch (e) {}
   if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
   if (d.via !== "wifi" && st.load("autoWifiPort", true)) rememberWifiPort(d);
   if (d.usbIds) {
@@ -778,6 +790,7 @@ function renderOrbit(box) {
     else if (fs === "old") tags.push(el("span", { class: "sat-tag warn", text: compact ? "Flash เก่า" : "Flash Kit เก่า" }));
     if (ban && tags.length < 2) tags.push(el("span", { class: "sat-tag bad", text: compact ? "แอปห้าม" : "แอปต้องห้าม " + ban }));
     if (((d.info.locked || []).length || d.info.settingsLocked) && tags.length < 2) tags.push(el("span", { class: "sat-tag lock", text: compact ? "ล็อก" : "ล็อกออกงาน" }));
+    if (d.via !== "wifi" && !wifiReady(d.serial) && tags.length < 2) tags.push(el("button", { class: "sat-tag warn", text: compact ? "📶 เปิด Wi-Fi" : "📶 ยังไม่ได้เปิด Wi-Fi debug", title: "กดเพื่อตั้งให้ต่อผ่าน Wi-Fi ได้", onclick: (e) => { e.stopPropagation(); wifiGuide(d); } }));
     const drain = draining.has(d.serial);
     const w = el("div", {
       class: "satw" + (inGroup ? " in-group" : "") + (drain ? " draining" : d.busy ? " working" : "") + statusClass(d), "data-serial": d.serial, title: d.busy ? "กำลัง" + d.busy : "",
@@ -3289,7 +3302,7 @@ async function trackerInstall() {
 
 let trkSnap = "", trkList = null, trkAt = 0, trkMap = null, trkEdit = false, trkPane = "reg", trkHistC = null, trkSeq = 0;
 let trkLiveAt = 0;
-const trkUi = { zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
+const trkUi = { apHot: "", zone: 0, serial: "", matches: null, q: "", route: false, range: "today", filt: "all", listQ: "" };
 const TRK_EV = { install: "ลงแอป", boot: "เปิดเครื่อง", update: "อัปเดตแอป", ap: "ย้าย AP", off: "ปิดเครื่อง", low: "แบตใกล้หมด", plug: "เสียบชาร์จ", unplug: "ถอดชาร์จ", manual: "กดส่งเอง", open: "เปิดแอป", restart: "แอปเริ่มใหม่" };
 // zones the owner drew (side 21, 14 boxes): position in % of the map; names and boxes are changed in ✏️ โซน / AP
 const TRK_ZONES0 = [[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]]
@@ -3327,7 +3340,7 @@ function trkAp(bssid) {
 }
 const trkZoneOf = (x) => { const r = trkAp(x.bssid); return r ? trkZ(r.ap.zone) : null; };
 // silent = 2 heartbeats missed; a device asleep on a shelf (screen off, not charging) may report only every ~9 min
-const trkSilent = (x) => Date.now() - (x.last_at || 0) > (x.screen === 0 && !x.charging ? 15 : 6) * 60000;
+const trkSilent = (x) => !x.fromAdb && Date.now() - (x.last_at || 0) > (x.screen === 0 && !x.charging ? 15 : 6) * 60000;
 function trkAgo(t) {
   if (!t) return "-";
   const m = Math.round((Date.now() - t) / 60000);
@@ -3342,7 +3355,14 @@ function trkKind(x, z) {
   return x.battery != null && x.battery <= 15 && !x.charging ? "low" : "ok";
 }
 const TRK_KIND = { ok: "ปกติ", low: "แบตต่ำ", bad: "เงียบ", of: "ออฟฟิศ" };
-function trkRows() { return (trkList || []).map((x) => { const z = trkZoneOf(x); return { x, z, kind: trkKind(x, z) }; }); }
+// devices whose AP was read through ADB (Wi-Fi page) join the list when the tracker app has not reported them
+function trkAll() {
+  const have = new Set((trkList || []).map((x) => x.serial));
+  let ex = [];
+  try { ex = registryRows().filter((r) => r.apBssid && !have.has(r.serial)).map((r) => ({ serial: r.serial, name: r.name, model: r.model, bssid: r.apBssid, rssi: r.apRssi, last_at: r.apAt, screen: 1, charging: 0, battery: null, fromAdb: true })); } catch (e) {}
+  return (trkList || []).concat(ex);
+}
+function trkRows() { return trkAll().map((x) => { const z = trkZoneOf(x); return { x, z, kind: trkKind(x, z) }; }); }
 function trkWhy(r) {
   const { x, z } = r;
   if (r.kind !== "bad") return "";
@@ -3405,13 +3425,22 @@ function trkMapDraw(rows) {
   map.classList.toggle("routing", routing);
   M.zones.forEach((z) => {
     const ds = by.get(z.n) || [];
-    const box = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) },
+    const box = el("div", { class: "tz" + (z.door ? " door" : "") + (trkOffice(z) ? " office" : "") + (sel && sel.z && sel.z.n === z.n && !routing ? " hit" : "") + (!routing && weak.some((w) => w.z.n === z.n) ? " weak" : "") + (trkUi.zone === z.n && !sel ? " sel" : "") + (trkUi.apHot && trkUi.zone === z.n ? " hot" : "") + (steps && steps.some((s) => s.z === z.n) ? " rt" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, title: zoneName(z) },
       el("span", { class: "tn" }, String(z.n), el("i", { text: z.name || "" })),
       ds.length ? el("span", { class: "tc", text: String(ds.length) }) : null,
       el("div", { class: "td" }, ...ds.slice(0, 60).map((r) => el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }))));
-    box.addEventListener("click", () => { trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
+    box.addEventListener("click", () => { trkUi.apHot = ""; trkUi.zone = trkUi.zone === z.n && !trkUi.serial ? 0 : z.n; trkUi.serial = ""; trkUi.matches = null; trkUi.route = false; $("tQ").value = ""; syncRouteChip(); trkRender(); });
     map.append(box);
   });
+  map.querySelectorAll(".tapx,.tcall").forEach((e) => e.remove());
+  const hot = trkUi.apHot && M.aps.find((p) => p.name === trkUi.apHot);
+  if (hot && !sel) {
+    const pos = trkApPos().get(hot), zz = trkZ(hot.zone);
+    if (pos) {
+      map.append(el("div", { class: "tapx", style: `left:${pos[0]}%;top:${pos[1]}%` }, el("i", { text: "📶" }), el("b", { text: hot.name })));
+      map.append(el("div", { class: "tcall", style: `left:${Math.min(70, Math.max(2, pos[0] - 14))}%;top:${Math.min(80, pos[1] + 9)}%` }, "📍 อยู่ตรงนี้", el("small", { text: hot.name + " · " + zoneName(zz) })));
+    }
+  }
   const pin = $("tPin");
   pin.hidden = !(sel && sel.z && !routing);
   if (!pin.hidden) { pin.style.left = sel.z.x + sel.z.w / 2 + "%"; pin.style.top = sel.z.y + sel.z.h * 0.7 + "%"; $("tPinTag").textContent = trkName(sel.x); }
@@ -3436,6 +3465,13 @@ function trkPanelDraw(rows) {
     return;
   }
   if (trkUi.q) { trkFill(box, el("h3", { text: "ไม่พบเครื่อง “" + trkUi.q + "”" }), el("div", { class: "tnote", text: "ลองพิมพ์แค่เลขท้าย เช่น 0142 · หรือเครื่องนี้ยังไม่ได้ลงแอปติดตาม" })); return; }
+  if (trkUi.apHot) {
+    const z = trkZ(trkUi.zone), here = rows.filter((r) => { const m = trkAp(r.x.bssid); return m && m.ap.name === trkUi.apHot; }), near = rows.filter((r) => r.z && r.z.n === trkUi.zone && !here.includes(r));
+    trkFill(box, el("h3", {}, "📍 " + trkUi.apHot + " · " + zoneName(z), el("small", { text: here.length + " เครื่องต่ออยู่" })),
+      here.length ? el("div", { class: "tzchips" }, ...here.map((r) => el("button", { onclick: () => trkSelect(r.x.serial) }, el("i", { class: "tdot " + (r.kind === "ok" ? "" : r.kind) }), trkName(r.x), el("small", { text: r.x.rssi != null ? r.x.rssi + " dBm" : "" })))) : el("div", { class: "tnote", text: "ตอนนี้ไม่มีเครื่องต่ออยู่ที่ AP นี้ (ในข้อมูลที่เว็บมี) · โซนนี้คือบริเวณที่ AP ตัวนี้ครอบคลุม" }),
+      near.length ? el("div", { class: "thint", text: "เครื่องอื่นในโซนเดียวกัน: " + near.map((r) => trkName(r.x)).join(", ") }) : null);
+    return;
+  }
   if (trkUi.zone) {
     const z = trkZ(trkUi.zone), l = rows.filter((r) => r.z && r.z.n === trkUi.zone);
     trkFill(box, el("h3", {}, (trkOffice(z) ? "🏢 " : "") + zoneName(z), el("small", { text: l.length + " เครื่อง" })),
@@ -3503,7 +3539,7 @@ async function trkRouteLoad(serial, range) {
   try { rows = await auth.apiGet("/api/tracker/hist?serial=" + encodeURIComponent(serial) + "&since=" + TRK_RANGES[range][1]()); } catch (e) { err = e.message; }
   if (seq !== trkSeq) return;
   trkHistC = { serial, range, err, steps: err ? [] : trkSteps(rows) };
-  const x = (trkList || []).find((y) => y.serial === serial);
+  const x = trkAll().find((y) => y.serial === serial);
   const cz = x && trkZoneOf(x);
   if (cz && trkHistC.steps.length && trkHistC.steps[trkHistC.steps.length - 1].z !== cz.n) trkHistC.steps.push({ t: x.last_at, z: cz.n });
   trkRender();
@@ -3551,15 +3587,18 @@ function trkMacCell(r) {
 }
 function trkSelect(serial) {
   trkUi.serial = serial; trkUi.zone = 0; trkUi.matches = null; trkUi.q = ""; trkLiveAt = 0;
-  const x = (trkList || []).find((y) => y.serial === serial);
+  const x = trkAll().find((y) => y.serial === serial);
   $("tQ").value = x ? trkName(x) : "";
   trkPaneShow("map"); trkRender();
 }
 function trkSearch(raw) {
   const q = String(raw || "").trim().toLowerCase();
-  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0;
+  trkUi.q = q; trkUi.serial = ""; trkUi.matches = null; trkUi.zone = 0; trkUi.apHot = "";
+  const apq = q.replace(/[\s_-]/g, "");
+  const hitAp = apq && /ap/.test(apq) ? trkMapNow().aps.find((p) => p.name.toLowerCase().replace(/[\s_-]/g, "") === apq) || trkMapNow().aps.find((p) => p.name.toLowerCase().replace(/[\s_-]/g, "").endsWith(apq)) : null;
+  if (hitAp) { trkUi.apHot = hitAp.name; trkUi.zone = hitAp.zone; trkUi.route = false; syncRouteChip(); return trkRender(); }
   if (q) {
-    const m = (trkList || []).filter((x) => (trkName(x) + " " + x.serial).toLowerCase().includes(q));
+    const m = trkAll().filter((x) => (trkName(x) + " " + x.serial).toLowerCase().includes(q));
     if (m.length === 1) { trkUi.serial = m[0].serial; trkLiveAt = 0; } else if (m.length > 1) trkUi.matches = m.map((x) => x.serial);
   }
   if (!trkUi.serial) { trkUi.route = false; syncRouteChip(); }
@@ -3833,6 +3872,7 @@ async function wifiLoad(autoConnect) {
       try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); } }
   } finally { wifi.loading = false; }
   wifiDraw();
+  if (wifi.up && wifi.list.some((x) => x.state === "unauthorized") && Date.now() - (wifi.allowSay || 0) > 20000) { wifi.allowSay = Date.now(); wfSay("เครื่องรอการอนุญาต: กด Allow ที่หน้าจอเครื่อง แล้วระบบจะต่อให้เอง", true); }
   if (autoConnect && wifi.up) {
     const have = new Set(wifiDevs().map((d) => d.addr));
     for (const x of wifi.list) if (x.state === "device" && !have.has(x.serial) && !wifi.busy.has(x.serial)) wfOpen(x.serial);
@@ -4136,6 +4176,24 @@ const actions = {
   wifiRefresh: () => wifiLoad(true),
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
   wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
+  wifiWhere: async () => {
+    const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial) || wifi.sel.size === 0);
+    if (!ds.length) return wfSay("ยังไม่มีเครื่องที่ต่ออยู่ให้ถามตำแหน่ง", true);
+    wfSay("กำลังถามเครื่อง " + ds.length + " เครื่องว่าอยู่ AP ไหน...");
+    let n = 0;
+    for (const d of ds) {
+      try {
+        const r = await adb.wifiAp(d);
+        if (!r) { log(label(d) + ": ไม่ได้ต่อ Wi-Fi หรืออ่าน AP ไม่ได้"); continue; }
+        st.updateRegistry(d.serial, { apBssid: r.bssid, apRssi: r.rssi, apAt: Date.now() });
+        const m = trkAp(r.bssid);
+        log(label(d) + ": อยู่ " + (m ? m.ap.name + " · " + zoneName(trkZ(m.ap.zone)) : "AP ที่ไม่อยู่ในตาราง (" + r.bssid + ")") + (r.rssi != null ? " · สัญญาณ " + r.rssi + " dBm" : ""));
+        n++;
+      } catch (e) { log(label(d) + ": ถามตำแหน่งไม่ได้: " + (e.message || e)); }
+    }
+    trkAt = 0;
+    wfSay(n ? "อ่านตำแหน่งแล้ว " + n + " เครื่อง · ดูที่ Tracker > 🗺 แผนที่" : "อ่านตำแหน่งไม่สำเร็จ", !n);
+  },
   wifiLock: () => wifiOnTicked(() => actions.lockApply()),
   wifiUnlock: () => wifiOnTicked(() => actions.lockRelease()),
   wifiPair: async () => {

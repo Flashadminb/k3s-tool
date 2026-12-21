@@ -299,3 +299,13 @@ export async function enableWifiPort(dev, port = 5555) {
   await dev.adb.tcpip.setPort(port);
   return { ip, port, restarted: true };
 }
+
+/** which access point the device is on right now (its BSSID), read from the device itself */
+export async function wifiAp(dev) {
+  let out = "";
+  try { out = (await dev.sh("dumpsys wifi | grep -m1 mWifiInfo")).out; } catch (e) { /* ignore */ }
+  if (!/BSSID/.test(out)) { try { out = (await dev.sh("cmd wifi status")).out; } catch (e) { /* ignore */ } }
+  const b = /BSSID: ?([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})/.exec(out), r = /RSSI: ?(-?\d+)/.exec(out), n = /SSID: ?"?([^",\n]+)"?/.exec(out);
+  if (!b || /^02:00:00:00:00:00$/i.test(b[1])) return null;
+  return { bssid: b[1].toUpperCase(), rssi: r ? +r[1] : null, ssid: n ? n[1].trim() : "" };
+}

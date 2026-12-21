@@ -44,6 +44,20 @@ ok(await upgrade("http://localhost:8080") === 101, "bridge accepts localhost (de
 ok(await upgrade("https://evil.example") === 403, "bridge rejects another site");
 ok(await upgrade(null) === 403, "bridge rejects a request with no Origin");
 
+// adb server not running (the page stopped it to free the USB cable): the bridge starts it again on the next connection
+{
+  const late = net.createServer((s) => s.end());
+  const probe = net.createServer(); const freePort = await listen(probe); probe.close();
+  let started = 0;
+  const b2 = await startBridge({ port: 0, adbPort: freePort, quiet: true, onNoAdb: () => { started++; late.listen(freePort, "127.0.0.1"); } });
+  const code = await new Promise((res) => {
+    const req = http.request({ host: "127.0.0.1", port: b2.address().port, headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": crypto.randomBytes(16).toString("base64"), Origin: "http://localhost" } });
+    req.on("upgrade", (r, s) => { s.destroy(); res(r.statusCode); }); req.on("response", (r) => { res(r.statusCode); r.resume(); }); req.on("error", () => res(0)); req.end();
+  });
+  ok(code === 101 && started === 1, "bridge starts the adb server when none is running, then connects (" + code + ", started " + started + ")");
+  b2.close(); late.close();
+}
+
 // 2) the page side, in a real browser served from http://localhost (an allowed origin)
 const js = (await build({ stdin: { contents: `import { AdbServerClient } from "@yume-chan/adb"; import { wsConnector } from "./src/wsconn.js";
 window.run = async (port) => { const c = new AdbServerClient(wsConnector("ws://127.0.0.1:" + port));

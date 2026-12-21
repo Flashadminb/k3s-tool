@@ -58,6 +58,8 @@ const HELP = {
 function log(msg) {
   const t = new Date().toLocaleTimeString("th-TH");
   $("log").textContent = `[${t}] ${msg}\n` + $("log").textContent.slice(0, 20000);
+  const w = $("wfLog");   // the Wi-Fi page shows the same log
+  if (w) w.textContent = $("log").textContent;
 }
 // Progress toast at the bottom + tab title. Several jobs can run at once (one per device), one line each.
 const TITLE = "IDATA TOOLS";
@@ -438,7 +440,7 @@ async function addDevice(d) {
   await learnProfile(d).catch(() => {});
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, { via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }); } catch (e) {}
-  if (typeof wifi !== "undefined") wifi.lost.delete(d.serial);
+  if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
   if (d.usbIds) {
     const ids = st.load("usbIds", []), key = d.usbIds.vid + ":" + d.usbIds.pid;
     if (!ids.includes(key)) st.save("usbIds", [...ids, key]);
@@ -447,6 +449,7 @@ async function addDevice(d) {
   log("เชื่อมต่อ " + label(d) + " (ใช้ที่เก็บรูปแบบ " + d.info.profile.name + ")");
   d.disconnected.then(() => {
     if (d.dropped) return;
+    if (d.released) { dropDevice(d); return; }   // let go on purpose (cable mode), not a drop
     log("หลุดการเชื่อมต่อ: " + label(d));
     if (d.via === "wifi") { wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); wfSay("Wi-Fi หลุด: " + label(d) + " · ไปเปิด Wireless debugging ที่เครื่องใหม่", true); }
     // The page cannot tell a pulled cable from a device that switched USB debugging off (e.g. entering iLauncher)
@@ -3697,7 +3700,7 @@ function trkRegDraw() {
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
-const wifi = { view: "live", filt: "all", q: "", lost: new Map(), setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 const wifiDevs = () => [...devices.values()].filter((d) => d.via === "wifi" && !d.closed);
 async function wifiLoad(autoConnect) {
   if (wifi.loading) return;
@@ -3741,7 +3744,7 @@ function wifiDraw(force) {
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfBridgeAct").hidden = $("wfBridgeHow").hidden = wifi.up !== false;
   $("wfSetup").hidden = !(wifi.setupOpen || wifi.up === false);
-  $("wfBridgeNote").textContent = wifi.up === false ? "เปิดตัวกลางบนคอมนี้แล้วกด ลองใหม่" : wifi.up ? "คลิกเครื่องทางซ้ายเพื่อเลือก · เลือกได้หลายเครื่อง" : "";
+  $("wfBridgeNote").textContent = wifi.up === false ? "เปิดตัวกลางบนคอมนี้แล้วกด ลองใหม่" : wifi.up ? "คลิกเครื่องทางซ้ายเพื่อเลือก · เลือกได้หลายเครื่อง · ออกจากหน้านี้เมื่อไหร่ สาย USB จะกลับมาใช้ได้เอง" : "";
   const conn = wifiDevs(), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
   const others = wifi.list.filter((y) => !have.has(y.serial));
@@ -3799,6 +3802,7 @@ function wifiDraw(force) {
 function wfStateOf(r) {
   const d = devices.get(r.serial);
   if (d && !d.closed) return d.via === "wifi" ? ["wifi", "Wi-Fi ต่ออยู่"] : ["usb", "USB ต่ออยู่"];
+  if (wifi.released.has(r.serial)) return ["off", "พักโหมด Wi-Fi (ใช้สาย USB)"];
   const l = wifi.lost.get(r.serial);
   if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
   if (r.via === "wifi") return ["lost", "Wi-Fi หลุด"];
@@ -3906,8 +3910,20 @@ setInterval(() => { if (document.body.classList.contains("mode-wifi") && !docume
 // jobs change a device's status many times a second: redraw only when something on the page changed
 setInterval(() => { if (document.body.classList.contains("mode-wifi") && !document.hidden) wifiDraw(); }, 500);
 
+/** leaving the Wi-Fi page: close the Wi-Fi devices and stop adb on this computer, which gives the USB cable back to the page */
+async function wifiRelease() {
+  if (!wifi.up) return;
+  const ds = wifiDevs();
+  if (ds.some((d) => d.busy)) { log("ยังมีงานผ่าน Wi-Fi ทำอยู่ ยังไม่ปล่อยสาย USB · รอเสร็จแล้วสลับหน้าอีกครั้ง"); return; }
+  ds.forEach((d) => { d.released = true; wifi.released.add(d.serial); });
+  await Promise.all(ds.map((d) => d.close().catch(() => {})));
+  await adb.stopServer();
+  wifi.up = null; wifi.list = []; wfSig = "";
+  log("ปล่อยสาย USB แล้ว (หยุด adb บนคอมนี้) · เสียบสายแล้วกดเชื่อมต่อได้เลย · กลับมาหน้า Wi-Fi เครื่อง Wi-Fi จะต่อให้เอง");
+}
 function setMode(m) {
   if (m === "trk" && auth.me.role === "local") m = "tools";
+  const wasWifi = document.body.classList.contains("mode-wifi");
   document.body.classList.toggle("mode-trk", m === "trk");
   document.body.classList.toggle("mode-wifi", m === "wifi");
   document.querySelectorAll("#modeSw button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
@@ -3916,6 +3932,7 @@ function setMode(m) {
   if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA WI-FI" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
   if (m === "wifi") wifiLoad(true);
+  else if (wasWifi) wifiRelease();
 }
 // live follow: a device being watched reports every 15 s (the app learns it at its next report), the page refreshes every 10 s
 setInterval(() => {

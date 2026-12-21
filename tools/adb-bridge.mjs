@@ -24,7 +24,7 @@ function frame(op, payload) {
   return Buffer.concat([head, payload]);
 }
 
-export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false } = {}) {
+export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, onNoAdb = null } = {}) {
   const say = (...a) => { if (!quiet) console.log(...a); };
   const server = http.createServer((req, res) => { res.writeHead(426, { "content-type": "text/plain" }); res.end("IDATA TOOLS ADB bridge"); });
   server.on("upgrade", (req, sock) => {
@@ -33,16 +33,16 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false } =
       say("ปฏิเสธการเชื่อมต่อจาก", req.headers.origin || "(ไม่มี Origin)");
       sock.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); return;
     }
-    const tcp = net.connect(adbPort, "127.0.0.1");
-    let open = false, buf = Buffer.alloc(0), closing = false;
+    sock.on("error", () => {});
+    // the page stops the adb server to give the USB cable back; the next connection starts it again (here)
+    openAdb(adbPort, onNoAdb, (err, tcp) => {
+    if (err || sock.destroyed) { try { if (tcp) tcp.destroy(); } catch (e) {} sock.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); return; }
+    let open = true, buf = Buffer.alloc(0), closing = false;
     const end = () => { if (closing) return; closing = true; try { sock.destroy(); } catch (e) {} try { tcp.destroy(); } catch (e) {} };
-    tcp.on("connect", () => {
-      open = true;
-      sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
-        crypto.createHash("sha1").update(key + GUID).digest("base64") + "\r\n\r\n");
-    });
+    sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+      crypto.createHash("sha1").update(key + GUID).digest("base64") + "\r\n\r\n");
     tcp.on("data", (d) => { if (!sock.destroyed) sock.write(frame(2, d)); });
-    tcp.on("error", () => { if (!open) sock.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); end(); });
+    tcp.on("error", end);
     tcp.on("close", () => { if (open && !sock.destroyed) { try { sock.write(frame(8, Buffer.alloc(0))); } catch (e) {} } end(); });
     sock.on("error", end); sock.on("close", end);
     sock.on("data", (d) => {
@@ -63,8 +63,20 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false } =
         else if (op === 0 || op === 1 || op === 2) tcp.write(data);
       }
     });
+    });
   });
   return new Promise((ok, bad) => { server.once("error", bad); server.listen(port, "127.0.0.1", () => ok(server)); });
+}
+
+/** connect to the adb server; when nothing listens, start it (onNoAdb) and try again for a few seconds */
+function openAdb(adbPort, onNoAdb, cb, tries = 0) {
+  const t = net.connect(adbPort, "127.0.0.1");
+  t.once("connect", () => { t.removeAllListeners("error"); cb(null, t); });
+  t.once("error", (e) => {
+    t.destroy();
+    if (onNoAdb && e.code === "ECONNREFUSED" && tries < 6) { if (tries === 0) onNoAdb(); setTimeout(() => openAdb(adbPort, onNoAdb, cb, tries + 1), 1000); }
+    else cb(e);
+  });
 }
 
 /** start the adb server of Google's platform-tools (next to this file, or on PATH) so the first connect works */
@@ -77,8 +89,8 @@ function startAdb() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  startBridge().then(() => {
-    startAdb();
+  // adb is started only when the Wi-Fi page asks for it, so the USB cable keeps working in the other pages
+  startBridge({ onNoAdb: startAdb }).then(() => {
     console.log("ตัวกลาง ADB พร้อม · เปิดหน้าเว็บ แล้วกดสวิตช์ 📶 Wi-Fi");
     console.log("ปิดหน้าต่างนี้เมื่อเลิกใช้ · ฟังเฉพาะเครื่องนี้ (127.0.0.1) พอร์ต " + PORT);
   }).catch((e) => { console.log(e.code === "EADDRINUSE" ? "ตัวกลางเปิดอยู่แล้ว (พอร์ต " + PORT + ")" : "เปิดไม่ได้: " + e.message); process.exit(1); });

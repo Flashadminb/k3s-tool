@@ -2,7 +2,7 @@
 // which pipes the bytes to the computer's adb server. Used by src/adb.js (page) and test/bridge-test.mjs (node).
 export const BRIDGE_URL = "ws://127.0.0.1:15037";
 
-export function wsConnector(url = BRIDGE_URL, timeoutMs = 2000) {
+export function wsConnector(url = BRIDGE_URL, timeoutMs = 8000) {
   return {
     async connect() {
       const ws = new WebSocket(url);

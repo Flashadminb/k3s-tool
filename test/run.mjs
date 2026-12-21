@@ -781,6 +781,7 @@ const dtxt = await page.textContent("#dlgText");
 ok(!dtxt.includes("ทุกเครื่อง"), "delete asks about one device only");
 await page.click("#dlgOk"); await idle();
 ok((await page.textContent("#log")).includes("ลบรูป success เสร็จแล้ว"), "delete on the ticked Wi-Fi device ran");
+ok((await page.textContent("#wfLog")).includes("ลบรูป success เสร็จแล้ว"), "the Wi-Fi page shows the log too");
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await click("wifiDelAll");
 ok(!(await page.isHidden("#wfMsg")) && (await page.textContent("#wfMsg")).includes("เลือกเครื่อง"), "nothing ticked: asks to pick a device first");
@@ -798,8 +799,13 @@ ok(Number((await page.textContent("#wfLostN")).trim()) >= 2, "a dropped Wi-Fi de
 await page.click("#wfChips button:has-text('Wi-Fi หลุด')");
 ok((await page.$$("#wfTb tr.lost")).length >= 2 && !(await page.textContent("#wfTb")).includes("ต่ออยู่"), "filter 'Wi-Fi หลุด' shows only the lost ones");
 await click("wifiViewLive");
-await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
 ok(!!(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-wifi')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-wifi')), "USB page: Wi-Fi badge only on the Wi-Fi device");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
+await page.waitForFunction(() => window.__stopped === 1, null, { timeout: 8000 });
+ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && (await page.textContent("#log")).includes("ปล่อยสาย USB"), "leaving the Wi-Fi page lets go of the Wi-Fi devices and stops adb (cable free again)");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
+await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length >= 1, null, { timeout: 30000 });
+ok(true, "back on the Wi-Fi page: the device connects again by itself");
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

@@ -283,3 +283,5 @@ export async function mdnsConnect() {
   } catch (e) { /* adb server without mDNS */ }
   return n;
 }
+/** stop the computer's adb server: it keeps every USB device claimed, so the cable can only be used by the page after this */
+export async function stopServer() { try { await server().killServer(); } catch (e) { /* not running */ } }

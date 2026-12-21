@@ -44,38 +44,82 @@ svg.net{position:absolute;left:0;top:64px;width:1240px;height:470px}
 .warn{position:absolute;left:22px;right:22px;bottom:130px;font-size:12px;color:var(--warn);text-align:center}
 .pair{position:absolute;right:22px;top:80px;font-size:12px;color:var(--cy);border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
 .busy{position:absolute;left:50%;top:76px;transform:translateX(-50%);border:1px solid var(--mg);color:var(--mg);border-radius:18px;padding:8px 18px;font-weight:700;background:rgba(20,2,16,.85);box-shadow:0 0 20px rgba(255,43,214,.5)}
+
+.devs{position:absolute;left:26px;top:84px;width:360px;display:grid;gap:8px}
+.dev{display:flex;gap:12px;align-items:center;height:60px;border:1px solid var(--line);border-radius:14px;padding:6px 12px;background:rgba(6,12,26,.85)}
+.dev.off{opacity:.5;border-style:dashed}
+.pda{width:22px;height:38px;flex:none;border:2px solid var(--cy);border-radius:6px;box-shadow:0 0 10px rgba(34,230,255,.7);position:relative}
+.pda:before{content:"";position:absolute;inset:4px 3px 10px;border:1px solid var(--cy);border-radius:2px;background:repeating-linear-gradient(0deg,rgba(34,230,255,.3) 0 2px,transparent 2px 5px)}
+.dev.off .pda{border-color:#3a4a63;box-shadow:none}.dev.off .pda:before{border-color:#3a4a63;background:none}
+.del .dev:not(.off) .pda{border-color:var(--mg);box-shadow:0 0 10px var(--mg)}.del .dev:not(.off) .pda:before{border-color:var(--mg)}
+.unlock .dev:not(.off) .pda{border-color:var(--lime);box-shadow:0 0 10px var(--lime)}.unlock .dev:not(.off) .pda:before{border-color:var(--lime)}
+.tx{flex:1;min-width:0}.nm{font-weight:700;font-size:14px;display:flex;gap:6px;align-items:center}.nm i{font-style:normal;font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:7px;padding:0 5px}
+.wf{margin-left:auto;font-size:11px;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;background:linear-gradient(135deg,#0ea5a4,#2563eb);box-shadow:0 0 8px rgba(34,230,255,.7)}.wf.off{background:#26334a;box-shadow:none;opacity:.6}
+.meta{font-size:11px;color:var(--mut)}.meta2{font-size:11px;color:var(--cy)}.del .meta2{color:var(--mg)}.unlock .meta2{color:var(--lime)}
+.mini{height:3px;background:#101a30;border-radius:3px;margin-top:3px}.mini u{display:block;height:100%;background:var(--mg);box-shadow:0 0 6px var(--mg)}
+.target{position:absolute;left:860px;top:210px;width:260px;height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:26px;background:rgba(6,12,26,.88)}
+.target .ico{color:var(--cy);filter:drop-shadow(0 0 12px var(--cy))}.target b{margin-top:6px;font-size:16px;color:var(--cy)}.target small{color:var(--mut);font-size:12px}
+.del .target{border-color:var(--mg);box-shadow:0 0 30px rgba(255,43,214,.4)}.del .target .ico,.del .target b{color:var(--mg);filter:drop-shadow(0 0 12px var(--mg))}
+.unlock .target{border-color:var(--lime);box-shadow:0 0 30px rgba(182,255,59,.35)}.unlock .target .ico,.unlock .target b{color:var(--lime);filter:drop-shadow(0 0 12px var(--lime))}
+.flow.lime{stroke:var(--lime);filter:drop-shadow(0 0 4px var(--lime));animation-duration:.6s}
+.btn.lime{border-color:var(--lime);color:var(--lime);box-shadow:0 0 14px rgba(182,255,59,.35)}
+svg.net{position:absolute;left:0;top:0;width:1240px;height:700px;pointer-events:none}
+.chips{position:absolute;font-size:10px;color:var(--mg);border:1px solid var(--mg);border-radius:8px;padding:1px 7px;background:rgba(255,43,214,.1)}
 </style>
-
-<p class="cap">1) หน้า 📶 Wi-Fi แบบไซเบอร์ · ปกติ (3 เครื่อง: 2 ต่ออยู่ 1 หลุด)</p>
-<div class="frame">
+<p class="cap">1) ปกติ · ต่อ 5 เครื่อง (1 หลุด) · ซ้ายคือเครื่อง ขวาคือปลายทางของเส้น (ตอนนี้ = คอมนี้)</p>
+<div class="frame idle" data-mode="idle">
  <div class="top"><div class="logo">IDATA WI-FI<small>BPL HUB · FLASH KIT</small></div>
   <div class="modesw"><span>🛠 เครื่องมือ</span><span>📍 Tracker</span><span class="on">📶 Wi-Fi</span></div>
-  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 2 เครื่อง</span></div>
- <svg class="net" viewBox="0 0 1240 470"><path class="flow" d="M280 110 C 420 110 480 190 540 235"/><path class="flow" d="M960 110 C 820 110 760 190 700 235"/><path class="flow off" d="M620 440 C 620 380 620 330 620 300"/></svg>
- <div class="node t" style="left:155px;top:108px"><span class="tag">ต่ออยู่</span><div class="nm">AREA 22 <i>✎</i></div><div class="meta">K3S · 299062 · 10.21.120.92 · 🔋 76%</div><div class="bar"><u style="width:42%"></u></div><div class="meta">ใช้ไป 42% · รูป success 1,240 ไฟล์</div></div>
- <div class="node t" style="left:835px;top:108px"><span class="tag">ต่ออยู่</span><div class="nm">โต๊ะแพ็ก 3 <i>✎</i></div><div class="meta">Q9 · 004127 · 10.21.120.52 · 🔋 91%</div><div class="bar"><u style="width:67%"></u></div><div class="meta">ใช้ไป 67% · รูป success 3,015 ไฟล์</div></div>
- <div class="node off" style="left:495px;top:410px;width:250px"><span class="tag gr">หลุด</span><div class="nm">เครื่อง 07 <i>✎</i></div><div class="meta">K3S · 294734 · เปิด Wireless debugging ที่เครื่องใหม่</div></div>
- <div class="hub"><div class="ring r2"></div><div class="ring"></div><div class="in"><div class="pda"></div><b>IDATA</b><small>ตัวกลาง · คอมนี้</small></div></div>
- <div class="pair">＋ จับคู่เครื่องใหม่</div>
- <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v">4,255</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v">38</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">12</div></div><div class="sp"></div>
-  <div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn go">ลบรูปที่ส่งแล้ว</div><div class="btn">ล้างถังขยะ</div><div class="btn red">ลบทั้งหมด</div></div>
-</div>
-
-<p class="cap">2) กดลบ: เส้นเปลี่ยนเป็นสีชมพู วิ่งเข้าหา IDATA แล้วทิ้ง · ชื่อไฟล์ลอยตามเส้น</p>
-<div class="frame">
+  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 5 เครื่อง</span></div>
+ 
+ <svg class="net"></svg>
+ <div class="devs"><div class="dev" data-i="0"><div class="pda"></div><div class="tx"><div class="nm">AREA 22 <i>✎</i> <span class="wf">📶</span></div><div class="meta">K3S · 299062</div><div class="meta2">🔋 76% · 10.21.120.50</div></div></div>
+<div class="dev" data-i="1"><div class="pda"></div><div class="tx"><div class="nm">โต๊ะแพ็ก 3 <i>✎</i> <span class="wf">📶</span></div><div class="meta">Q9 · 004127</div><div class="meta2">🔋 91% · 10.21.120.57</div></div></div>
+<div class="dev" data-i="2"><div class="pda"></div><div class="tx"><div class="nm">คลัง A-01 <i>✎</i> <span class="wf">📶</span></div><div class="meta">K3S · 301558</div><div class="meta2">🔋 54% · 10.21.120.64</div></div></div>
+<div class="dev" data-i="3"><div class="pda"></div><div class="tx"><div class="nm">คลัง A-02 <i>✎</i> <span class="wf">📶</span></div><div class="meta">95W · 110902</div><div class="meta2">🔋 33% · 10.21.120.71</div></div></div>
+<div class="dev" data-i="4"><div class="pda"></div><div class="tx"><div class="nm">รับของ 5 <i>✎</i> <span class="wf">📶</span></div><div class="meta">CT48 · 220417</div><div class="meta2">🔋 88% · 10.21.120.78</div></div></div>
+<div class="dev off" data-i="5"><div class="pda"></div><div class="tx"><div class="nm">เครื่อง 07 <i>✎</i> <span class="wf off">📶</span></div><div class="meta">K3S · 294734</div><div class="meta2">หลุด · เปิด Wireless debugging ใหม่</div></div></div></div>
+ <div class="target"><div class="ico"><svg viewBox="0 0 64 64" width="96" height="96" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="12" width="48" height="32" rx="4"/><path d="M22 54h20M32 44v10"/><path d="M20 24l6 6-6 6M30 36h12"/></svg></div><b>คอมนี้</b><small>ตัวกลาง ADB</small></div>
+ <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v ">11,408</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v ">196</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">41</div></div><div class="sp"></div><div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn go">ลบรูปที่ส่งแล้ว</div><div class="btn">ล้างถังขยะ</div><div class="btn red">ลบทั้งหมด</div></div>
+</div><p class="cap">2) กดลบ · ปลายทางเปลี่ยนเป็นถังขยะ เส้นสีชมพูวิ่งจากทุกเครื่องไปที่ถัง</p>
+<div class="frame del" data-mode="del">
  <div class="top"><div class="logo">IDATA WI-FI<small>BPL HUB · FLASH KIT</small></div>
   <div class="modesw"><span>🛠 เครื่องมือ</span><span>📍 Tracker</span><span class="on">📶 Wi-Fi</span></div>
-  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 2 เครื่อง</span></div>
- <div class="busy">กำลังลบรูปที่ส่งแล้ว · 2 เครื่อง · 380 ไฟล์/วิ</div>
- <svg class="net" viewBox="0 0 1240 470"><path class="flow del" d="M280 110 C 420 110 480 190 540 235"/><path class="flow del" d="M960 110 C 820 110 760 190 700 235"/><path class="flow off" d="M620 440 C 620 380 620 330 620 300"/>
-  <circle r="5" fill="#ff2bd6"><animateMotion dur="1.2s" repeatCount="indefinite" path="M280 110 C 420 110 480 190 540 235"/></circle><circle r="5" fill="#ff2bd6"><animateMotion dur="1.2s" begin=".4s" repeatCount="indefinite" path="M280 110 C 420 110 480 190 540 235"/></circle>
-  <circle r="5" fill="#ff2bd6"><animateMotion dur="1.2s" repeatCount="indefinite" path="M960 110 C 820 110 760 190 700 235"/></circle></svg>
- <div class="chips" style="left:352px;top:178px">IMG_20261220_0831.jpg</div><div class="chips" style="left:420px;top:212px">1744-scan.jpg</div><div class="chips" style="left:820px;top:182px">q9_00412.jpg</div>
- <div class="node t del" style="left:155px;top:108px"><span class="tag mg">กำลังลบ</span><div class="nm">AREA 22 <i>✎</i></div><div class="meta">K3S · 299062 · 10.21.120.92 · 🔋 76%</div><div class="bar"><u style="width:38%"></u></div><div class="meta">ลบแล้ว 612 / 1,240 ไฟล์</div></div>
- <div class="node t del" style="left:835px;top:108px"><span class="tag mg">กำลังลบ</span><div class="nm">โต๊ะแพ็ก 3 <i>✎</i></div><div class="meta">Q9 · 004127 · 10.21.120.52 · 🔋 91%</div><div class="bar"><u style="width:61%"></u></div><div class="meta">ลบแล้ว 1,404 / 3,015 ไฟล์</div></div>
- <div class="node off" style="left:495px;top:410px;width:250px"><span class="tag gr">หลุด</span><div class="nm">เครื่อง 07 <i>✎</i></div><div class="meta">K3S · 294734 · ไม่ได้ร่วมงานนี้</div></div>
- <div class="hub del"><div class="ring r2"></div><div class="ring"></div><div class="in"><div class="pda"></div><b>IDATA</b><small>กำลังทิ้ง ...</small></div></div>
- <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v m">2,239</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v">38</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">12</div></div><div class="sp"></div>
-  <div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn run">⏹ หยุด</div><div class="btn">ล้างถังขยะ</div><div class="btn red">ลบทั้งหมด</div></div>
+  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 5 เครื่อง</span></div>
+ <div class="busy">กำลังลบรูปที่ส่งแล้ว · 5 เครื่อง · 410 ไฟล์/วิ</div>
+ <svg class="net"></svg>
+ <div class="devs"><div class="dev" data-i="0"><div class="pda"></div><div class="tx"><div class="nm">AREA 22 <i>✎</i> <span class="wf">📶</span></div><div class="meta">K3S · 299062</div><div class="mini"><u style="width:30%"></u></div><div class="meta2">ลบแล้ว 200 ไฟล์</div></div></div>
+<div class="dev" data-i="1"><div class="pda"></div><div class="tx"><div class="nm">โต๊ะแพ็ก 3 <i>✎</i> <span class="wf">📶</span></div><div class="meta">Q9 · 004127</div><div class="mini"><u style="width:41%"></u></div><div class="meta2">ลบแล้ว 337 ไฟล์</div></div></div>
+<div class="dev" data-i="2"><div class="pda"></div><div class="tx"><div class="nm">คลัง A-01 <i>✎</i> <span class="wf">📶</span></div><div class="meta">K3S · 301558</div><div class="mini"><u style="width:52%"></u></div><div class="meta2">ลบแล้ว 474 ไฟล์</div></div></div>
+<div class="dev" data-i="3"><div class="pda"></div><div class="tx"><div class="nm">คลัง A-02 <i>✎</i> <span class="wf">📶</span></div><div class="meta">95W · 110902</div><div class="mini"><u style="width:63%"></u></div><div class="meta2">ลบแล้ว 611 ไฟล์</div></div></div>
+<div class="dev" data-i="4"><div class="pda"></div><div class="tx"><div class="nm">รับของ 5 <i>✎</i> <span class="wf">📶</span></div><div class="meta">CT48 · 220417</div><div class="mini"><u style="width:74%"></u></div><div class="meta2">ลบแล้ว 748 ไฟล์</div></div></div>
+<div class="dev off" data-i="5"><div class="pda"></div><div class="tx"><div class="nm">เครื่อง 07 <i>✎</i> <span class="wf off">📶</span></div><div class="meta">K3S · 294734</div><div class="meta2">หลุด · เปิด Wireless debugging ใหม่</div></div></div></div>
+ <div class="target"><div class="ico"><svg viewBox="0 0 64 64" width="96" height="96" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18h36M26 18v-5h12v5M18 18l3 36h22l3-36M27 27v20M32 27v20M37 27v20"/></svg></div><b>ถังขยะ</b><small>กำลังลบรูปที่ส่งแล้ว · 5 เครื่อง</small></div>
+ <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v m">6,930</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v ">196</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">41</div></div><div class="sp"></div><div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn run">■ หยุด</div><div class="btn">ล้างถังขยะ</div><div class="btn red">ลบทั้งหมด</div></div>
+</div><p class="cap">3) กดปลดล็อก · ปลายทางเปลี่ยนเป็นกุญแจ เส้นสีเขียววิ่งไปที่กุญแจ (ทำอย่างอื่น เช่นลงแอป ก็เปลี่ยนไอคอนปลายทางแบบนี้)</p>
+<div class="frame unlock" data-mode="unlock">
+ <div class="top"><div class="logo">IDATA WI-FI<small>BPL HUB · FLASH KIT</small></div>
+  <div class="modesw"><span>🛠 เครื่องมือ</span><span>📍 Tracker</span><span class="on">📶 Wi-Fi</span></div>
+  <span class="pill bridge">● ตัวกลางเชื่อมแล้ว</span><span class="pill">เชื่อมต่อ 5 เครื่อง</span></div>
+ 
+ <svg class="net"></svg>
+ <div class="devs"><div class="dev" data-i="0"><div class="pda"></div><div class="tx"><div class="nm">AREA 22 <i>✎</i> <span class="wf">📶</span></div><div class="meta">K3S · 299062</div><div class="meta2">ปลดล็อก ✔</div></div></div>
+<div class="dev" data-i="1"><div class="pda"></div><div class="tx"><div class="nm">โต๊ะแพ็ก 3 <i>✎</i> <span class="wf">📶</span></div><div class="meta">Q9 · 004127</div><div class="meta2">ปลดล็อก ✔</div></div></div>
+<div class="dev" data-i="2"><div class="pda"></div><div class="tx"><div class="nm">คลัง A-01 <i>✎</i> <span class="wf">📶</span></div><div class="meta">K3S · 301558</div><div class="meta2">ปลดล็อก ✔</div></div></div>
+<div class="dev" data-i="3"><div class="pda"></div><div class="tx"><div class="nm">คลัง A-02 <i>✎</i> <span class="wf">📶</span></div><div class="meta">95W · 110902</div><div class="meta2">กำลังปลดล็อก ...</div></div></div>
+<div class="dev" data-i="4"><div class="pda"></div><div class="tx"><div class="nm">รับของ 5 <i>✎</i> <span class="wf">📶</span></div><div class="meta">CT48 · 220417</div><div class="meta2">กำลังปลดล็อก ...</div></div></div>
+<div class="dev off" data-i="5"><div class="pda"></div><div class="tx"><div class="nm">เครื่อง 07 <i>✎</i> <span class="wf off">📶</span></div><div class="meta">K3S · 294734</div><div class="meta2">หลุด · เปิด Wireless debugging ใหม่</div></div></div></div>
+ <div class="target"><div class="ico"><svg viewBox="0 0 64 64" width="96" height="96" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="28" width="36" height="26" rx="5"/><path d="M22 28v-8a10 10 0 0 1 20 0v8M32 38v8"/></svg></div><b>ปลดล็อก</b><small>Settings · USB debugging</small></div>
+ <div class="dock"><div class="stat"><div class="k">รูปที่ส่งแล้ว (success)</div><div class="v ">11,408</div></div><div class="stat"><div class="k">ถังขยะ</div><div class="v ">196</div></div><div class="stat"><div class="k">ยังไม่ส่ง (fail)</div><div class="v w">41</div></div><div class="sp"></div><div class="btn">ลบเร็ว<small>ทดลอง · เปิด</small></div><div class="btn go">ลบรูปที่ส่งแล้ว</div><div class="btn lime">🔓 ปลดล็อก</div><div class="btn red">ลบทั้งหมด</div></div>
 </div>
+<script>
+document.querySelectorAll(".frame").forEach(f=>{const svg=f.querySelector("svg.net"),t=f.querySelector(".target"),fr=f.getBoundingClientRect(),tr=t.getBoundingClientRect(),mode=f.dataset.mode;
+ const tx=tr.left-fr.left,ty=tr.top-fr.top+tr.height/2;let k=0;
+ f.querySelectorAll(".dev").forEach((d,i)=>{const r=d.getBoundingClientRect(),x=r.right-fr.left,y=r.top-fr.top+r.height/2,off=d.classList.contains("off");
+  const dp=`M${x} ${y} C ${x+230} ${y} ${tx-230} ${ty+(i-2.5)*14} ${tx} ${ty+(i-2.5)*14}`;
+  const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d",dp);p.setAttribute("class","flow"+(off?" off":mode=="del"?" del":mode=="unlock"?" lime":""));svg.appendChild(p);
+  if(!off&&mode!="idle"){const c=document.createElementNS("http://www.w3.org/2000/svg","circle");c.setAttribute("r",4);c.setAttribute("fill",mode=="del"?"#ff2bd6":"#b6ff3b");const a=document.createElementNS("http://www.w3.org/2000/svg","animateMotion");a.setAttribute("dur",(1.4+i*.15)+"s");a.setAttribute("repeatCount","indefinite");a.setAttribute("path",dp);c.appendChild(a);svg.appendChild(c);
+   if(mode=="del"){const ch=document.createElement("div");ch.className="chips";ch.textContent=["IMG_0831.jpg","scan-1744.jpg","q9_00412.jpg","IMG_2210.jpg","pack_8841.jpg"][i%5];ch.style.left=(x+120+i*18)+"px";ch.style.top=(y-8)+"px";f.appendChild(ch);}}
+ });});
+</script>
 </html>

@@ -765,7 +765,7 @@ function renderOrbit(box) {
       class: "satw" + (inGroup ? " in-group" : "") + (drain ? " draining" : d.busy ? " working" : "") + statusClass(d), "data-serial": d.serial, title: d.busy ? "กำลัง" + d.busy : "",
       style: `left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px;--p:${ringPct(d)};--tint:${tintOf(d.serial)};--delay:${(i * -2.3).toFixed(1)}s;--dx:${(lay.cx - p.x).toFixed(0)}px;--dy:${(lay.cy - p.y).toFixed(0)}px`
     }, drain ? el("div", { class: "drops", "aria-hidden": "true" }, [0, 1, 2, 3, 4, 5].map((k) => el("i", { style: `--k:${k}` }))) : null,
-      sat, pick, tags.length ? el("div", { class: "sat-tags" + (compact ? " compact" : "") }, tags) : null);
+      sat, pick, d.via === "wifi" ? el("span", { class: "sat-wifi", text: "📶", title: "ต่อผ่าน Wi-Fi " + (d.addr || "") }) : null, tags.length ? el("div", { class: "sat-tags" + (compact ? " compact" : "") }, tags) : null);
     return w;
   }), ...ghosts.map((serial, j) => {
     const p = lay.slots[ds.length + j] || { x: lay.cx, y: lay.cy + 160 };

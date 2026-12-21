@@ -4033,6 +4033,7 @@ const actions = {
   wifiRefresh: () => wifiLoad(true),
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
   wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
+  wifiLock: () => wifiOnTicked(() => actions.lockApply()),
   wifiUnlock: () => wifiOnTicked(() => actions.lockRelease()),
   wifiPair: async () => {
     const a = $("wfAddr").value.trim(), c = $("wfCode").value.trim();

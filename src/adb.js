@@ -309,3 +309,16 @@ export async function wifiAp(dev) {
   if (!b || /^02:00:00:00:00:00$/i.test(b[1])) return null;
   return { bssid: b[1].toUpperCase(), rssi: r ? +r[1] : null, ssid: n ? n[1].trim() : "" };
 }
+
+/** keep the screen on (and Wi-Fi at full power) so a Wi-Fi link does not fall asleep; on: returns the values to put back. Android only keeps the screen on while the device is charging. */
+export async function keepAwake(dev, on, prev) {
+  if (on) {
+    const stay = (await dev.sh("settings get global stay_on_while_plugged_in")).out.trim();
+    const ws = (await dev.sh("settings get global wifi_sleep_policy")).out.trim();
+    await dev.sh("settings put global stay_on_while_plugged_in 7; settings put global wifi_sleep_policy 2; cmd wifi force-hi-perf-mode enabled 2>/dev/null; input keyevent KEYCODE_WAKEUP");
+    return { stay, ws };
+  }
+  const p = prev || {}, put = (k, v) => (v && v !== "null" ? `settings put global ${k} ${v}` : `settings delete global ${k}`);
+  await dev.sh([put("stay_on_while_plugged_in", p.stay || "0"), put("wifi_sleep_policy", p.ws), "cmd wifi force-hi-perf-mode disabled 2>/dev/null"].join("; "));
+  return null;
+}

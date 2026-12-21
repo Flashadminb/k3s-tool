@@ -678,6 +678,41 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .wfwh{display:flex;gap:8px;align-items:center}.wfwh span{font-size:13px}
 .tdot.blink{width:14px;height:14px;background:#ffd23f;animation:tbl .9s ease-in-out infinite}
 @keyframes tbl{0%,100%{box-shadow:0 0 0 0 #ffd23faa;transform:scale(1)}50%{box-shadow:0 0 0 9px #ffd23f00;transform:scale(1.4)}}
+.wfstage{display:block!important;height:calc(100vh - 215px);min-height:440px;overflow:auto;padding:16px}
+.wfgrid{position:relative;z-index:1;display:grid;gap:8px;grid-template-columns:repeat(6,1fr);grid-auto-rows:70px}
+.wfmid{position:absolute;z-index:2;display:flex;flex-direction:column;gap:7px;justify-content:center}
+.wfnode{flex:1;min-height:0;display:flex;align-items:center;gap:10px;padding:4px 12px;border:1px solid var(--wl);border-radius:16px;background:rgba(6,12,26,.92);opacity:.5;color:var(--mu);transition:.2s}
+.wfnode .ic{flex:none;filter:none}.wfnode .tt{min-width:0}.wfnode b{display:block;font-size:14px;line-height:1.2}.wfnode small{display:block;font-size:11px;line-height:1.2}
+.wfnode.pc{opacity:1;border-color:var(--wl);color:var(--cy)}.wfnode.on{opacity:1}
+.wfnode.pc.on{border-color:var(--cy);box-shadow:0 0 20px rgba(34,230,255,.35)}
+.wfnode.del.on{border-color:var(--mg);color:var(--mg);box-shadow:0 0 22px rgba(255,43,214,.5)}
+.wfnode.lock.on{border-color:#ffcf5a;color:#ffcf5a;box-shadow:0 0 22px rgba(255,207,90,.5)}
+.wfnode.unlock.on{border-color:var(--lime);color:var(--lime);box-shadow:0 0 22px rgba(182,255,59,.45)}
+.wfnode.work.on{border-color:var(--cy);color:var(--cy);box-shadow:0 0 22px rgba(34,230,255,.45)}
+.wfgrid .wfdev{position:relative;display:block;min-height:0;height:100%;padding:6px 9px;overflow:hidden}
+.wfgrid .wfdev .nm{font-size:14px;padding-right:56px}.wfgrid .wfdev .nm span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wfgrid .wfdev .mt,.wfgrid .wfdev .st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.wfgrid[data-z="s"] .wfdev .mt,.wfgrid[data-z="s"] .wfdev .st{display:none}
+.wfgrid .wfdev .wfbd{flex-wrap:nowrap;overflow:hidden;gap:3px;margin-top:2px}.wfgrid .wfdev .wfbd span{padding:0 4px;font-size:10px}
+.wfgrid .wfdev .pg{position:absolute;left:8px;right:8px;bottom:3px}
+.wfgrid .wfdev .wfic{position:absolute;right:6px;top:6px;display:flex;gap:4px}
+.wfgrid .wfdev .wfb{width:20px;height:20px;font-size:11px;padding:0;border-radius:50%;display:grid;place-items:center;line-height:1}
+.wfgrid .wfdev .wfb.map{background:#0c2038;border:1px solid var(--cy);cursor:pointer;color:inherit}
+.wfgrid .wfdev.sel{border-color:var(--cy);border-width:2px;background:rgba(14,44,70,.96);box-shadow:0 0 0 2px rgba(34,230,255,.5),0 0 26px rgba(34,230,255,.8),inset 0 0 18px rgba(34,230,255,.28)}
+.wfgrid .wfdev.pop{border-color:#fff;box-shadow:0 0 18px rgba(255,255,255,.55)}
+.wfgrid .wfdev.lock{border-color:#ffcf5a;box-shadow:0 0 14px rgba(255,207,90,.5)}
+.wfgrid .wfdev.off{opacity:.6}.wfgrid .wfdev .wfconn{position:absolute;right:6px;bottom:5px;padding:1px 10px}
+.wfstage.selmode .wfgrid .wfdev:not(.off){cursor:cell}
+.wfpop{position:fixed;right:18px;top:84px;width:min(480px,calc(100vw - 36px));max-height:calc(100vh - 110px);overflow:auto;z-index:60;border:1px solid var(--cy);border-radius:20px;background:rgba(5,12,26,.97);box-shadow:0 20px 60px rgba(0,0,0,.8),0 0 30px rgba(34,230,255,.25);padding:14px}
+.wfpop .wfcard{border:0;background:none;padding:0;box-shadow:none}.wfpop h3{display:flex;align-items:center;gap:8px}.wfx2{margin-left:auto;width:30px;height:30px;padding:0!important;border-radius:50%}
+.wfpop .files{display:grid;grid-template-columns:repeat(2,1fr)!important;gap:8px}.wfpop .acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.wfsel{background:#0b1530;color:#e8f4ff;border:1px solid var(--wl);border-radius:10px;padding:6px 8px}
+.wfall tr.sel td{background:rgba(34,230,255,.16);box-shadow:inset 0 0 0 1px rgba(34,230,255,.5)}.wfck{font-size:18px;cursor:pointer;text-align:center}
+.wfdock{position:sticky;bottom:8px;z-index:30}
+.fl.lock{stroke:#ffcf5a}.fl.idle{opacity:.18}.fl.selc{opacity:.8}
+@media(max-width:1000px){.wfmid,.wfnet{display:none}.wfpop{top:70px}}
+.wfx.hasdock .wfstage{height:calc(100vh - 335px)}.wfsel{width:auto!important;max-width:220px;min-width:0!important;flex:none;font-size:13px}
+.wfdock{padding:8px 14px;gap:10px}
 </style>
 </head>
 <body>
@@ -1316,20 +1351,20 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <span class="wpill wn" id="wfBridge">กำลังตรวจ</span><span class="wnote" id="wfBridgeNote"></span>
       <span class="wpill ok" id="wfSum" hidden></span>
       <span style="flex:1"></span>
-      <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด <span id="wfLostN"></span></button><button data-act="wifiAll" class="live-only">เลือกทั้งหมด</button><button data-act="wifiNone" class="live-only">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiSetup">＋ จับคู่ / ตัวกลาง</button>
+      <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด <span id="wfLostN"></span></button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiSetup">＋ จับคู่ / ตัวกลาง</button>
     </div>
     <div class="wfall" id="wfAll" hidden>
       <div class="wfchips" id="wfChips"></div>
       <div class="wrow" style="margin:0 0 10px"><input type="text" id="wfQ" placeholder="ค้นหาชื่อ / รุ่น / รหัสเครื่อง" autocomplete="off"></div>
-      <div class="wftbl"><table><thead><tr><th>เครื่อง</th><th>สถานะ</th><th>ที่อยู่ (IP:พอร์ต)</th><th>เห็นล่าสุด</th><th>ตำแหน่งล่าสุด (AP · โซน)</th><th></th></tr></thead><tbody id="wfTb"></tbody></table></div>
+      <div class="wftbl"><table><thead><tr><th id="wfThSel" hidden style="width:34px"></th><th>เครื่อง</th><th>สถานะ</th><th>ที่อยู่ (IP:พอร์ต)</th><th>เห็นล่าสุด</th><th>ตำแหน่งล่าสุด (AP · โซน)</th><th></th></tr></thead><tbody id="wfTb"></tbody></table></div>
       <div class="wnote" style="margin-top:8px">"Wi-Fi หลุด" = เครื่องที่เคยต่อผ่าน Wi-Fi บนคอมนี้ แต่ตอนนี้ไม่ได้ต่อ (รีสตาร์ต / Wi-Fi หลุด / Wireless debugging ปิดเอง) · ต้องไปเปิดสวิตช์ที่เครื่องใหม่</div>
     </div>
     <div class="wfstage" id="wfStage">
       <svg class="wfnet" id="wfNet" aria-hidden="true"></svg>
-      <div class="wflist" id="wfList"></div>
-      <div class="wftarget" id="wfTarget"></div>
-      <div class="wfdetail" id="wfDetail"></div>
+      <div class="wfgrid" id="wfList"></div>
+      <div class="wfmid" id="wfTarget"></div>
     </div>
+    <div class="wfpop" id="wfDetail" hidden></div>
     <div class="wfdock" id="wfDock">
       <span class="wpill ok" id="wfScope">-</span>
       <div class="wfstat"><small>รูปที่ส่งแล้ว (success)</small><b id="wfCS">-</b></div>
@@ -1337,7 +1372,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="wfstat w"><small>ยังไม่ส่ง (fail)</small><b id="wfCF">-</b></div>
       <span style="flex:1"></span>
       <button data-act="wifiRefreshNums" title="นับไฟล์ใหม่">🔄</button>
-      <button class="go" data-act="wifiDelSuccess">ลบรูปที่ส่งแล้ว</button><button data-act="wifiDelTrash">ล้างถังขยะ</button><button class="lime" data-act="wifiWhere" title="ถามเครื่องว่าต่อ AP ไหน แล้วส่งไปแผนที่ Tracker">📍 เครื่องอยู่ไหน</button><select id="wfLockMode" title="วิธีล็อก Settings" style="background:#0b1530;color:#e8f4ff;border:1px solid var(--wl);border-radius:10px;padding:6px 8px"><option value="suspend">พัก Settings</option><option value="disable">ล็อกปกติ (ปิด Settings)</option></select><button class="blue" data-act="wifiLock" title="ล็อกออกงานผ่าน Wi-Fi · ปลดได้ทั้งผ่าน Wi-Fi และผ่านสาย USB">🔒 ล็อกแอป</button><button class="lime" data-act="wifiUnlock">🔓 ปลดล็อก</button><button class="red" data-act="wifiDelAll">ลบทั้งหมด</button>
+      <button class="go" data-act="wifiDelSuccess">ลบรูปที่ส่งแล้ว</button><button data-act="wifiDelTrash">ล้างถังขยะ</button><button data-act="wifiAwakeOn" title="จอไม่ดับตอนชาร์จ และ Wi-Fi ไม่หลับ">💡 ค้างจอ</button><button data-act="wifiAwakeOff" title="คืนค่าเดิม">💤 ปล่อยจอ</button><button class="lime" data-act="wifiWhere" title="ถามเครื่องว่าต่อ AP ไหน แล้วส่งไปแผนที่ Tracker">📍 เครื่องอยู่ไหน</button><select id="wfLockMode" class="wfsel" title="วิธีล็อก Settings"><option value="suspend">พัก Settings</option><option value="disable">ล็อกปกติ (ปิด Settings)</option></select><button class="blue" data-act="wifiLock" title="ล็อกออกงานผ่าน Wi-Fi · ปลดได้ทั้งผ่าน Wi-Fi และผ่านสาย USB">🔒 ล็อกแอป</button><button class="lime" data-act="wifiUnlock">🔓 ปลดล็อก</button><button class="red" data-act="wifiDelAll">ลบทั้งหมด</button>
     </div>
     <div class="wwarn" id="wfMsg" hidden></div>
     <details class="wflog" open><summary>บันทึกการทำงาน (Log)</summary><pre id="wfLog"></pre></details>

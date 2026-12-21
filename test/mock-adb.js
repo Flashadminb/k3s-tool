@@ -58,3 +58,5 @@ export async function stopServer() { window.__stopped = (window.__stopped || 0) 
 export async function enableWifiPort(dev) { window.__wport = (window.__wport || 0) + 1; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
 
 export async function wifiAp(dev) { return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "T" }; }
+
+export async function keepAwake(dev, on) { window.__awake = on ? 1 : 0; return on ? { stay: "0", ws: "null" } : null; }

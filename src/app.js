@@ -4,6 +4,7 @@ import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
 import * as ilpw from "./ilpw.js";
+import * as applan from "./applan.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -3715,6 +3716,66 @@ async function trkSave() {
 function trkEditCancel() { trkEdit = false; trkMap = null; trkPaneShow("map"); trkLoad(true); }
 function trkAddZone() { const M = trkMap; if (!M) return; const n = Math.max(0, ...M.zones.map((z) => z.n)) + 1; M.zones.push({ n, name: "", x: 40, y: 40, w: 12, h: 12, door: false, office: false }); trkEditDraw(); }
 
+/* ---- 🗺 AP floor plan: Flash IT says "it is on 21AP14" → type 14 → the spot lights up ---- */
+const apUi = { hit: [], near: [] };
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs, ...kids) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); e.append(...kids); return e; };
+function apPlanDraw() {
+  const svg = $("apSvg"); if (!svg) return;
+  const { APS, PLAN_W, PLAN_H } = applan;
+  const hit = new Set(apUi.hit), near = new Set(apUi.near), pick = hit.size > 0;
+  svg.classList.toggle("pick", pick);
+  const nodes = [sv("rect", { class: "hall", x: 100, y: 14, width: 860, height: 440, rx: 18 })];
+  for (const m of applan.MARKS) nodes.push(sv("g", {}, sv("path", { class: "mka", d: `M${m.x} ${m.y - 26}l16 22h-9v18h-14v-18h-9z` }), sv("text", { class: "mk", x: m.x, y: m.y + 30 }, m.t)));
+  const tags = [];
+  for (const ap of APS) {
+    const on = hit.has(ap.id), nb = near.has(ap.id);
+    const g = sv("g", { class: "ap" + (on ? " hit" : "") + (nb ? " near" : ""), transform: `translate(${ap.x} ${ap.y})`, "data-id": ap.id, role: "button", tabindex: "0", "aria-label": applan.apName(ap) });
+    g.append(sv("circle", { class: "ring", r: 26 }), sv("circle", { class: "c", r: on ? 27 : 20 }), sv("text", { class: "n" }, applan.apDot(ap)));
+    if (ap.label) g.append(sv("text", { class: "nm", y: 40 }, ap.label));
+    g.addEventListener("click", () => apPick([ap.id]));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); apPick([ap.id]); } });
+    nodes.push(g);
+    if (on) {
+      const t = applan.apName(ap).replace("21AP ", "").replace("21", ""), w = Math.max(80, t.length * 14 + 24), up = ap.y > 120;
+      tags.push(sv("g", { class: "tag", transform: `translate(${Math.min(Math.max(ap.x, w / 2 + 4), PLAN_W - w / 2 - 4)} ${up ? ap.y - 58 : ap.y + 62})` }, sv("rect", { x: -w / 2, y: -18, width: w, height: 36, rx: 18 }), sv("text", {}, t)));
+    }
+  }
+  svg.replaceChildren(...nodes, ...tags);
+  $("apChipsAll").replaceChildren(...APS.map((ap) => el("button", { class: (hit.has(ap.id) ? "on " : "") + (ap.label ? "wide" : ""), text: ap.label ? (ap.id === "MEET" ? "ห้องประชุม" : "ออฟฟิศ") : ap.id, title: applan.apName(ap), onclick: () => apPick([ap.id]) })));
+  $("apClear").hidden = !pick && !$("apQ").value;
+  const card = $("apCard");
+  if (!pick) {
+    const q = $("apQ").value.trim();
+    card.replaceChildren(el("div", { class: "apres" }, q
+      ? el("div", { class: "none", text: `ไม่เจอ AP ที่ตรงกับ "${q}" · AP มีเลข 1 ถึง 22 กับห้องประชุม/ออฟฟิศ` })
+      : el("div", { class: "empty" }, "เวลา IT ตอบกลับมาว่าเครื่องอยู่ ", el("b", { text: "AP ไหน" }), el("br"), "พิมพ์เลข AP ในช่องค้นหาด้านบน", el("br"), "จุดนั้นจะสว่างบนผัง บอกว่าอยู่บริเวณไหน")));
+    return;
+  }
+  const list = apUi.hit.map((id) => APS.find((a) => a.id === id));
+  if (list.length > 1) { card.replaceChildren(el("div", { class: "apres" }, el("div", { class: "where", text: `IT บอกมา ${list.length} AP · กดดูทีละตัว` }), el("div", { class: "multi" }, ...list.map((ap) => el("button", { onclick: () => apPick([ap.id]) }, applan.apName(ap), el("small", { text: ap.g })))))); return; }
+  const ap = list[0], nb = applan.nearest(ap, 2);
+  card.replaceChildren(el("div", { class: "apres" },
+    el("div", { class: "tnote", style: "margin:0", text: "เครื่องอยู่ที่" }),
+    el("div", { class: "big", text: applan.apName(ap) }),
+    el("div", { class: "where", text: applan.whereIs(ap) }),
+    ap.note ? el("div", { class: "note", text: ap.note }) : null,
+    el("div", { class: "nb" }, "AP ข้างเคียง:", ...nb.map((n) => el("button", { text: applan.apTitle(n), title: "กดดู " + applan.apName(n), onclick: () => apPick([n.id]) }))),
+    el("div", { class: "tnote", text: "เครื่องอาจอยู่ในวงสัญญาณของ AP นี้ ห่างได้ราว 20-30 เมตร · ไปดูแถวนั้นก่อน ถ้าไม่เจอลอง AP ข้างเคียง" })));
+}
+function apPick(ids) {
+  const aps = ids.map((id) => applan.APS.find((a) => a.id === id)).filter(Boolean);
+  apUi.hit = aps.map((a) => a.id);
+  apUi.near = aps.length === 1 ? applan.nearest(aps[0], 2).map((a) => a.id) : [];
+  if (aps.length === 1) $("apQ").value = applan.apName(aps[0]);
+  apPlanDraw();
+}
+function apSearch() {
+  const q = $("apQ").value, aps = applan.parseAps(q);
+  apUi.hit = aps.map((a) => a.id);
+  apUi.near = aps.length === 1 ? applan.nearest(aps[0], 2).map((a) => a.id) : [];
+  apPlanDraw();
+}
 /* page switching: 🛠 เครื่องมือ ⇄ 📍 Tracker, and the four panes inside Tracker */
 function trkPaneShow(name) {
   if (name === "edit" && auth.me.role !== "admin") name = "map";
@@ -3723,6 +3784,7 @@ function trkPaneShow(name) {
   document.querySelectorAll("#tSub button").forEach((b) => b.classList.toggle("on", b.dataset.ts === name));
   document.querySelectorAll(".tpane").forEach((p) => (p.hidden = p.dataset.tp !== name));
   if (name === "edit") trkEditStart();
+  if (name === "ap") apPlanDraw();
   if (name === "map" || name === "list") trkLoad();
   if (name === "reg") loadCloudDevs().then(trkRegDraw).catch(trkRegDraw);
 }
@@ -4004,7 +4066,7 @@ setInterval(() => {
 setInterval(() => {
   if (!document.body.classList.contains("mode-trk") || trkEdit || document.hidden || auth.me.role === "local") return;
   if (trkPane === "reg") loadCloudDevs().then(trkRegDraw).catch(() => {});
-  else if (trkPane !== "edit") trkLoad(true);
+  else if (trkPane === "map" || trkPane === "list") trkLoad(true);
 }, 60000);
 function trkInit() {
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) setMode(b.dataset.mode); }));
@@ -4025,6 +4087,8 @@ function trkInit() {
   if ($("wfQ")) $("wfQ").addEventListener("input", () => { wifi.q = $("wfQ").value; wifiAllDraw(); });
   $("tListQ").addEventListener("input", () => { trkUi.listQ = $("tListQ").value; trkRender(); });
   if ($("tRegQ")) $("tRegQ").addEventListener("input", () => { trkUi.listQ = $("tRegQ").value; trkRegDraw(); });
+  $("apQ").addEventListener("input", apSearch);
+  $("apClear").addEventListener("click", () => { $("apQ").value = ""; apSearch(); $("apQ").focus(); });
   $("apX").addEventListener("click", () => $("apOv").classList.remove("show"));
   $("apOv").addEventListener("click", (e) => { if (e.target === $("apOv")) $("apOv").classList.remove("show"); });
   document.querySelectorAll("#apChips button").forEach((b) => b.addEventListener("click", () => { b.classList.toggle("on"); $("apOv").classList.toggle("no" + b.dataset.a, !b.classList.contains("on")); }));

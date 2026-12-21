@@ -490,6 +490,43 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transpare
 .ttl .st.f:before{border-color:var(--ok)}.ttl .st.l:before{border-color:var(--bd)}
 .ttl b{display:block;font-size:15px}.ttl small{color:var(--d);font-size:13px}.ttl .tm{float:right;color:var(--m);font-size:14px}
 .tnote{font-size:13px;color:var(--d);margin-top:8px;line-height:1.6}
+/* AP floor plan pane */
+.tbar.one{grid-template-columns:1fr}
+.aplwrap{overflow:auto;border-radius:14px;border:1px solid var(--ln);background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transparent 1px 28px),repeating-linear-gradient(90deg,rgba(150,160,255,.045) 0 1px,transparent 1px 28px),rgba(6,7,20,.8)}
+.aplsvg{display:block;width:100%;min-width:760px;height:auto}
+.aplsvg .hall{fill:rgba(124,200,255,.04);stroke:rgba(124,200,255,.35);stroke-width:2;stroke-dasharray:8 6}
+.aplsvg .mk{fill:rgba(240,171,252,.5);font:600 15px var(--body);text-anchor:middle}
+.aplsvg .mka{fill:rgba(240,171,252,.35)}
+.aplsvg .ap{cursor:pointer;transition:opacity .2s}
+.aplsvg .ap .c{fill:#232a6a;stroke:#b79cff;stroke-width:3}
+.aplsvg .ap .n{fill:#fff;font:700 19px var(--display);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.aplsvg .ap .nm{fill:var(--m);font:600 14px var(--body);text-anchor:middle;pointer-events:none}
+.aplsvg .ap:hover .c{stroke:var(--cy)}
+.aplsvg.pick .ap:not(.hit){opacity:.4}
+.aplsvg .ap.hit .c{fill:#0f3d37;stroke:var(--ok);stroke-width:4}
+.aplsvg .ap.hit .n{font-size:24px}
+.aplsvg .ap .ring{fill:none;stroke:var(--ok);stroke-width:3;opacity:0}
+.aplsvg .ap.hit .ring{animation:apring 1.5s ease-out infinite}
+.aplsvg .ap.near .c{stroke:var(--wn);stroke-width:3.5;stroke-dasharray:5 3}
+.aplsvg.pick .ap.near{opacity:.85}
+.aplsvg .tag rect{fill:var(--ok)}.aplsvg .tag text{fill:#03201b;font:700 20px var(--display);text-anchor:middle;dominant-baseline:central}
+@keyframes apring{0%{r:26;opacity:.9}100%{r:62;opacity:0}}
+.apres{text-align:center}
+.apres .big{font:700 40px/1.1 var(--display);color:var(--ok);letter-spacing:.02em;margin:2px 0 6px}
+.apres .where{font-size:18px;font-weight:600}
+.apres .note{color:var(--m);font-size:15px;margin-top:4px}
+.apres .nb{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap;color:var(--d);font-size:14px;align-items:center}
+.apres .nb button{padding:4px 12px;border-radius:999px;border:1px dashed rgba(252,211,77,.55);background:none;color:var(--wn);font:600 15px var(--body);cursor:pointer}
+.apres .none{color:var(--wn);font-size:16px}
+.apres .multi{display:grid;gap:6px;margin-top:10px;text-align:left}
+.apres .multi button{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:12px;background:rgba(94,234,212,.08);border:1px solid rgba(94,234,212,.35);color:var(--t);font:600 16px var(--body);cursor:pointer;text-align:left}
+.apres .multi small{margin-left:auto;color:var(--d);font-weight:400}
+.apres .empty{color:var(--m);font-size:16px;line-height:1.7}
+.apchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px}
+.apchips button{padding:9px 0;border-radius:10px;border:1px solid var(--ln2);background:var(--p2);color:var(--t);font:700 17px var(--display);cursor:pointer}
+.apchips button.wide{grid-column:span 2;font:600 14px var(--body)}
+.apchips button:hover{border-color:var(--cy)}
+.apchips button.on{border-color:var(--ok);background:rgba(94,234,212,.2);color:#bff5ea}
 /* list pane */
 .tlist .tfilt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
 .tlist input[type=search]{flex:1;min-width:160px;background:var(--p2);border:1px solid var(--ln2);border-radius:12px;color:var(--t);padding:8px 12px;font:16px var(--body)}
@@ -531,7 +568,7 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transpare
 .tapr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--ln);margin-bottom:5px;cursor:pointer;color:var(--t);font:400 14px var(--body)}
 .tapr.on,.tapr:hover{border-color:var(--vi)}.tapr i{width:10px;height:10px;border-radius:3px;background:var(--vi)}.tapr.off i{background:var(--bd)}
 .tapr small{display:block;color:var(--d);font:12px ui-monospace,monospace}.tapr em{font-style:normal;font-size:13px;color:var(--ok)}.tapr.off em{color:var(--bd)}
-@media (max-width:980px){.tmain{grid-template-columns:1fr}.tbar{grid-template-columns:1fr}.tkpis{overflow:auto}.tkpi{flex:1}.tsb{grid-template-columns:1fr;overflow:auto}.tsmap{border-right:0;border-bottom:1px solid var(--ln);overflow:visible}.tsl{overflow:visible}.tov{padding:0}.tsheet{border-radius:0}.tlist{overflow:auto}.tlist table{min-width:640px}}
+@media (max-width:980px){.tapl .tmain{display:flex;flex-direction:column}.tapl .tside{display:contents}.tapl #apCard{order:-1}.tmain{grid-template-columns:1fr}.tbar{grid-template-columns:1fr}.tkpis{overflow:auto}.tkpi{flex:1}.tsb{grid-template-columns:1fr;overflow:auto}.tsmap{border-right:0;border-bottom:1px solid var(--ln);overflow:visible}.tsl{overflow:visible}.tov{padding:0}.tsheet{border-radius:0}.tlist{overflow:auto}.tlist table{min-width:640px}}
 @media (max-width:600px){.tz .tn{font-size:10px;left:4px;top:3px}.tz .tc{font-size:10px;padding:0 4px;min-width:18px;right:3px;top:3px}.tdot{width:5px;height:5px}.tz .td{gap:2px;left:4px;bottom:4px}.tmh h2{display:none}.modesw button{padding:6px 10px;font-size:14px}.tzchips{grid-template-columns:1fr 1fr}}
 
 
@@ -1316,7 +1353,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   </div></section>
 
   <section id="trkApp" aria-label="IDATA Tracker"><div class="trk">
-    <nav class="tsub" id="tSub"><button data-ts="reg" class="on">📋 รายชื่อเครื่อง</button><button data-ts="map" hidden>🗺 แผนที่</button><button data-ts="list" hidden>📊 ติดตามแอป</button><button data-ts="install" hidden>📲 ลงแอป</button><button data-ts="edit" class="admin-only" hidden>✏️ โซน / AP</button></nav>
+    <nav class="tsub" id="tSub"><button data-ts="reg" class="on">📋 รายชื่อเครื่อง</button><button data-ts="ap">🗺 แผนที่ AP</button><button data-ts="map" hidden>🗺 แผนที่</button><button data-ts="list" hidden>📊 ติดตามแอป</button><button data-ts="install" hidden>📲 ลงแอป</button><button data-ts="edit" class="admin-only" hidden>✏️ โซน / AP</button></nav>
 
     <div class="tpane tlist" data-tp="reg"><div class="tcard">
       <div class="tmh"><h2>รายชื่อเครื่อง + MAC Wi-Fi</h2><div class="tchips"><button data-act="trkRegCopy">📋 คัดลอกทั้งหมด</button><button data-act="trkRegCsv">⬇ CSV</button></div></div>
@@ -1324,6 +1361,23 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="tblwrap"><table><thead><tr><th>เครื่อง</th><th>MAC Wi-Fi</th><th>อ่าน MAC / เห็นล่าสุด</th><th>ต่อล่าสุดโดย</th><th></th></tr></thead><tbody id="trkReg"></tbody></table></div>
       <div class="tnote">เครื่องที่เคยเสียบคอมในฮับ · MAC อ่านตอนเสียบสาย เอาไปให้ Flash IT ค้นในระบบ Wi-Fi ว่าเครื่องเกาะ AP ไหน · เครื่องที่ยังไม่มี MAC ให้เอามาเสียบที่โต๊ะสักครั้ง</div>
     </div></div>
+
+    <div class="tpane tapl" data-tp="ap" hidden>
+      <div class="tbar one">
+        <label class="tsearch">🔍<input id="apQ" type="search" name="ap-find" placeholder="IT บอกว่าอยู่ AP ไหน? พิมพ์เลข เช่น 14 หรือวางข้อความจาก IT" autocomplete="off" aria-label="ค้นหา AP"></label>
+      </div>
+      <div class="tmain">
+        <section class="tcard">
+          <div class="tmh"><h2>ผัง AP ฮับ BPL ฝั่ง 21</h2><div class="tchips"><button id="apClear" hidden>✕ ล้าง</button></div></div>
+          <div class="aplwrap"><svg class="aplsvg" id="apSvg" viewBox="0 0 980 540" role="img" aria-label="ผังตำแหน่ง AP"></svg></div>
+          <div class="tnote">ผังคร่าวๆ ไม่ตรงสเกล วาดตามแผนที่ AP ของ IT · กดที่จุดหรือที่เลขด้านขวาก็ได้</div>
+        </section>
+        <aside class="tside">
+          <div class="tcard" id="apCard"></div>
+          <div class="tcard"><h3>ทุก AP <small>กดเลือก</small></h3><div class="apchips" id="apChipsAll"></div></div>
+        </aside>
+      </div>
+    </div>
 
     <div class="tpane" data-tp="map" hidden>
       <div class="tbar">

@@ -312,7 +312,7 @@ try {
   process.env.NODE_PATH = execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
   require("module").Module._initPaths();
   const { chromium } = require("playwright");
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] });   // the cartoon hub needs WebGL
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.addCookies([{ name: "idt", value: owner2.slice(4), url: base }]);
   const page = await ctx.newPage();
@@ -467,6 +467,36 @@ try {
   ok((await rep(tk)).status === 401, "a cancelled computer can no longer report");
   // status centre: problems pinned on top, the rest turns page by page, the picked device blinks on the small map
   await page.click("#modeSw button[data-mode=wall]");
+  // the usual look: every device is a cartoon animal
+  await page.waitForSelector("#wToon .nm[data-s]", { state: "attached", timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector('#wToon .nm[data-s="M3"]').style.opacity === "1", null, { timeout: 20000 });
+  const tn = await page.evaluate(() => ({ n: document.querySelectorAll("#wToon .nm[data-s]").length, zones: [...document.querySelectorAll("#wToon .zn")].map((e) => e.textContent).join(), aps: [...document.querySelectorAll("#wToon .ap")].map((e) => e.textContent).join(), lost: document.querySelector('#wToon .nm[data-s="M3"]').textContent, dots: getComputedStyle(document.querySelector(".wdots")).display, pin: [...document.querySelectorAll("#wT1 tr[data-s]")].slice(0, 2).map((x) => x.dataset.s).sort().join(), all: document.getElementById("wallApp").textContent }));
+  ok(tn.n === 24 && tn.zones.includes("5,12") && /21AP9\d+/.test(tn.aps) && tn.lost.includes("หลุดที่ประตูรถ") && tn.dots === "none", "cartoon hub: every device, the owner's zones and access points " + JSON.stringify([tn.n, tn.zones, tn.aps, tn.lost]));
+  ok(tn.pin === "M2,M3" && !/null|undefined|NaN/.test(tn.all), "problems stay pinned beside it");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-toon.png", timeout: 60000 });
+  await page.evaluate(() => document.querySelector('#wT1 tr[data-s="M2"]').click());
+  ok(await page.evaluate(() => document.getElementById("wNow").textContent.includes("น่าจะแบตหมด") && document.getElementById("wClr").textContent.includes("1 เครื่อง") && localStorage.getItem("wallSel") === "M2" && document.body.classList.contains("mode-wall")), "a click looks closer at one device and stays on this page");
+  if (process.env.SHOT) { await page.waitForTimeout(4000); await page.screenshot({ path: process.env.SHOT + "-toon1.png", timeout: 60000 }); }
+  await page.evaluate(() => document.getElementById("wClr").click());
+  const find = (t) => page.evaluate((v) => { const q = document.getElementById("wQ"); q.value = v; q.dispatchEvent(new Event("input")); return [document.querySelectorAll("#wallApp tr[data-s]").length, document.getElementById("wPg").textContent, document.getElementById("wNone").hidden]; }, t);
+  const f1 = await find("21ap14"), f2 = await find("BULK3"), f3 = await find("ไม่มีแน่"); await find("");
+  ok(f1[0] >= 2 && f2[0] === 1 && f3[0] === 0 && f3[2] === false && (await page.isHidden("#wNow")), "search by access point, by serial number, and nothing found " + JSON.stringify([f1, f2, f3]));
+  await page.evaluate(() => { document.getElementById("wHelp").open = true; }); await page.waitForSelector("#wPose figure", { timeout: 15000 });
+  ok((await page.$$("#wPose figure")).length === 12, "the sheet explains 12 poses");
+  if (process.env.SHOT) await page.locator("#wHelp").screenshot({ path: process.env.SHOT + "-toonhelp.png", timeout: 60000 });
+  await page.evaluate(() => { document.getElementById("wHelp").open = false; });
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= 392), "cartoon hub fits a phone");
+  if (process.env.SHOT) { await page.waitForTimeout(1500); await page.screenshot({ path: process.env.SHOT + "-toonphone.png", timeout: 60000 }); }
+  // the switch to the plain dots, remembered on this computer
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => document.querySelector('#wView [data-v="dots"]').click());
+  ok(await page.evaluate(() => localStorage.getItem("wallView") === "dots" && !document.body.classList.contains("wall-toon")) && !(await page.isVisible("#wToon")) && (await page.isVisible("#wMap")), "one button changes to the plain dots");
+  // a computer that cannot draw 3D gets the dots by itself, and its choice is not overwritten
+  const p2 = await ctx.newPage(); await p2.addInitScript(() => { localStorage.setItem("wallView", "toon"); const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
+  await p2.goto(base + "/#status"); await p2.waitForSelector("#wBroke:not([hidden])", { timeout: 20000 });
+  ok((await p2.isVisible("#wMap .wd")) && (await p2.evaluate(() => localStorage.getItem("wallView") === "toon" && !document.body.classList.contains("wall-toon"))), "without 3D the page falls back to the dots and says so");
+  await p2.close(); await page.evaluate(() => localStorage.setItem("wallView", "dots"));
   await page.waitForSelector("#wT1 tr[data-s]", { timeout: 10000 });
   const wl = await page.evaluate(() => ({ pin: [...document.querySelectorAll("#wT1 tr[data-s]")].map((x) => x.dataset.s), rest: document.querySelectorAll("#wT2 tr[data-s]").length, sum: document.getElementById("wSum").textContent, t: document.getElementById("wT1").textContent, pick: document.querySelectorAll("#wMap .wd.pick").length, red: document.querySelectorAll("#wMap .wd.bad").length, fib: document.querySelectorAll("#wFib path").length, all: document.getElementById("wallApp").textContent, y: document.documentElement.scrollHeight - innerHeight, pg: document.getElementById("wPg").textContent }));
   ok(wl.pin.slice(0, 2).sort().join() === "M2,M3" && /24\D+22\D+0\D+2/.test(wl.sum) && wl.rest >= 6, "status centre: lost devices pinned on top, totals add up " + JSON.stringify([wl.pin, wl.sum, wl.rest]));

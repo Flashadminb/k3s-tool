@@ -4,3 +4,4 @@ dist/preview.html
 site/
 wrangler.deploy.toml
 .wrangler/
+dist/toon.js

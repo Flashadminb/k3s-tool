@@ -1,5 +1,9 @@
 // The status centre (docs/ideas/web-tidy.md): small map + every device in one table, turning by itself, for a screen that
 // stays on. Read only. The data is what monitor.js already loads (GET /api/mon); app.js hands over the names and the map.
+// Two looks (docs/ideas/status-map.md): the cartoon hub (src/toon.js, the usual one, loaded when first needed) and the plain dots.
+const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+let view = mem("wallView") === "dots" ? "dots" : "toon", TOON = null, loading = false, broken = "", animal = (m) => m, query = "", names = mem("wallNames") || "bad", saver = mem("wallSaver") === "1", sel = new Set((mem("wallSel") || "").split("\n").filter(Boolean)), slowN = 0;
+const isToon = () => view === "toon" && !broken;
 let X = null, D = [], page = 0, cur = 0, hold = false, tick = 0, spotS = "", size = 10;
 const $ = (id) => document.getElementById(id);
 const on = () => document.body.classList.contains("mode-wall");
@@ -31,27 +35,46 @@ function rowOf(d, data) {
     if (d.fl) say(0, "", `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.`);
   }
   if (d.w.includes("full")) say(0, "full", "พื้นที่ใกล้เต็ม");
-  return { d, s, z, i, rank, w: w.join(" · ") || (s === "unk" ? "ตัวกลางเงียบ" : "ปกติ"), name: X.nameOf(d) === d.m ? d.m + " · " + d.s.slice(-6) : X.nameOf(d), t: d.t ? dur(data.now - d.t) : "-" };
+  return { d, s, z, i, rank, ap: (d.a && X.apOf(d.a)) || "", w: w.join(" · ") || (s === "unk" ? "ตัวกลางเงียบ" : "ปกติ"), name: X.nameOf(d) === d.m ? d.m + " · " + d.s.slice(-6) : X.nameOf(d), t: d.t ? dur(data.now - d.t) : "-" };
 }
 
-function pages() { const l = D.filter((r) => !r.pin); return Math.max(1, Math.ceil(l.length / size)); }
+/** what the animal of this device does, and its colour group. The most serious thing wins */
+function mood(r) {
+  const { d, s, i } = r;
+  if (s === "unk") return ["off", "off"];
+  if (s === "bad") return [i.includes("low") ? "flat" : i.includes("truck") ? "truck" : "gone", "bad"];
+  if (s === "off") return ["off", "off"];
+  const k = i.includes("appx") ? "app" : i.includes("hot") ? "hot" : i.includes("low") ? "low" : i.includes("job") ? "job" : i.includes("full") ? "full" : d.fl ? "flap" : i.includes("chg") ? "chg" : "ok";
+  return [k, ["app", "hot", "low", "full", "flap"].includes(k) ? "am" : "ok"];
+}
+const POSES = [["ok", "ปกติ", "เดินเล่นในโซน"], ["run", "ย้ายโซน", "เดินหรือวิ่งไปโซนใหม่"], ["chg", "กำลังชาร์จ", "ออร่าสายฟ้าบนหัว"], ["job", "กำลังลงแอป", "ของขวัญลอยลงมา"], ["flap", "หลุดๆ ติดๆ", "มึน ดาวหมุน"], ["low", "แบตใกล้หมด", "เดินหมดแรง แล้วนั่งพัก"],
+  ["hot", "เครื่องร้อน", "ไฟลุกท่วมตัว"], ["full", "พื้นที่ใกล้เต็ม", "แบกกล่องล้นหัว"], ["app", "แอปแปลก", "เอเลี่ยนเกาะหัว"], ["off", "เพิ่งดับ", "หลับ รอดูก่อน"], ["flat", "น่าจะแบตหมด", "สลบอยู่กับพื้น"], ["gone", "หายเกินกำหนด", "กลายเป็นผี"]];
+const hit = (r) => { if (!query) return true; const m = query.match(/^(?:โซน|zone)\s*(\d+)$/); return m ? !!r.z && r.z.n === +m[1] : [r.name, r.d.s, r.d.m, r.ap, r.z ? "โซน " + r.z.n + " " + (r.z.name || "") : "ไม่รู้โซน", STATE[r.s], r.w].join(" ").toLowerCase().includes(query); };
+const shown = () => D.filter(hit);
+
+function pages() { const l = shown().filter((r) => !r.pin); return Math.max(1, Math.ceil(l.length / size)); }
 function trOf(r) {
   const el = X.el, b = r.d.b;
+  if (isToon()) {
+    const [, g] = mood(r), tr = el("tr", { onclick: () => pick(r.d.s), title: "กดเพื่อซูมไปหา" }, el("td", {}, r.name, el("small", { text: r.name.startsWith(r.d.m || "-") ? r.d.s.slice(-6) : r.d.m || "" })), el("td", {}, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", el("small", { text: r.ap || "-" })), el("td", { class: "wtx " + g, text: r.w, title: r.w }));
+    tr.dataset.s = r.d.s; tr.classList.toggle("sel", sel.has(r.d.s)); return tr;
+  }
   const tr = el("tr", { onclick: () => X.open(r.d.s), title: "กดเพื่อดูบนแผนที่" }, el("td", {}, r.name, el("small", { text: r.d.m && r.name.startsWith(r.d.m) ? "" : r.d.m })), el("td", {}, el("span", { class: "wls " + r.s, text: STATE[r.s] })),
     el("td", {}, b == null ? "-" : el("span", { class: "wbt" }, el("span", {}, el("i", { class: b < 15 ? "bad" : "", style: "width:" + b + "%" })), b + "%")),
     el("td", { text: r.z ? "โซน " + r.z.n : "-" }), el("td", {}, el("span", { class: "wic" }, ...r.i.map(icon))), el("td", { text: r.w, title: r.w }), el("td", { class: "mu", text: r.t }));
   tr.dataset.s = r.d.s; return tr;
 }
-const cols = () => X.el("colgroup", {}, ...[21, 12, 13, 10, 12, 21, 11].map((w) => X.el("col", { style: "width:" + w + "%" })));
+const cols = () => X.el("colgroup", {}, ...(isToon() ? [33, 24, 43] : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
 function tables() {
-  const el = X.el, pin = D.filter((r) => r.pin), rest = D.filter((r) => !r.pin);
+  const el = X.el, all = shown(), pin = all.filter((r) => r.pin), rest = all.filter((r) => !r.pin), toon = isToon();
   // as many rows as the screen holds, so a screen on the wall never needs scrolling
-  size = Math.max(6, Math.min(16, Math.floor((innerHeight - 400 - pin.length * 43) / 43)));
+  size = Math.max(6, Math.min(16, Math.floor((innerHeight - (toon ? 372 + ($("wNow").hidden ? 0 : $("wNow").offsetHeight + 12) : 456) - pin.length * 43) / 43)));
   page %= pages();
   $("wNeed").hidden = !pin.length;
-  $("wT1").replaceChildren(cols(), el("tr", {}, ...["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"].map((t) => el("th", { text: t }))), ...pin.map(trOf));
+  $("wT1").replaceChildren(cols(), toon ? "" : el("tr", {}, ...["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"].map((t) => el("th", { text: t }))), ...pin.map(trOf));
   $("wT2").replaceChildren(cols(), ...rest.slice(page * size, page * size + size).map(trOf));
-  $("wPg").textContent = pages() > 1 ? `หน้า ${page + 1} จาก ${pages()} · หมุนเองทุก 8 วินาที เอาเมาส์วางเพื่อหยุด` : rest.length + " เครื่อง";
+  $("wAll").textContent = query ? "ค้นเจอ" : "ทุกเครื่อง"; $("wNone").hidden = !!all.length;
+  $("wPg").textContent = toon ? (pages() > 1 ? `หน้า ${page + 1}/${pages()} ›` : all.length + " เครื่อง") : pages() > 1 ? `หน้า ${page + 1} จาก ${pages()} · หมุนเองทุก 8 วินาที เอาเมาส์วางเพื่อหยุด` : rest.length + " เครื่อง";
 }
 function map() {
   const box = $("wMap"), el = X.el, M = X.map();
@@ -63,18 +86,58 @@ function map() {
     if (!l.length) continue;
     // an even grid that always fits its zone: the dots move closer together when it fills up
     const step = Math.min(15, Math.max(4, Math.sqrt(Math.max(1, w * Math.max(h, 8)) / l.length))), n = Math.max(1, Math.floor(w / step));
-    l.forEach((r, i) => { const dot = el("i", { class: "wd " + r.s, title: r.name, style: `left:calc(${z.x}% + ${8 + (i % n) * step}px);top:calc(${z.y}% + ${25 + Math.floor(i / n) * step}px)`, onclick: () => X.open(r.d.s) }); dot.dataset.s = r.d.s; box.append(dot); });
+    l.forEach((r, i) => { const dot = el("i", { class: "wd " + r.s, title: r.name + (r.ap ? " · " + r.ap : ""), style: `left:calc(${z.x}% + ${8 + (i % n) * step}px);top:calc(${z.y}% + ${25 + Math.floor(i / n) * step}px)`, onclick: () => X.open(r.d.s) }); dot.dataset.s = r.d.s; dot.classList.toggle("dim", !hit(r)); box.append(dot); });
   }
 }
+/* ---------- the cartoon hub ---------- */
+async function toonLoad() {
+  if (TOON || loading) return; loading = true;
+  try {
+    const mod = await import(new URL("toon.js", location.href).href);
+    TOON = mod.start($("wToon"), { on: () => on() && isToon(), pick, none: () => { if (sel.size) { sel.clear(); picked(); } }, speed });
+    animal = mod.animal; TOON.saver(saver); TOON.names(names); TOON.select(sel); broken = ""; if ($("wHelp").open) TOON.legend($("wPose"), POSES);
+  } catch (e) { broken = "คอมนี้เปิดแบบการ์ตูนไม่ได้ เลยแสดงแบบจุดแทน"; }
+  loading = false; draw();
+}
+function toonDraw() {
+  if (!TOON) { toonLoad(); return; }
+  const gone = [...sel].filter((s) => !D.some((r) => r.d.s === s)); if (gone.length) { gone.forEach((s) => sel.delete(s)); TOON.select(sel); }
+  TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap }; }), X.map().zones, X.aps());
+  TOON.find(query ? new Set(shown().map((r) => r.d.s)) : null);
+}
+/** a slow computer gets a hint, never a sudden change of look */
+function speed(f) { slowN = !saver && f < 12 ? slowN + 1 : 0; $("wSlow").hidden = slowN < 3; }
+function pick(s) { if (!sel.delete(s)) sel.add(s); picked(); }
+function picked() { mem("wallSel", [...sel].join("\n")); if (TOON) TOON.select(sel); card(); tables(); spot(spotS); }
+/** the device that is looked at: one card above the table */
+function card() {
+  const el = X.el, r = isToon() && sel.size ? D.find((x) => x.d.s === [...sel].pop()) : null, box = $("wNow");
+  $("wClr").hidden = !isToon() || !sel.size; $("wClr").textContent = `เลือก ${sel.size} เครื่อง · ดูทั้งหมด`;
+  box.hidden = !r; if (!r) return;
+  const b = r.d.b;
+  box.replaceChildren(el("h3", {}, r.name, el("small", { text: [r.d.m, animal(r.d.m), r.d.s.slice(-6)].filter(Boolean).join(" · ") })), el("p", { class: "wtx " + mood(r)[1], text: r.w }), el("p", { text: [r.z ? "โซน " + r.z.n + (r.z.name ? " " + r.z.name : "") : "ไม่รู้โซน", r.ap, r.d.h != null ? r.d.h + "°" : "", "ข้อมูล " + r.t].filter(Boolean).join(" · ") }),
+    b == null ? "" : el("div", { class: "wbig" }, el("u", {}, el("i", { class: b < 15 ? "bad" : "", style: "width:" + b + "%" })), b + "%"), el("button", { text: "ดูใน Tracker ›", onclick: () => X.open(r.d.s) }));
+}
+function tools() {
+  const toon = isToon();
+  document.body.classList.toggle("wall-toon", toon);
+  document.querySelectorAll("#wView button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.v === "toon") === toon)));
+  document.querySelectorAll("#wNames button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.n === names)));
+  $("wSaver").setAttribute("aria-pressed", String(saver)); $("wSaver").textContent = "โหมดประหยัด: " + (saver ? "เปิด" : "ปิด");
+  $("wNames").hidden = $("wSaver").hidden = $("wHelp").hidden = !toon; $("wBroke").hidden = !broken; $("wBroke").textContent = broken;
+  if (!toon) $("wSlow").hidden = true;
+}
+
 /** one row at a time: its dot blinks yellow and the fibre runs from the dot to the row */
 function spot(serial) {
   const rows = [...document.querySelectorAll("#wallApp tr[data-s]")], fib = $("wFib");
   fib.replaceChildren();
-  if (!rows.length) { $("wWho").textContent = ""; return; }
+  if (!rows.length) { $("wWho").textContent = ""; if (TOON) TOON.spot(""); return; }
   const row = rows.find((r) => r.dataset.s === serial) || rows[cur % rows.length], r = D.find((x) => x.d.s === row.dataset.s);
   spotS = row.dataset.s;
   rows.forEach((x) => x.classList.toggle("hot", x === row));
   document.querySelectorAll("#wMap .wd").forEach((x) => x.classList.toggle("pick", x.dataset.s === spotS));
+  if (isToon()) { if (TOON) TOON.spot(hold ? spotS : sel.size ? "" : spotS); return; }
   $("wWho").textContent = r.name + (r.z ? " อยู่โซน " + r.z.n : " ยังไม่รู้โซน");
   const dot = document.querySelector("#wMap .wd.pick"), cen = $("wCen").getBoundingClientRect(), a = dot && dot.getBoundingClientRect(), b = row.getBoundingClientRect(), m0 = $("wMap").getBoundingClientRect();
   if (!dot || b.left < m0.right) return;      // unknown place, or one column on a phone
@@ -88,7 +151,8 @@ export function draw() {
   if (!X || !on()) return;
   const data = X.data(), el = X.el;
   $("wMsg").hidden = !!(data && data.at && data.devs.length);
-  $("wCen").hidden = !$("wMsg").hidden; $("wSum").hidden = !$("wMsg").hidden;
+  tools();
+  $("wCen").hidden = $("wTool").hidden = $("wSum").hidden = !$("wMsg").hidden; if ($("wCen").hidden) $("wHelp").hidden = true;
   if (!$("wMsg").hidden) { $("wMsg").textContent = X.err() ? "โหลดไม่ได้: " + X.err() : !data ? "กำลังโหลด…" : "ยังไม่มีข้อมูล · ต้องเปิดตัวกลางที่คอมหลัก แล้วเพิ่มเครื่องที่หน้าไร้สาย"; return; }
   D = data.devs.map((d) => rowOf(d, data));
   const seen = { off: 1, unk: 2, on: 3 };
@@ -97,8 +161,10 @@ export function draw() {
   const n = (s) => D.filter((r) => r.s === s).length, big = (v, t, c) => el("div", { class: c }, el("b", { text: String(v) }), " " + t), C = [["on", n("on"), "ต่ออยู่"], ["off", n("off"), "เพิ่งดับ"], ["bad", n("bad"), "หายเกินกำหนด"], ["unk", n("unk"), "ไม่รู้"]].filter(([k, v]) => v || k !== "unk");
   $("wSum").replaceChildren(big(D.length, "เครื่อง", ""), ...C.map(([k, v, t]) => big(v, t, k)), el("div", { class: "wbar" }, ...C.filter(([, v]) => v).map(([k, v]) => el("i", { class: k, style: "flex:" + v }))),
     el("small", { text: "ข้อมูลล่าสุด " + new Date(data.at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) }));
-  tables(); map(); spot(spotS);
+  if (isToon()) toonDraw(); else map();
+  card(); tables(); spot(spotS);
 }
+function look(v) { if (v === "toon") broken = ""; view = v; mem("wallView", v); slowN = 0; page = 0; draw(); }
 export function open() { cur = 0; page = 0; tick = 0; spotS = ""; draw(); X.load(); }
 export function initWall(deps) {
   X = deps;
@@ -106,11 +172,18 @@ export function initWall(deps) {
   $("wLeg").replaceChildren(...Object.keys(SIGN).map((k) => X.el("span", {}, icon(k), SIGN[k][2])));
   $("wCen").addEventListener("mouseover", (e) => { const tr = e.target.closest("tr[data-s]"); hold = !!e.target.closest("table"); if (tr && tr.dataset.s !== spotS) spot(tr.dataset.s); });
   $("wCen").addEventListener("mouseleave", () => { hold = false; });
+  $("wView").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) look(b.dataset.v); });
+  $("wNames").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; names = b.dataset.n; mem("wallNames", names); if (TOON) TOON.names(names); tools(); });
+  $("wSaver").addEventListener("click", () => { saver = !saver; mem("wallSaver", saver ? "1" : "0"); slowN = 0; $("wSlow").hidden = true; if (TOON) TOON.saver(saver); tools(); });
+  $("wClr").addEventListener("click", () => { sel.clear(); picked(); });
+  $("wQ").addEventListener("input", () => { query = $("wQ").value.trim().toLowerCase(); page = 0; draw(); });
+  $("wPg").addEventListener("click", () => { if (pages() > 1) { page = (page + 1) % pages(); tick = 1; tables(); spot(); } });
+  $("wHelp").addEventListener("toggle", () => { if ($("wHelp").open && TOON) TOON.legend($("wPose"), POSES); });
   addEventListener("resize", () => { if (on()) draw(); });
   setInterval(() => {
     if (!on() || document.hidden) return;
     if (++tick % 15 === 0) X.load();       // every 30 s
-    if (hold || !D.length) return;
+    if (hold || !D.length || query) return;
     cur++;
     if (tick % 4 === 0 && pages() > 1) { page = (page + 1) % pages(); tables(); }
     spot();

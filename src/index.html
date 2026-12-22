@@ -476,6 +476,24 @@ body.mode-wall .modesw button[data-mode=wall].on{background:#12324a;color:#fff}b
 .wbt{display:inline-flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums}.wbt span{width:26px;height:13px;border:1.5px solid var(--m2);border-radius:4px;padding:1.5px;display:block}.wbt i{display:block;height:100%;border-radius:1.5px;background:var(--on)}.wbt i.bad{background:var(--bad)}
 .dl{animation:wdl 1.2s infinite}@keyframes wdl{50%{transform:translateY(3px)}}
 @media (max-width:1100px){.wcen{grid-template-columns:minmax(0,1fr)}#wFib{display:none}.wtw{overflow-x:auto}.wtw table{min-width:720px}.wleg{grid-template-columns:repeat(2,auto)}}
+.wtool{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.wtool[hidden],.wtool [hidden],.wnow[hidden],.whelp[hidden]{display:none}#wallApp button{min-height:0}
+.wseg{display:flex;align-items:center;padding:3px;border-radius:13px;background:#0a1424;border:1px solid var(--l2)}.wseg span{padding:0 4px 0 11px;color:var(--m2);font-size:14px}.wseg button,.wbtn{border:0;background:none;color:inherit;font:500 14.5px var(--body);padding:7px 13px;border-radius:10px;cursor:pointer}.wseg button[aria-pressed=true]{background:#1d4a68;color:#fff;font-weight:600}.wbtn{background:#0a1424;border:1px solid var(--l2);border-radius:13px;padding:9px 14px}
+.wfind{display:flex;gap:9px;align-items:center;flex:1 1 240px;max-width:420px;height:42px;padding:0 13px;border-radius:13px;background:#0a1424;border:1px solid var(--l2)}.wfind:focus-within{border-color:var(--on)}.wfind .wi{color:var(--m2)}.wfind input{flex:1;min-width:0;min-height:0;border:0;outline:0;background:none;color:inherit;font:16px var(--body);padding:0;box-shadow:none}.wfind input::placeholder{color:var(--m2);opacity:1}
+.whint{color:var(--pick);font-size:14.5px}.wd.dim{opacity:.15}#wPg{cursor:pointer}.wtoon,.wnow{display:none}
+/* the cartoon look: daylight instead of space, and the moving sky behind the page rests */
+body.wall-toon.mode-wall{background:#fff8ea}body.wall-toon.mode-wall #sky{display:none!important}body.wall-toon.mode-wall .brand{color:#3b2c20}body.wall-toon.mode-wall .brand small,body.wall-toon.mode-wall #who{color:#75614f}body.wall-toon.mode-wall #who button{background:#fff;color:#3b2c20;border:1px solid #ecdcc0}
+body.wall-toon #wallApp{--on:#137a5b;--off:#5d6b7c;--bad:#c4202f;--pick:#a85400;--m2:#75614f;--l2:#ecdcc0;color:#3b2c20}body.wall-toon #wallApp .am{color:#a85400}body.wall-toon #wallApp .ok{color:#137a5b}
+body.wall-toon .wdots,body.wall-toon #wFib{display:none}body.wall-toon .wcen{grid-template-columns:minmax(0,1fr) 420px}body.wall-toon .wlist{background:none;border:0;padding:0}body.wall-toon .wcap h2{color:#3b2c20}body.wall-toon .wcap h2.bad{color:var(--bad)}body.wall-toon .wcap{margin-bottom:4px}
+body.wall-toon .wseg,body.wall-toon .wbtn,body.wall-toon .wfind{background:#fff}body.wall-toon .wseg button[aria-pressed=true]{background:#ffc93c;color:#3b2c20}body.wall-toon .wbtn[aria-pressed=true]{background:#d6efce}
+.wall-toon .wtw td{height:43px;border-color:#ecdcc0;padding:0 6px;line-height:1.2}.wall-toon .wtw td small{display:block;margin:0;font-size:12.5px;line-height:1.15}.wall-toon .wtw tr:hover td{background:#fff1cf}.wall-toon .wtw tr.hot td{background:#fff1cf}.wall-toon .wtw tr.sel td{background:#ffe08a}.wall-toon td.wtx{font-weight:600}
+.wall-toon .wtoon{display:block;position:relative;height:calc(100vh - 306px);min-height:440px;border-radius:20px;overflow:hidden;background:#a9d487}.wtoon canvas{width:100%;height:100%;display:block}.wover{position:absolute;inset:0;overflow:hidden;pointer-events:none}.wover>div{position:absolute;left:0;top:0;white-space:nowrap;transition:opacity .2s;will-change:transform}
+.wover .ap{background:#fffdf6;color:#3b2c20;border-radius:8px;padding:0 7px;font-size:12px;line-height:18px;font-weight:600}.wover .ap b{background:#177d6d;color:#fff;border-radius:6px;padding:0 5px;margin:0 -4px 0 5px}.wover .ap.no{background:rgba(255,253,246,.62);color:#5f4f40}.wover .zn{font-weight:800;font-size:19px;color:#5b4632;text-shadow:0 0 4px #fff,0 0 4px #fff}
+.wover .nm{background:#fff;border-radius:11px;padding:3px 9px;text-align:center;line-height:1.15;box-shadow:0 2px 5px rgba(80,50,10,.25);cursor:pointer;pointer-events:auto;max-width:180px}.wover .nm b{display:block;font-size:13px;color:#3b2c20}.wover .nm i{display:block;font-style:normal;font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis}.wover .nm.sel{background:#ffd34d}
+.tsay{position:absolute;left:50%;bottom:14px;transform:translate(-50%,80px);background:#3b2c20;color:#fff8ea;border-radius:14px;padding:8px 18px;transition:transform .35s cubic-bezier(.2,.9,.3,1);max-width:92%}.tsay.on{transform:translate(-50%,0)}
+.wall-toon .wnow:not([hidden]){display:block;background:#ffefc4;border-radius:16px;padding:12px 16px;margin-bottom:12px}.wnow h3{margin:0;font-size:21px;line-height:1.25;color:#3b2c20}.wnow h3 small{font-size:14px;font-weight:400;color:#75614f;margin-left:8px}.wnow p{margin:2px 0;font-size:15px;line-height:1.4}.wnow .wtx{font-weight:600}.wbig{display:grid;grid-template-columns:1fr 44px;gap:10px;align-items:center;font-weight:600}.wbig u{height:9px;border-radius:9px;background:#fff;overflow:hidden}.wbig i{display:block;height:9px;background:#1d9a86}.wbig i.bad{background:#e0404d}.wnow button{margin-top:6px;border:0;border-radius:11px;background:#3b2c20;color:#fff8ea;font:600 14.5px var(--body);padding:8px 14px;cursor:pointer}
+.whelp{margin-top:18px;color:#3b2c20}.whelp summary{cursor:pointer;font-weight:600;padding:6px 0}.whelp p{color:#75614f;font-size:14.5px;margin:12px 0 0}.wpose{position:relative;overflow:hidden}.wpose canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 12px}.tgrid figure{margin:0;text-align:center}.tgrid div{height:180px;border-radius:22px;background:#fbeed5}.tgrid figcaption{font-size:14px;color:#75614f;line-height:1.35;padding-top:7px}
+.tgrid b{display:block;width:max-content;margin:0 auto 3px;padding:3px 16px;border-radius:11px;font-size:15.5px;color:#4a2408;background:#ffd9a8}.tgrid .p-ok,.tgrid .p-run,.tgrid .p-job{background:#bfe8b8;color:#134d27}.tgrid .p-chg{background:#ffe27a;color:#5a3d00}.tgrid .p-hot{background:#ffa58c;color:#6b1200}.tgrid .p-app{background:#d9bcff;color:#3e1478}.tgrid .p-off{background:#c3d5fb;color:#1c3570}.tgrid .p-flat,.tgrid .p-gone{background:#ffb9c8;color:#75102c}
+@media (max-width:1100px){body.wall-toon .wcen{grid-template-columns:minmax(0,1fr)}.wall-toon .wtw table{min-width:0}.wall-toon .wtoon{height:min(62vh,560px);min-height:380px}}@media (max-width:640px){.wall-toon .wtoon{height:80vw;min-height:290px}.wseg span{display:none}.wseg button{padding:7px 9px}.wfind{flex-basis:100%;order:-1;max-width:none}}
 @media (max-width:760px){.modesw{max-width:100%;overflow-x:auto}.modesw button{flex:none}.modesw .wi{display:none}}
 @media (prefers-reduced-motion:reduce){#wallApp *{animation:none!important}}
 .trk{--p:rgba(14,16,38,.78);--p2:rgba(22,24,56,.85);--ln:rgba(150,160,255,.18);--ln2:rgba(150,160,255,.32);--t:#eef0ff;--m:#b4b9dc;--d:#9aa0c8;--cy:#7cc8ff;--vi:#a78bfa;--ok:#5eead4;--wn:#fcd34d;--bd:#fb7185;--of:#60a5fa;color:var(--t);padding-bottom:20px}
@@ -616,14 +634,14 @@ background:repeating-linear-gradient(0deg,rgba(150,160,255,.045) 0 1px,transpare
 .tsb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px}
 .tsmap{padding:14px;overflow:auto;border-right:1px solid var(--ln)}.tsl{overflow:auto;padding:14px 16px}
 .tsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.tsum div{padding:7px 10px;border-radius:12px;background:var(--p2);border:1px solid var(--ln)}.tsum b{display:block;font:700 19px var(--display)}.tsum small{color:var(--d);font-size:12px}
-.tov .tz{cursor:default;opacity:.55}.tov .tz .td,.tov .tz .tc{display:none}.tov .tz .tn{max-width:none;overflow:visible}
-.tov .tmap{width:min(100%,calc((100vh - 220px) * 1.335))}
-.tov .ap{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
-.tov .ap .r{position:absolute;left:50%;top:50%;width:12cqw;height:12cqw;transform:translate(-50%,-50%);border-radius:50%;border:1px dashed rgba(167,139,250,.5);background:rgba(167,139,250,.06)}
-.tov .ap .p{position:relative;width:10px;height:10px;border-radius:3px;background:var(--vi)}
-.tov .ap .k{position:absolute;left:8px;top:-13px;min-width:16px;text-align:center;font:700 10px var(--display);border-radius:999px;background:var(--ok);color:#03201b;padding:0 4px}
-.tov .ap .t{position:absolute;left:50%;top:12px;transform:translateX(-50%);font:700 10px var(--display);color:#e6defe;background:rgba(10,12,32,.85);border-radius:6px;padding:0 4px;white-space:nowrap}
-.tov .ap.off .p{background:var(--bd)}.tov .ap.off .k{background:var(--bd);color:#fff}.tov .ap.on .r{border-style:solid;border-color:var(--vi);background:rgba(167,139,250,.22)}.tov .ap.on .t{background:var(--vi);color:#fff}
+.wover .tz{cursor:default;opacity:.55}.wover .tz .td,.wover .tz .tc{display:none}.wover .tz .tn{max-width:none;overflow:visible}
+.wover .tmap{width:min(100%,calc((100vh - 220px) * 1.335))}
+.wover .ap{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
+.wover .ap .r{position:absolute;left:50%;top:50%;width:12cqw;height:12cqw;transform:translate(-50%,-50%);border-radius:50%;border:1px dashed rgba(167,139,250,.5);background:rgba(167,139,250,.06)}
+.wover .ap .p{position:relative;width:10px;height:10px;border-radius:3px;background:var(--vi)}
+.wover .ap .k{position:absolute;left:8px;top:-13px;min-width:16px;text-align:center;font:700 10px var(--display);border-radius:999px;background:var(--ok);color:#03201b;padding:0 4px}
+.wover .ap .t{position:absolute;left:50%;top:12px;transform:translateX(-50%);font:700 10px var(--display);color:#e6defe;background:rgba(10,12,32,.85);border-radius:6px;padding:0 4px;white-space:nowrap}
+.wover .ap.off .p{background:var(--bd)}.wover .ap.off .k{background:var(--bd);color:#fff}.wover .ap.on .r{border-style:solid;border-color:var(--vi);background:rgba(167,139,250,.22)}.wover .ap.on .t{background:var(--vi);color:#fff}
 .tov.nor .ap .r{display:none}.tov.not .ap .t{display:none}.tov.nok .ap .k{display:none}
 .tzg{margin-bottom:12px}.tzg h4{margin:0 0 6px;font:600 14px var(--body);color:var(--m);display:flex}.tzg h4 span{margin-left:auto;color:var(--d);font-weight:400}
 .tapr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--ln);margin-bottom:5px;cursor:pointer;color:var(--t);font:400 14px var(--body)}
@@ -1479,12 +1497,21 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   <section id="wallApp" aria-label="ศูนย์สถานะ">
     <div class="monbar"></div>
     <div class="wsum" id="wSum" hidden></div>
+    <div class="wtool" id="wTool" hidden>
+      <div class="wseg" id="wView" role="group" aria-label="แบบแผนที่"><button data-v="toon">การ์ตูน</button><button data-v="dots">จุด</button></div>
+      <label class="wfind"><svg class="wi" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></svg><input id="wQ" type="search" placeholder="ค้นหา ชื่อเครื่อง / โซน / AP / อาการ" aria-label="ค้นหาเครื่อง" autocomplete="off"></label>
+      <div class="wseg" id="wNames" role="group" aria-label="ป้ายชื่อ"><span>ป้ายชื่อ</span><button data-n="bad">ที่มีปัญหา</button><button data-n="all">ทุกเครื่อง</button><button data-n="sel">เฉพาะที่เลือก</button></div>
+      <button class="wbtn" id="wSaver"></button><button class="wbtn" id="wClr" hidden></button>
+      <span class="whint" id="wBroke" role="status" hidden></span><span class="whint" id="wSlow" role="status" hidden>คอมนี้ช้า ลองเปิดโหมดประหยัด หรือสลับเป็นแบบจุด</span>
+    </div>
     <div class="wpn" id="wMsg">กำลังโหลด…</div>
     <div class="wcen" id="wCen" hidden><svg id="wFib" aria-hidden="true"></svg>
-      <div class="wpn"><div class="wcap"><h2>แผนที่</h2><span id="wWho"></span></div><div class="wmap" id="wMap"></div><div class="wleg" id="wLeg"></div></div>
-      <div class="wpn"><div id="wNeed"><div class="wcap"><h2 class="bad">ต้องดู</h2><span>ค้างไว้บนสุดเสมอ ไม่หมุน</span></div></div><div class="wtw"><table id="wT1"></table></div>
-        <div class="wcap" style="margin-top:20px"><h2>ทุกเครื่อง</h2><span id="wPg"></span></div><div class="wtw"><table id="wT2"></table></div></div>
+      <div class="wtoon" id="wToon"></div>
+      <div class="wpn wdots"><div class="wcap"><h2>แผนที่</h2><span id="wWho"></span></div><div class="wmap" id="wMap"></div><div class="wleg" id="wLeg"></div></div>
+      <div class="wpn wlist"><div class="wnow" id="wNow" hidden></div><div id="wNeed"><div class="wcap"><h2 class="bad">ต้องดู</h2><span>ค้างไว้บนสุดเสมอ ไม่หมุน</span></div></div><div class="wtw"><table id="wT1"></table></div>
+        <div class="wcap" style="margin-top:20px"><h2 id="wAll">ทุกเครื่อง</h2><span id="wPg"></span></div><div class="wtw"><table id="wT2"></table></div><p id="wNone" hidden>ไม่พบ ลองพิมพ์ชื่อเครื่อง โซน หรือ AP</p></div>
     </div>
+    <details class="whelp" id="wHelp" hidden><summary>ท่าทางไหนแปลว่าอะไร</summary><div class="wpose" id="wPose"></div><p>เครื่องที่หลุดตรงประตูรถจะนั่งอยู่ท้ายรถ · เครื่องที่ยังไม่รู้โซนอยู่บนเสื่อข้างฮับ · รู้แค่ว่าเครื่องเกาะ AP ตัวไหน ท่าเดินในโซนจึงเป็นภาพ ไม่ใช่จุดยืนจริง</p></details>
   </section>
   <section id="setApp" class="owner-only" aria-label="ตั้งค่า (เจ้าของ)"><div class="trk">
     <div class="tcard sethd"><h2>⚙️ ตั้งค่า</h2><span class="tnote">เห็นและแก้ได้เฉพาะเจ้าของ</span><button id="setZone">✏️ แก้โซน / AP</button></div>
@@ -1700,7 +1727,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     const swap = x; x = g; planet(0); x = swap;
   }
   // a dialog (confirm, name, password) covers the page: no need to keep painting the galaxy behind it
-  const covered = () => ["dlg", "vfy"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; });
+  const covered = () => (document.body.classList.contains("mode-wall") && document.body.classList.contains("wall-toon")) || ["dlg", "vfy"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; });
   function frame(now) {
     raf = 0;
     if (mode === "off" || document.hidden || covered()) return;
@@ -1756,6 +1783,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   // start again when the dialog closes
   new MutationObserver(() => { if (!covered() && !document.hidden && mode !== "off" && !raf) raf = requestAnimationFrame(frame); })
     .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  // and when the cartoon hub (which covers the sky) is left
+  new MutationObserver(() => { if (!covered() && !document.hidden && mode !== "off" && !raf) raf = requestAnimationFrame(frame); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // Moving galaxy is the default. A page that had the old default ("auto") saved moves to "full" once.
   let pref = "full"; try {
     pref = JSON.parse(localStorage.getItem("k3s-tool:fx") || '"full"');

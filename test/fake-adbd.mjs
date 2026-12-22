@@ -1,11 +1,15 @@
 // A device's own adb service on a TCP port (what "adb tcpip 5555" opens), for the tests: asks for a signature, checks it
-// against the public keys it was told to trust, and answers "shell:" / "exec:" streams. opts: { trust: [KeyObject], shell(cmd) -> text }
+// against the public keys it was told to trust, and answers "shell:" / "exec:" streams. solo: one computer at a time, the next
+// one is connected but hears nothing until the first hangs up (as the 95W does). opts: { solo, trust: [KeyObject], shell(cmd) -> text }
 import net from "node:net";
 import crypto from "node:crypto";
 const SHA1 = Buffer.from("3021300906052b0e03021a05000414", "hex");
 export function fakeAdbd(opts) {
   const log = { signed: 0, asked: 0, live: new Set(), cmds: [] };
+  const wait = []; let cur = null;
+  const free = (s) => { if (cur !== s) return; cur = null; while (wait.length && !cur) { const n = wait.shift(); if (!n.destroyed) { cur = n; n.resume(); } } };
   const srv = net.createServer((s) => {
+    if (opts.solo) { s.on("close", () => free(s)); s.on("end", () => free(s)); if (cur) wait.push(s); else cur = s; }
     let buf = Buffer.alloc(0), token = null, id = 100, v2 = false;
     const send = (cmd, a0, a1, body = Buffer.alloc(0)) => {
       const h = Buffer.alloc(24); h.write(cmd, 0, "latin1"); h.writeUInt32LE(a0, 4); h.writeUInt32LE(a1, 8); h.writeUInt32LE(body.length, 12);
@@ -31,6 +35,7 @@ export function fakeAdbd(opts) {
         }
       }
     });
+    if (opts.solo && cur !== s) s.pause();
   });
   return { srv, log };
 }

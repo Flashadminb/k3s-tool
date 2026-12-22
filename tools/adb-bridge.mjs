@@ -135,7 +135,7 @@ export async function openDevice(addr, keys, ms = 10000) {
       for (const j of jobs.values()) j.done(e); jobs.clear();
       if (link.onclose) link.onclose();
     };
-    const tm = setTimeout(() => end(new Error("TIMEOUT")), ms);
+    const tm = setTimeout(() => end(new Error("BUSY")), ms);      // it took the connection but says nothing: another computer is on it
     const link = {
       onclose: null, close: () => end(new Error("CLOSED")),
       sh: (cmd, wait = 12000) => new Promise((yes, no) => {
@@ -165,6 +165,15 @@ export async function openDevice(addr, keys, ms = 10000) {
     });
     tcp.write(packet("CNXN", 0x01000000, 262144, Buffer.from("host::\0")));
   });
+}
+
+/** Windows: a click inside the black window starts "Select" and freezes the whole program until Esc. Switch that off for this window. */
+function noSelect() {
+  if (process.platform !== "win32") return;
+  const ps = `$t = Add-Type -PassThru -Name C -Namespace I -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);'
+$h = $t::CreateFile('CONIN$', 3221225472, 3, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero); $m = [uint32]0
+if ($t::GetConsoleMode($h, [ref]$m)) { [void]$t::SetConsoleMode($h, [uint32](($m -band 4294967231) -bor 128)) }`;
+  spawn("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(ps, "utf16le").toString("base64")], { stdio: "ignore" }).on("error", () => {});
 }
 
 /** connect to the adb server; when nothing listens, start it (onNoAdb) and try again for a few seconds */
@@ -228,14 +237,18 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   const links = new Map();    // adb name (ip:port, adb-…, USB serial) -> { s, fails, failAt, busy, dev = the straight link }
   const denied = new Map();   // address -> when it refused the shared key
   const away = new Map();     // serial -> why it cannot be reached: "ref" = it is on but Wi-Fi debugging is off, "key" = does not know the shared key, "off" = no answer at all
-  let mem = { id: crypto.randomUUID(), addrs: {} }, stop = false, track = null, readyAt = Infinity, every = readMs || 30000, lastSay = "", sending = false;
+  let mem = { id: crypto.randomUUID(), addrs: {}, solo: {} }, stop = false, track = null, readyAt = Infinity, every = readMs || 30000, lastSay = "", sending = false;
   try { if (file) mem = { ...mem, ...JSON.parse(readFileSync(file, "utf8")) }; } catch (e) { /* first start */ }
   // straight to the devices, or through adb? Once the shared key was handed over it is never adb again: adb signs with this
   // computer's own key, which would make every new device in the hub show "Allow"
   const direct = () => hub.keys.length > 0 || !!mem.direct;
   hub.mon = true;
   const save = () => { try { if (file) writeFileSync(file, JSON.stringify(mem)); } catch (e) { /* read-only folder */ } };
+  mem.solo = mem.solo || {};
   save();
+  // Some models (95W) serve one computer at a time: holding the link would lock every other computer out. Those are visited:
+  // connect, read, hang up. While another computer is on one it does not answer, which still means it is there
+  const HELD = 12 * 3600e3, visit = (l) => { if (l.s) mem.solo[l.s] = 1; l.solo = true; if (l.dev) { l.dev.onclose = null; l.dev.close(); l.dev = null; } };
   const once = (t) => { if (t !== lastSay) { lastSay = t; say(new Date().toLocaleTimeString("th-TH") + " · " + t); } };
   const ipOf = (a) => String(a).replace(/:\d+$/, "");
   // at most `atOnce` devices are talked to at the same time
@@ -252,10 +265,11 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     if (l.busy) return;
     l.busy = true;
     try {
+      if (l.solo) l.dev = await openDevice(addr, hub.keys, 8000);
       const x = parseRead(await ask(addr, l, READ_CMD));
       if (links.get(addr) !== l) return;       // the link went away while reading
       if (!x) throw new Error("NO_ANSWER");
-      l.fails = 0;
+      l.fails = 0; l.okAt = Date.now();
       if (l.s && l.s !== x.s) lose(l, Date.now());   // the address was given to another device
       l.s = x.s;
       if (/:\d+$/.test(addr)) mem.addrs[addr] = [x.s, Date.now()];
@@ -269,12 +283,18 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
         const t = await ask(addr, l, "pm list packages", 20000), pk = [...t.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]).sort();
         d.pkAt = now; if (pk.length > 5) d.pk = pk.join(" ");      // a device still starting up answers with nothing
       }
+      if (l.dev && !l.solo && !l.tried) {      // once per link: does it take a second computer?
+        l.tried = true;
+        if (mem.solo[x.s]) visit(l);
+        else try { (await openDevice(addr, hub.keys, 5000)).close(); } catch (e) { if (e.message === "BUSY" && links.get(addr) === l) { visit(l); save(); } }
+      }
     } catch (e) {
       // adb can go on listing a device that has lost its power: three readings without an answer = gone since the first
       if (links.get(addr) !== l) return;
+      if (l.solo && e.message === "BUSY" && Date.now() - l.okAt < HELD) { l.fails = 0; return; }
       if (!l.fails++) l.failAt = Date.now();
-      if (l.fails >= 3) { lose(l, l.failAt, "mute"); if (l.dev) l.dev.close(); }
-    } finally { l.busy = false; }
+      if (l.fails >= 3) { lose(l, l.failAt, "mute"); if (l.solo) links.delete(addr); if (l.dev) l.dev.close(); }
+    } finally { if (l.solo && l.dev) { l.dev.close(); l.dev = null; } l.busy = false; }
   }
   const readAll = () => { for (const [a, l] of links) if (!l.busy) queue(() => read(a, l)); };
 
@@ -330,7 +350,13 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
           dev.onclose = () => { if (links.get(a) !== k) return; links.delete(a); lose(k, Date.now(), "cut"); };
           queue(() => read(a, k));
         } catch (e) {
-          const s = (mem.addrs[a] || [])[0]; if (s) away.set(s, e.message === "NEEDS_ALLOW" ? "key" : e.code === "ECONNREFUSED" ? "ref" : "off");
+          const s = (mem.addrs[a] || [])[0];
+          if (s && e.message === "BUSY" && !stop) {      // another computer is on it right now
+            const k = { s, fails: 0, busy: false, dev: null, okAt: Date.now() }; visit(k); links.set(a, k);
+            if (!devs.has(s)) devs.set(s, { up: false, tr: [], a: null });
+            turn(devs.get(s), true, Date.now()); continue;
+          }
+          if (s) away.set(s, e.message === "NEEDS_ALLOW" ? "key" : e.code === "ECONNREFUSED" ? "ref" : "off");
           if (e.message === "NEEDS_ALLOW") { denied.set(a, Date.now()); once("เครื่องที่ " + a + " ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่หน้าไร้สาย 1 ครั้ง"); } }
       } }));
       save();
@@ -386,6 +412,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // adb is started only when the Wi-Fi page asks for it, so the USB cable keeps working in the other pages
   const hub = newHub(); hub.app = basename(dirname(fileURLToPath(import.meta.url))) === "iData-Bridge";
   startBridge({ onNoAdb: startAdb, hub }).then(() => {
+    noSelect();
     console.log("ตัวกลาง ADB พร้อม · เปิดหน้าเว็บ แล้วกดสวิตช์ 📶 Wi-Fi");
     console.log("ปิดหน้าต่างนี้เมื่อเลิกใช้ · ฟังเฉพาะเครื่องนี้ (127.0.0.1) พอร์ต " + PORT);
     const here = dirname(fileURLToPath(import.meta.url)), tf = [join(here, "adb-bridge.token"), join(here, "adb-bridge.token.txt")].find(existsSync);

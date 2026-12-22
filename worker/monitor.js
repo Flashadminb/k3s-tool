@@ -79,7 +79,7 @@ export function applyReport(st, body, cfg, now) {
     if (x.m) d.m = String(x.m).trim().slice(0, 40);
     for (const [t, u, y] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) turn(s, d, !!u, when(t), x, y);
     turn(s, d, !!x.up, now, x);
-    if (!x.at || when(x.at) <= (d.at || 0)) continue;       // no newer reading than the one kept
+    if (!(Number(x.at) > 0) || when(x.at) <= (d.at || 0)) continue;       // no newer reading than the one kept
     d.at = when(x.at);
     const b = num(x.b, 0, 100), c = x.c === 1 || x.c === 0 ? x.c : null, a = mac(x.a), u = Number(x.u) > 0 ? Math.round(Number(x.u) + skew) : null;
     // up since: a jump of the boot time = the device was restarted

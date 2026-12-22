@@ -77,7 +77,7 @@ try {
     Set-ItemProperty -Path "$k\shell\open\command" -Name '(default)' -Value ('"' + $env:ComSpec + '" /c start "iData Bridge" /min "' + $run + '"')
   } catch { Write-Host 'เว็บจะเปิดตัวกลางให้เองไม่ได้ (คอมนี้ห้ามไว้) · เปิดจากไอคอน iData Bridge แทน' }
   Write-Host ''
-  $a = 'n'; if (-not $second) { $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y) / Start with Windows? y/n' }
+  $a = 'n'; if (-not $second) { $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (แนะนำ y ทั้งคอมหลักและคอมสำรอง) / Start with Windows? y/n' }
   $auto = Join-Path ([Environment]::GetFolderPath('Startup')) 'iData Bridge.lnk'
   if ($a -match '^\s*[yY]') { Add-Link 'Startup' } elseif (Test-Path $auto) { [IO.File]::Delete($auto) }
 

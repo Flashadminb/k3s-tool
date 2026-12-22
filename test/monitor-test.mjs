@@ -136,7 +136,7 @@ mon.stop();
   const L = (s) => { const x = reports[reports.length - 1]; return x && x.d.find((y) => y.s === s); };
   ok(await until(() => L("D1") && L("D1").b === 80 && L("D1").ip === at(pa)), "with the key: reads the device straight, and says where it is reached");
   ok(killed === 1 && woke === w0, "lets go of adb (the USB cable is free) and does not start it again");
-  ok(A.log.signed === 1 && B.log.signed === 0 && A.log.asked + B.log.asked === 0 && !L("D2"), "a device that does not know the shared key is left alone: no Allow window pops up");
+  ok(A.log.signed >= 1 && B.log.signed === 0 && A.log.asked + B.log.asked === 0 && !L("D2"), "a device that does not know the shared key is left alone: no Allow window pops up");
   listed.push([at(pc), "D3"]); ok(await until(() => L("D3") && L("D3").up), "a device added on another computer is picked up by itself");
   A.log.live.forEach((s) => s.destroy()); await new Promise((r) => A.srv.close(r)); ok(await until(() => L("D1").up === 0), "a device that goes away is reported as gone");
   const X = (s) => ((reports[reports.length - 1].x || []).find((y) => y[0] === s) || [])[1];
@@ -152,6 +152,25 @@ mon.stop();
   h2.keys = [good.privateKey]; h2.on(); ok(await until(() => reports.length > n && L("D1")), "carries on once somebody is logged in");
   ok(!(await import("node:fs")).readFileSync(f, "utf8").includes("PRIVATE") && !/key/i.test((await import("node:fs")).readFileSync(f, "utf8")), "the shared key is never written to disk");
   m2.stop(); (await import("node:fs")).unlinkSync(f); A.srv.close(); B.srv.close(); C.srv.close(); site2.close(); adb.close(); [A, B, C].forEach((x) => x.log.live.forEach((s) => s.destroy()));
+}
+/* ---------- 5) a model that serves one computer at a time (95W), two computers in the hub ---------- */
+{
+  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W1", m: "95W" })) }), pw = await listen(W.srv), a = "127.0.0.1:" + pw;
+  const start = async (id) => { const got = [], srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { got.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "W1"]] })); }); }), p = await listen(srv), hub = newHub(); hub.keys = [key.privateKey];
+    const m = startMonitor({ url: "http://127.0.0.1:" + p, token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 100, graceMs: 100, readMs: 400, dialMs: 150, hub, addrOk: () => true, startAdb: () => {} }); hub.on(); const w = () => { const x = got[got.length - 1]; return x && x.d.find((y) => y.s === "W1"); }; return { m, w, got, srv }; };
+  const one = await start(); ok(await until(() => one.w() && one.w().b === 80), "one computer reads it");
+  ok(await until(() => [...one.m.links.values()].some((l) => l.solo), 9000), "it finds out that the device serves one computer at a time");
+  const two = await start(); ok(await until(() => two.w() && two.w().b === 80, 12000), "a second computer gets its turn");
+  const n1 = one.got.length, at1 = one.w().at; await until(() => one.w().at > at1 + 1000 && two.w().at > at1 + 1000, 12000);
+  ok(one.w().at > at1 && one.got.slice(n1).every((r) => r.d.find((y) => y.s === "W1").up === 1), "both go on reading, neither calls it lost");
+  two.m.stop();
+  // a page on another computer stays on it
+  const hold = net.connect(pw, "127.0.0.1"); hold.on("error", () => {}); await new Promise((r) => setTimeout(r, 9500));
+  ok(one.w().up === 1, "somebody else is on it: still there, not lost");
+  const three = await start(); ok(await until(() => three.w() && three.w().up === 1, 14000) && three.w().b === undefined, "a computer that starts meanwhile knows that it is there");
+  hold.destroy(); ok(await until(() => three.w().b === 80, 14000), "and reads it once it is free");
+  W.srv.close(); W.log.live.forEach((s) => s.destroy()); ok(await until(() => one.w().up === 0, 9000), "switched off: gone");
+  [one, three].forEach((x) => x.m.stop()); [one, two, three].forEach((x) => x.srv.close());
 }
 fake.close(); socks.forEach((s) => s.destroy()); site.close();
 console.log(fails ? fails + " FAILED" : "all passed");

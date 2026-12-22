@@ -2743,10 +2743,11 @@ const IL_PW = /password for advanced|advanced settings|รหัสผ่าน.
 const canShare = () => auth.me.role !== "staff";
 function ilCodes() { return { ...st.load("ilPw", {}), ...(canShare() ? {} : st.load("ilPwLocal", {})) }; }
 const ilToday = () => ilCodes()[ilpw.dayKey()] || "";
-let ilShow = false;
+let ilShow = false, ilHomeShow = false, ilDay = "";
 function renderIl() {
   const map = st.load("ilPw", {}), code = ilToday(), left = ilpw.daysLeft(map);
   const now = new Date();
+  if (ilDay !== ilpw.dayKey(now)) { ilDay = ilpw.dayKey(now); ilShow = ilHomeShow = false; }   // a new day starts hidden
   const box = $("ilToday");
   if (box) {
     box.className = "iltoday" + (code ? "" : " none");
@@ -2767,7 +2768,22 @@ function renderIl() {
   }
   const warn = !Object.keys(map).length ? "" : !left ? "⚠️ ไม่มีรหัส iLauncher ของวันนี้ · วางรายการสัปดาห์ใหม่จากหน้า IT Support ที่ ตั้งค่า"
     : left <= 2 ? `⚠️ รหัส iLauncher เหลืออีก ${left} วัน (ถึง ${new Date(now.getFullYear(), now.getMonth(), now.getDate() + left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}) · วางรายการสัปดาห์ใหม่ที่ ตั้งค่า` : "";
-  for (const id of ["ilPwWarn", "homeIlWarn"]) if ($(id)) { $(id).hidden = !warn || !canShare(); $(id).textContent = warn; }
+  if ($("ilPwWarn")) { $("ilPwWarn").hidden = !warn || !canShare(); $("ilPwWarn").textContent = warn; }
+  renderIlBoard(code, left, now);
+}
+function renderIlBoard(code, left, now) {
+  const box = $("homeIl");
+  if (!box) return;
+  const until = new Date(now.getFullYear(), now.getMonth(), now.getDate() + left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+  const fix = canShare() ? "วางรายการสัปดาห์ใหม่ที่ ตั้งค่า" : "บอกเจ้าของให้วางรายการสัปดาห์ใหม่";
+  const low = !left || left <= 2;
+  box.replaceChildren(
+    el("span", { class: "pin", "aria-hidden": "true", text: "📌" }),
+    el("div", { class: "hd" }, el("b", { text: "📢 ประกาศ · รหัส iLauncher วันนี้" }), el("span", { text: now.toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }) })),
+    code ? el("div", { class: "pw" }, el("b", { text: ilHomeShow ? code : "●".repeat(Math.min(code.length, 8)) }),
+      el("button", { type: "button", "aria-pressed": String(ilHomeShow), text: ilHomeShow ? "🙈 ซ่อน" : "👁 กดโชว์", onclick: () => { ilHomeShow = !ilHomeShow; renderIl(); } }))
+      : el("div", { class: "pw" }, el("span", { text: "ยังไม่มีรหัสของวันนี้" })),
+    el("small", { class: low ? "low" : "", text: !left ? (code ? "" : "⚠️ " + fix) : low ? `⚠️ เปลี่ยนเองทุกวัน · เหลือรหัสถึง ${until} · ${fix}` : `เปลี่ยนเองทุกวัน · เหลือรหัสถึง ${until}` }));
 }
 /**
  * Quick taps on one spot: `input tap` started in the background every 0.12 s, so the taps land close together even
@@ -5425,7 +5441,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   trkInit();
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   renderIl();
-  setInterval(renderIl, 10 * 60 * 1000);   // a page left open over midnight moves to the new day's code
+  setInterval(renderIl, 60 * 1000);   // a page left open over midnight moves to the new day's code
   if ($("tab-home")) {   // the older plain layout (classic.html) has no home tab
     home.renderTiles(homeGo);
     $("homeSearch").addEventListener("input", (e) => home.filterTiles(e.target.value));

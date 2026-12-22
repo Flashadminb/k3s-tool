@@ -517,6 +517,8 @@ try {
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-toon.png", timeout: 60000 });
   await page.evaluate(() => document.querySelector('#wT1 tr[data-s="M2"]').click());
   ok(await page.evaluate(() => document.getElementById("wNow").textContent.includes("น่าจะแบตหมด") && document.getElementById("wClr").textContent.includes("1 เครื่อง") && localStorage.getItem("wallSel") === "M2" && document.body.classList.contains("mode-wall")), "a click looks closer at one device and stays on this page");
+  const dt = await page.evaluate(() => ({ on: document.querySelectorAll("#wNow .wcell i.on").length, all: document.querySelectorAll("#wNow .wcell i").length, sf: [...document.querySelectorAll("#wNow .sf b")].map((e) => e.textContent).join(), t: document.getElementById("wNow").textContent }));
+  ok(dt.on === 1 && dt.all === 10 && dt.sf === "S,F" && dt.t.includes("6%") && dt.t.includes("พื้นที่") && !/undefined|NaN|null/.test(dt.t), "its card: battery cells, room left, S and F " + JSON.stringify(dt));
   if (process.env.SHOT) { await page.waitForTimeout(4000); await page.screenshot({ path: process.env.SHOT + "-toon1.png", timeout: 60000 }); }
   await page.evaluate(() => document.getElementById("wClr").click());
   const find = (t) => page.evaluate((v) => { const q = document.getElementById("wQ"); q.value = v; q.dispatchEvent(new Event("input")); return [document.querySelectorAll("#wallApp tr[data-s]").length, document.getElementById("wPg").textContent, document.getElementById("wNone").hidden]; }, t);

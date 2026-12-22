@@ -366,7 +366,7 @@ export function start(host, cb) {
     for (const d of l.sort((a, b) => top(b) - top(a))) {
       const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + tall(d), p.z), mine = sel.has(s) || s === hover || s === hot;
       d.el.classList.toggle("sel", sel.has(s) || s === hot); const up = d.gem || 0; d.sx = x; d.sy = d.inside ? -999 : scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
-      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine || d.r.g === "bad" || d.spot === "full" || d.spot === "del");
+      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : Math.max(112, Math.min(250, 20 + d.r.w.length * 5.6)), 36, mine || d.r.g === "bad" || d.spot === "full" || d.spot === "del");
     }
   }
   const at = (e) => { const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let m = "", s = 34 * Math.max(1, view.s * .8); for (const d of D.values()) { const l = Math.hypot(d.sx - x, d.sy - y); if (l < s) { s = l; m = d.r.s; } } return m; };

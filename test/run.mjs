@@ -917,6 +917,15 @@ ok(/ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ/.t
 ok(!(await page.textContent("#wfAdd")).includes("null"), "no stray \"null\" text while adding");
 ok((await page.evaluate(() => window.__wport)) >= 1 && (await page.evaluate(() => window.__hub.given)) >= 1, "add: opens the port, tries it for real, then says the cable may be pulled; the bridge got the key");
 await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]', { timeout: 15000 });
+// still on the cable and added before: opening "add a device" again, or picking it, must not sit at step 1
+const again = async (go) => { await go(); return page.waitForFunction(() => /TESTSERIAL001|IAL001/.test(document.querySelector("#wfAdd").textContent) && /ถอดสายได้ *$|ผ่านแล้ว ✓/.test(document.querySelector("#wfAdd .wfam").textContent), null, { timeout: 12000 }).then(() => true, () => false); };
+await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "ปิด").click(); });
+const n0 = await page.evaluate(() => window.__wport);
+await again(() => page.click("#wfAddBtn"));
+ok((await page.evaluate(() => window.__wport)) > n0, "a device added before and still on the cable is taken again");
+await page.waitForTimeout(1500); const n1 = await page.evaluate(() => window.__wport);
+await page.evaluate(() => { window.__pick = "TESTSERIAL001"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); }); await page.waitForTimeout(2500);
+ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is on the cable already goes on with it");
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
 ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());

@@ -617,6 +617,7 @@ async function connectNew() {
     if (!alive) { log(`${label(have)}: การเชื่อมต่อเก่าค้าง ล้างแล้วเชื่อมใหม่`); await have.close(); devices.delete(usb.serial); have = null; }
   }
   if (have && !have.closed) {
+    if (wifi.add.on && have.via !== "wifi") { wifiAddStep(have); return false; }      // "add a device": on the cable already, so go on with it
     selected = usb.serial; groupPin = group.has(usb.serial) ? usb.serial : groupPin;
     renderAll();
     log(`${label(have)} เชื่อมต่ออยู่แล้ว (เลือกเครื่องนี้ให้แล้ว)`);
@@ -4116,7 +4117,7 @@ async function wifiOpen(s, a) {
 }
 
 /* ---------- adding a device to the wireless system: only here, never by itself on the cable page ---------- */
-function wifiAddMode(on) { Object.assign(wifi.add, { on, s: "", step: 1, msg: "", bad: false }); if (on) wifi.view === "all" && wifiView("live"); wifiAddDraw(); if (on) for (const d of usbAll()) if (!d.closed && !(wifi.addrs.has(d.serial) && d.wifiPort)) wifiAddStep(d); }
+function wifiAddMode(on) { Object.assign(wifi.add, { on, s: "", step: 1, msg: "", bad: false }); if (on) wifi.view === "all" && wifiView("live"); wifiAddDraw(); if (on) for (const d of usbAll()) if (!d.closed) wifiAddStep(d); }      // also one added before: it is tried again and the answer shown
 function wifiAddSay(s, step, msg, bad) { Object.assign(wifi.add, { s, step, msg, bad: !!bad }); wifiAddDraw(); if (msg) log("เพิ่มเข้าระบบไร้สาย · " + (st.nameOf(s) || s.slice(-6)) + ": " + msg); }
 function wifiAddDraw() {
   const box = $("wfAdd"); if (!box) return;

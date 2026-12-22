@@ -56,8 +56,10 @@ const soft = (m) => { m.onBeforeCompile = (h) => { h.fragmentShader = h.fragment
 const M = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: .78, side: T.DoubleSide, ...o });
 const mats = { ok: soft(M()), hot: soft(M({ color: "#ffd9b8", emissive: "#7a2600", emissiveIntensity: .3 })), low: soft(M({ color: "#e3e1e4" })), off: soft(M({ color: "#b9c1cf" })), flat: soft(M({ color: "#f3d9d6" })), gone: soft(M({ transparent: true, opacity: .6, emissive: "#ff5a68", emissiveIntensity: .3 })), chg: soft(M({ emissive: "#5a4300", emissiveIntensity: .45 })) };
 { const p = flame.attributes.position, a = new Float32Array(p.count * 3), k = new T.Color(), y = new T.Color("#ffe14a"), o = new T.Color("#ff9a1f"), d = new T.Color("#ff4a14"); for (let i = 0; i < p.count; i++) { const h = p.getY(i) / .9; h < .45 ? k.lerpColors(y, o, h / .45) : k.lerpColors(o, d, (h - .45) / .55); a.set([k.r, k.g, k.b], i * 3); } flame.setAttribute("color", new T.BufferAttribute(a, 3)); }
+// the diamond over the head of the device that is being looked at (like The Sims): every side has its own shade, so it shines while it turns
+const GEM = (() => { const g = join(col(new T.ConeGeometry(.3, .5, 6, 1, true), "#fff", { p: [0, .75, 0] }), col(new T.ConeGeometry(.3, .5, 6, 1, true), "#fff", { r: [PI, 0, 0], p: [0, .25, 0] })), c = g.attributes.color, n = c.count / 3; for (let i = 0; i < n; i++) { const v = [1, .62, .85, .5, .95, .7][i % (n / 2) >> (n > 12 ? 1 : 0)] * (i < n / 2 ? 1 : .72); for (let k = 0; k < 3; k++) c.setXYZ(i * 3 + k, v, v, v); } return g; })();
 const flat = (c, o = {}) => new T.MeshBasicMaterial({ color: c, ...o });
-const FX = { f1: flat("#ffffff", { vertexColors: true, transparent: true, opacity: .93 }), bolt: flat("#ffd91a"), aura: flat("#ffe45c", { transparent: true, opacity: .5, side: T.DoubleSide }), shadow: flat("#3a2a12", { transparent: true, opacity: .2, depthWrite: false }), red: flat("#ff3b4a", { transparent: true, opacity: .8, side: T.DoubleSide, depthWrite: false }), pick: flat("#ffb300", { side: T.DoubleSide, transparent: true, depthWrite: false }), c0: flat("#ff6f91"), c1: flat("#ffc93c"), c2: flat("#58b7f0"), c3: flat("#a97bf0"), dust: flat("#ffffff", { transparent: true, opacity: .7 }) };
+const FX = { f1: flat("#ffffff", { vertexColors: true, transparent: true, opacity: .93 }), bolt: flat("#ffd91a"), aura: flat("#ffe45c", { transparent: true, opacity: .5, side: T.DoubleSide }), shadow: flat("#3a2a12", { transparent: true, opacity: .2, depthWrite: false }), red: flat("#ff3b4a", { transparent: true, opacity: .8, side: T.DoubleSide, depthWrite: false }), pick: flat("#5dff6e", { side: T.DoubleSide, transparent: true, depthWrite: false }), c0: flat("#ff6f91"), c1: flat("#ffc93c"), c2: flat("#58b7f0"), c3: flat("#a97bf0"), dust: flat("#ffffff", { transparent: true, opacity: .7 }) };
 function tex(fn, s = 128) { const c = document.createElement("canvas"); c.width = c.height = s; fn(c.getContext("2d"), s); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return new T.SpriteMaterial({ map: t, depthTest: false }); }
 const word = (t, c, f = 100) => tex((g, s) => { g.font = `900 ${f}px Arial`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 18; g.strokeStyle = "#fff"; g.strokeText(t, s / 2, s / 2); g.fillStyle = c; g.fillText(t, s / 2, s / 2); });
 const SP = { q: word("?", "#ff3b4a"), z: word("z", "#5b7bd6", 90), note: tex((g) => { for (const [c, w] of [["#fff", 22], ["#ff7a3d", 9]]) { g.strokeStyle = g.fillStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(62, 92); g.lineTo(62, 24); g.quadraticCurveTo(70, 44, 92, 50); g.stroke(); g.beginPath(); g.ellipse(48, 94, w > 9 ? 23 : 16, w > 9 ? 18 : 12, -.3, 0, 7); g.fill(); } }), bat: tex((g, s) => { g.lineWidth = 9; g.fillStyle = "#fff"; g.strokeStyle = "#e23a3a"; g.beginPath(); g.roundRect(14, 38, 90, 52, 12); g.fill(); g.stroke(); g.fillStyle = "#e23a3a"; g.fillRect(106, 54, 11, 20); g.fillRect(25, 49, 14, 30); }), drop: tex((g) => { g.fillStyle = "#4db8ff"; g.strokeStyle = "#fff"; g.lineWidth = 7; g.beginPath(); g.moveTo(64, 14); g.quadraticCurveTo(108, 74, 64, 108); g.quadraticCurveTo(20, 74, 64, 14); g.fill(); g.stroke(); }), star: tex((g) => { g.fillStyle = "#ffd21f"; g.strokeStyle = "#fff"; g.lineWidth = 8; g.lineJoin = "round"; g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 24 : 54, a = i / 10 * PI * 2 - PI / 2; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.closePath(); g.stroke(); g.fill(); }) };
@@ -116,9 +118,10 @@ function pose(o, t, v) {
 }
 
 /* ---------- the hub, built from the owner's zones and access points ---------- */
-const w2 = (x, y) => [(x - 231) * .1, (y - 173) * .1];
+const KX = 1.2;     // the floor is this much wider than the drawing: more room for many devices
+const w2 = (x, y) => [(x - 231) * .1 * KX, (y - 173) * .1];
 const PASTEL = ["#ffe2a8", "#cfe8c9", "#ffd0bd", "#c6e3f3", "#e3d3f3", "#d2ecdd", "#ffdcc0", "#cddcf7", "#f9d3dc", "#dff0cf", "#e6dcf2", "#f7e3b0", "#cde9e6", "#f4d6c2"];
-const MAT = { x: -23.5, y: 20.4, w: 19, h: 4.6 };     // a small raft in front of the hub: devices whose place is not known
+const MAT = { x: -28.2, y: 20.4, w: 19, h: 4.6 };     // a small raft in front of the hub: devices whose place is not known
 // the drawing the hub started with; while a zone still has this shape, animals walk along its aisles
 const BASE = [[2, 1, 173, 63], [36, 69, 138, 41], [180, 7, 68, 80], [253, 0, 157, 64], [416, 2, 42, 88], [253, 69, 157, 39], [12, 122, 162, 96], [251, 120, 128, 98], [382, 110, 76, 135], [5, 227, 30, 26], [5, 259, 37, 78], [46, 263, 126, 75], [176, 262, 74, 80], [255, 262, 200, 80]];
 const OUT = { 1: [[177, 45], [177, 92], [214, 97]], 2: [[177, 92], [214, 97]], 3: [[214, 91]], 4: [[250, 60], [250, 92], [214, 97]], 5: [[413, 60], [413, 106], [381, 109], [381, 250]], 6: [[250, 90], [214, 97]], 7: [[177, 170], [214, 170]], 8: [[248, 170], [214, 170]], 9: [[381, 170], [381, 250]], 10: [[38, 245], [38, 250]], 11: [[38, 290], [38, 250]], 12: [[100, 262], [100, 250]], 13: [[212, 262], [212, 250]], 14: [[320, 262], [320, 250]] };
@@ -141,7 +144,7 @@ function shell() {
 const rim = () => join(box("#5ff0e2", [49.75, .16, .1], [0, -.95, 19.12], null, .04), box("#5ff0e2", [.1, .16, 38.2], [24.84, -.95, 0], null, .04));
 /** floor and furniture of one zone. The first drawing's rooms keep their look; any other zone gets shelves or crates */
 function room(z, i) {
-  const [x, y] = w2(z.x + z.w / 2, z.y + z.h / 2), w = z.w * .1, h = z.h * .1, x0 = x - w / 2, z0 = y - h / 2, n = z.base ? z.n : 0;
+  const [x, y] = w2(z.x + z.w / 2, z.y + z.h / 2), w = z.w * .1 * KX, h = z.h * .1, x0 = x - w / 2, z0 = y - h / 2, n = z.base ? z.n : 0;
   const g = [box("#ffffff", [w, .2, h], [x, .05, y], null, .1), box(PASTEL[i % 14], [Math.max(.2, w - .28), .2, Math.max(.2, h - .28)], [x, .075, y], null, .09)], put = (...l) => g.push(...l.flat());
   if (w < 2.4 || h < 2.4) return g;
   if (z.office) { for (let k = 0; k < Math.min(3, Math.floor(h / 2.4)); k++) put(desk(x - .3, z0 + 1 + k * 2.1)); put(plant(x0 + w - .5, z0 + .7)); }
@@ -162,6 +165,7 @@ const coatOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.ch
 const modelOf = (m) => { m = String(m || "").toUpperCase(); return /Q9/.test(m) ? "Q9" : /95W/.test(m) ? "95W" : /CT48/.test(m) ? "CT48" : "K3S"; };
 export const animal = (m) => NAME[modelOf(m)];
 const TALL = { ok: 2.5, chg: 3.6, hot: 3.5, low: 3.1, full: 3.9, app: 3, gone: 3.8, flat: 2.4, off: 2.4, job: 4.4, flap: 2.8, truck: 3.4 };
+const GEMS = Object.fromEntries(Object.entries({ ok: "#3dff57", am: "#ffc21a", bad: "#ff4256", off: "#b9c8dc" }).map(([k, c]) => [k, flat(c, { vertexColors: true, transparent: true, opacity: .93, depthTest: false })]));
 const STAYS = ["gone", "flat", "off", "chg", "job", "truck"];
 
 /** the living map inside `box`. cb: on() = is it on screen, pick(serial), none() = empty place clicked, speed(pictures a second).
@@ -173,13 +177,13 @@ export function start(host, cb) {
   host.replaceChildren(cv, over, say);
   ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
   const scene = new T.Scene(); ren.setClearColor(0, 0);
-  const sun = lights(scene); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, far: 100 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .04; sun.shadow.radius = 5;
+  const sun = lights(scene); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 32, bottom: -32, far: 100 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .04; sun.shadow.radius = 5;
   const still = matchMedia("(prefers-reduced-motion:reduce)").matches, tag = (c, t) => { const e = document.createElement("div"); e.className = c; e.textContent = t || ""; e.style.opacity = 0; over.append(e); return e; };
   let Z = [], AP = new Map(), hub = null, key = "", D = new Map(), first = true;
-  const land = new T.Mesh(join(shell()), stat); land.castShadow = land.receiveShadow = true; scene.add(land, new T.Mesh(rim(), flat("#ffffff", { vertexColors: true })));
+  const land = new T.Mesh(join(shell()), stat); const edge = new T.Mesh(rim(), flat("#ffffff", { vertexColors: true })); land.scale.x = edge.scale.x = KX; land.castShadow = land.receiveShadow = true; scene.add(land, edge);
   const mat = new T.Mesh(join(box("#d9dcf0", [MAT.w, .5, MAT.h], [MAT.x + MAT.w / 2, -.77, MAT.y + MAT.h / 2], null, .2), box("#39406e", [MAT.w - 1, 1, MAT.h - 1], [MAT.x + MAT.w / 2, -1.4, MAT.y + MAT.h / 2], null, .4), box("#c3b8f5", [MAT.w - .6, .06, MAT.h - .6], [MAT.x + MAT.w / 2, -.51, MAT.y + MAT.h / 2], null, .02)), stat); mat.receiveShadow = true; mat.visible = false; scene.add(mat);
   const matEl = tag("zn", "ไม่รู้โซน");
-  const tg = truckG(), trucks = [-3.5, 4.2, 11.9, 19.6].map((x) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, 19.4); m.visible = false; m.userData = { x, load: [] }; scene.add(m); return m; });
+  const tg = truckG(), trucks = [-4, 5, 14.2, 23.5].map((x) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, 19.4); m.visible = false; m.userData = { x, load: [] }; scene.add(m); return m; });
   const belt = Array.from({ length: 5 }, (_, i) => { const m = new T.Mesh(join(crate(0, 0, .62, ["#d9a05b", "#e4b06e", "#c98a45"][i % 3])), stat); scene.add(m); return m; });
 
   function build(zones, aps) {
@@ -189,17 +193,23 @@ export function start(host, cb) {
     const old = AP; AP = new Map();
     for (const a of aps) {
       const z = Z.find((x) => x.n === a.zone); if (!z) continue; const n = aps.filter((x) => x.zone === a.zone).length, tall = z.h > z.w * 1.2, [x, y] = w2(a.x * 4.62, a.y * 3.46);
-      AP.set(a.name, { name: a.name, z, p: [x, a.own ? y : y - Math.min(z.h * .1 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, z.w * .05 / (tall ? 1 : n) - .8), hh: Math.max(.4, z.h * .05 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
+      AP.set(a.name, { name: a.name, z, p: [x, a.own ? y : y - Math.min(z.h * .1 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, z.w * .05 * KX / (tall ? 1 : n) - .8), hh: Math.max(.4, z.h * .05 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
     }
     const parts = [...Z.flatMap(room), ...[...AP.values()].flatMap((a) => pole(a.p))];
     if (parts.length) { hub = new T.Mesh(join(parts), stat); hub.castShadow = hub.receiveShadow = true; scene.add(hub); } else hub = null;
     const b = Z.find((z) => z.base && z.n === 2); belt.forEach((m) => (m.visible = !!b));
     ren.shadowMap.needsUpdate = true;
-    for (const d of D.values()) { d.path = []; d.trip = false; d.ap = AP.get(d.apn) || null; d.pos = spot(d.ap); }
+    for (const d of D.values()) { d.path = []; d.trip = false; d.ap = AP.get(d.apn) || null; d.pos = spot(d.ap, d); }
     if (old.size && !AP.size) first = true;
   }
   const mid = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
-  function spot(a) {
+  /** a free place near this access point: the best of a few tries, away from where the others stand or are going */
+  function spot(a, me) {
+    let best, far = -1; const near = [...D.values()].filter((e) => e !== me && e.ap === a && e.pos).map((e) => e.path.length ? e.path[e.path.length - 1] : e.pos);
+    for (let i = 0; i < 10 && far < 2.2; i++) { const p = place1(a), l = Math.min(9, ...near.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1]))); if (l > far) { far = l; best = p; } }
+    return best;
+  }
+  function place1(a) {
     if (!a) return [MAT.x + rnd(1, MAT.w - 1), MAT.y + rnd(1.5, MAT.h - .7)];
     const [x0, y0] = w2(a.z.x, a.z.y), [x1, y1] = w2(a.z.x + a.z.w, a.z.y + a.z.h); return [mid(a.p[0] + rnd(-1, 1) * a.hw, x0 + .7, x1 - .7), mid(a.p[1] + .7 + Math.random() * a.hh * 1.6, y0 + 1.5, y1 - .6)];
   }
@@ -214,7 +224,7 @@ export function start(host, cb) {
   /** rows: {s, m, name, k (what it does), g (colour), w (words), ap (access point name or "")} */
   function set(rows, zones, aps) {
     build(zones, aps);
-    const size = rows.length > 40 ? 1 : 1.35, q0 = rows.length > 120 ? .45 : rows.length > 40 ? .6 : 1, seen = new Set(), moves = [];
+    const size = rows.length > 80 ? .62 : rows.length > 40 ? .74 : rows.length > 15 ? .88 : 1, q0 = rows.length > 120 ? .45 : rows.length > 40 ? .6 : 1, seen = new Set(), moves = [];
     trucks.forEach((t) => (t.userData.load = []));
     Q = q0;
     for (const r of rows) {
@@ -223,7 +233,7 @@ export function start(host, cb) {
       if (!d) { d = { path: [], wait: rnd(0, 4), v: 0, dir: 0, ap: a, apn: r.ap, el: tag("nm") }; d.el.append(document.createElement("b"), document.createElement("i")); d.el.dataset.s = r.s; d.el.onclick = () => cb.pick(r.s); d.pos = spot(a); D.set(r.s, d); }
       else if (d.apn !== r.ap) {
         // moved: a far move within one report is a run, a near one a walk (an estimate: only the access point is known)
-        const to = spot(a), l = way(d.ap, a, to), from = d.ap; d.apn = r.ap; d.ap = a;
+        const to = spot(a, d), l = way(d.ap, a, to), from = d.ap; d.apn = r.ap; d.ap = a;
         if (first || still || document.hidden || !from || !a || r.k === "truck") { d.pos = to; d.path = []; d.trip = false; } else { d.path = l; d.sp = Math.min(5, Math.max(1.2, len(d.pos, l) / 11)); d.trip = true; if (from.z !== a.z) moves.push(`${r.name} ย้ายจากโซน ${from.z.n} ไปโซน ${a.z.n}`); }
       }
       const look = [k, r.m, size, q0].join(); d.r = r; if (d.look !== look) { d.look = look; d.k = k; dress(d, size); }
@@ -231,7 +241,7 @@ export function start(host, cb) {
     }
     Q = 1;
     for (const [s, d] of D) if (!seen.has(s)) { scene.remove(d.c.root); d.el.remove(); D.delete(s); }
-    if (first) for (let i = 0, l = [...D.values()]; i < 40; i++) for (const d of l) for (const e of l) if (d !== e && d.ap === e.ap && Math.hypot(d.pos[0] - e.pos[0], d.pos[1] - e.pos[1]) < 1.15 * size) d.pos = spot(d.ap);
+    if (first) for (let i = 0, l = [...D.values()]; i < 40; i++) for (const d of l) for (const e of l) if (d !== e && d.ap === e.ap && Math.hypot(d.pos[0] - e.pos[0], d.pos[1] - e.pos[1]) < 1.15 * size) d.pos = spot(d.ap, d);
     first = false; if (moves.length) tell(moves.length > 2 ? `${moves[0]} และอีก ${moves.length - 1} เครื่อง` : moves.join(" · "));
     AP.forEach((a) => { const n = rows.filter((r) => r.ap === a.name).length; if (a.n !== n) { a.n = n; a.el.textContent = a.name; if (n) { const b = document.createElement("b"); b.textContent = n; a.el.append(b); } a.el.className = n ? "ap" : "ap no"; } });
     mat.visible = rows.some((r) => !AP.has(r.ap)); run();
@@ -241,32 +251,34 @@ export function start(host, cb) {
     if (d.k === "truck") { const tr = trucks.find((x) => x.userData.load.includes(d.r.s)), n = tr ? tr.userData.load.indexOf(d.r.s) : 0; if (tr) d.pos = [tr.position.x + SEAT[n][0], tr.position.z + SEAT[n][1]]; d.c.root.position.set(d.pos[0], tr ? tr.position.y + .5 : .15, d.pos[1]); d.c.root.scale.setScalar(d.sz * .8); d.c.root.rotation.y = 0; d.c.shadow.visible = false; pose(d.c, t, 0); return; }
     const turn = (a, k) => { d.dir += Math.atan2(Math.sin(a - d.dir), Math.cos(a - d.dir)) * Math.min(1, dt * k); };
     if (d.path.length) { const g = d.path[0], dx = g[0] - d.pos[0], dy = g[1] - d.pos[1], l = Math.hypot(dx, dy), v = d.trip ? d.sp : d.k === "low" ? .3 : .85; d.v = v; if (l < v * dt + .02) { d.pos = g; d.path.shift(); if (!d.path.length) { if (d.trip) d.el.lastChild.textContent = d.r.w; d.trip = false; d.wait = rnd(1.5, 6); d.v = 0; } } else { d.pos = [d.pos[0] + dx / l * v * dt, d.pos[1] + dy / l * v * dt]; turn(Math.atan2(dx, dy), 9); } }
-    else { d.v = 0; turn(0, 4); if (!STAYS.includes(d.k) && !still && (d.wait -= dt) < 0) d.path = [spot(d.ap)]; }
+    else { d.v = 0; turn(0, 4); if (!STAYS.includes(d.k) && !still && (d.wait -= dt) < 0) d.path = [spot(d.ap, d)]; }
     d.c.root.position.set(d.pos[0], floor, d.pos[1]); d.c.root.rotation.y = d.dir; pose(d.c, t, d.v);
   }
 
   /* camera, labels, clicks */
-  const cam = new T.PerspectiveCamera(20, 1, 1, 400), view = { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0 }, aim = { ...view }, v3 = new T.Vector3(), rings = [], ring0 = new T.Mesh(G.ring, FX.pick); ring0.renderOrder = 3;
+  const cam = new T.PerspectiveCamera(20, 1, 1, 400), view = { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0, up: 1 }, aim = { ...view }, v3 = new T.Vector3(), rings = [], gems = [], ring0 = new T.Mesh(G.ring, FX.pick); ring0.renderOrder = 3;
   let W = 1, H = 1, sel = new Set(), hot = "", hover = "", found = null, show = "bad", saver = false, fresh = true;
-  const place = () => { cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] += view.ox; cam.projectionMatrix.elements[9] += view.oy; const far = view.far / view.s, dir = v3.set(-.11, .82, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
-  /** distance and shift that make the hub (with the raft or trucks when they are there) just fill the picture */
+  const place = () => { cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] += view.ox; cam.projectionMatrix.elements[9] += view.oy; const far = view.far / view.s, dir = v3.set(-.05, view.up, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
+  /** distance, shift and tilt that make the hub (with the raft or trucks when they are there) fill the picture both ways */
   function fit() {
-    const pts = [[-24.8, 3.3, -19.2], [24.8, 4.3, -19.2], [-24.8, 3.3, 19], [-24.8, -3.6, 19], [24.8, -3.6, 19], [24.8, 0, -19.2]]; if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { if (x.userData.load.length) pts.push([x.userData.x, -.8, 27.6]); });
-    const keep = { ...view }; Object.assign(view, { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0 }); let a, b, c, d;
-    for (let i = 0; i < 5; i++) { place(); a = c = 9; b = d = -9; for (const p of pts) { v3.set(...p).project(cam); a = Math.min(a, v3.x); b = Math.max(b, v3.x); c = Math.min(c, v3.y); d = Math.max(d, v3.y); } view.far *= Math.max((b - a) / 1.96, (d - c) / (2 - 60 / H)); }
-    const r = { x: 0, z: 0, s: 1, far: view.far, ox: (a + b) / 2, oy: (c + d) / 2 }; Object.assign(view, keep); return r;
+    const pts = [[-24.8, 3.3, -19.2], [24.8, 4.3, -19.2], [-24.8, 3.3, 19], [-24.8, -3.6, 19], [24.8, -3.6, 19], [24.8, 0, -19.2]].map(([x, ...p]) => [x * KX, ...p]); if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { if (x.userData.load.length) pts.push([x.userData.x, -.8, 27.6]); });
+    const keep = { ...view }; Object.assign(view, { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0, up: 1 }); let a, b, c, d;
+    for (let i = 0; i < 14; i++) { place(); a = c = 9; b = d = -9; for (const p of pts) { v3.set(...p).project(cam); a = Math.min(a, v3.x); b = Math.max(b, v3.x); c = Math.min(c, v3.y); d = Math.max(d, v3.y); } const fw = (b - a) / 1.97, fh = (d - c) / (2 - 36 / H); view.far *= Math.max(fw, fh); if (i < 11) view.up = Math.min(1.9, Math.max(.7, view.up * (fw / fh) ** .8)); }
+    const r = { x: 0, z: 0, s: 1, far: view.far, ox: (a + b) / 2, oy: (c + d) / 2, up: view.up }; Object.assign(view, keep); return r;
   }
   const scr = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; };
   function labels() {
     const nar = W < 640, used = [];
-    const put = (e, x, y, on, w, h) => { let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { ok = !used.some((u) => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2); if (ok) used.push([x, y, w, h]); } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
+    const free = (x, y, w, h) => !used.some((u) => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2);
+    // must: a marked device moves its name a little aside instead of losing it
+    const put = (e, x, y, on, w, h, must) => { if (must) y = Math.max(y, h + 6); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > 14 && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
     for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + .75, .2, y - .15), true); }
     put(matEl, ...scr(MAT.x + 2.4, -.4, MAT.y + MAT.h - .2), mat.visible);
-    const l = [...D.values()], top = (d) => (sel.has(d.r.s) ? 4 : 0) + (d.r.s === hover ? 3 : 0) + (d.r.s === hot ? 2 : 0) + (d.r.g === "bad" ? 1 : 0);
+    const l = [...D.values()], top = (d) => (sel.has(d.r.s) ? 4 : 0) + (d.r.s === hover ? 3 : 0) + (d.r.s === hot ? 8 : 0) + (d.r.g === "bad" ? 1 : 0);
     for (const d of l.sort((a, b) => top(b) - top(a))) {
       const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + TALL[d.k] * d.sz, p.z), mine = sel.has(s) || s === hover || s === hot;
-      d.el.classList.toggle("sel", sel.has(s) || s === hot); d.sx = x; d.sy = scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
-      put(d.el, x, y, (!found || found.has(s) || mine) && (mine || !!found || d.trip || show === "all" || (show === "bad" && d.r.g !== "ok")) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36);
+      d.el.classList.toggle("sel", sel.has(s) || s === hot); const up = d.gem || 0; d.sx = x; d.sy = scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
+      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || show === "all" || (show === "bad" && d.r.g !== "ok")) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine);
     }
     for (const a of AP.values()) put(a.el, ...scr(a.p[0], 3.35, a.p[1]), !nar || view.s > 1.4, 26 + a.name.length * 7, 18);
   }
@@ -302,8 +314,16 @@ export function start(host, cb) {
     for (const d of D.values()) step(d, t, dt);
     if (belt[0].visible) belt.forEach((b, i) => { const [x, y] = w2(46 + ((t * .06 + i / 5) % 1) * 118, 82.5); b.position.set(x, .82, y); });
     const one = sel.size === 1 && D.get([...sel][0]); const all = fit(); Object.assign(aim, all, one ? { x: one.pos[0], z: one.pos[1] - .3, s: Math.max(1.6, Math.min(2.6, 2.4 * all.far / 100)), ox: 0, oy: 0 } : {}); if (fresh) { fresh = false; Object.assign(view, aim); } for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
-    const mark = [...D.values()].filter((d) => sel.has(d.r.s) || (found && found.has(d.r.s)) || d.r.s === hover || d.r.s === hot); while (rings.length < mark.length) { const r = ring0.clone(); rings.push(r); scene.add(r); }
+    const mark = [...D.values()].filter((d) => sel.has(d.r.s) || (found && found.has(d.r.s)) || d.r.s === hover || d.r.s === hot); while (rings.length < mark.length) { const r = ring0.clone(); rings.push(r); const g = new T.Mesh(GEM, GEMS.ok); g.renderOrder = 6; gems.push(g); scene.add(r, g); }
     rings.forEach((r, i) => { const d = mark[i]; r.visible = !!d; if (d) { r.position.set(d.pos[0], d.c.root.position.y + .16, d.pos[1]); r.scale.setScalar(d.sz * (1.15 + Math.sin(t * 5) * .08)); } });
+    // the diamond keeps a readable size on the screen however far the camera is, and drops in when the turn comes to this device
+    for (const d of D.values()) d.gem = 0;
+    gems.forEach((g, i) => {
+      const d = mark[i]; g.visible = !!d; if (!d) return; const now = d.r.s === hot || d.r.s === hover, p = d.c.root.position, y = p.y + TALL[d.k] * d.sz + .1, unit = H / (2 * Math.tan(PI / 18) * cam.position.distanceTo(v3.set(p.x, y, p.z)));
+      if (now && !d.was) d.at = t; d.was = now; const a = still ? 1 : Math.min(1, (t - (d.at ?? -9)) / .35), px = now ? 46 : 28, k = px / unit, bob = still ? 0 : (1 - a) * (1 - a) * 1.6 + (now ? Math.abs(Math.sin(t * 3.2)) * .16 * k : 0);
+      g.material = GEMS[d.r.g] || GEMS.ok; g.scale.setScalar(k); g.position.set(p.x, y + bob, p.z); g.rotation.y = still ? 0 : t * 2.2; d.gem = px + 8;
+    });
+    for (const d of D.values()) if (!d.gem) d.was = false;
     ren.render(scene, cam); labels(); if (sheet) sheet(t);
   }
   function run() { if (live || !cb.on()) return; live = true; from = last = performance.now(); seenN = 0; requestAnimationFrame(frame); }

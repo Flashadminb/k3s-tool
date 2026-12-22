@@ -1,6 +1,7 @@
 import * as adb from "./adb.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
+import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet } from "./live.js";
 import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
 import * as auth from "./auth.js";
@@ -933,7 +934,7 @@ function dropDevice(d) {
   group.delete(d.serial);
   if (selected === d.serial) selected = devices.keys().next().value || null;
   if (hoverSerial === d.serial) hoverSerial = null;
-  if (live.dev === d) stopLive();
+  if (liveDev() === d) stopLive("จอสดหยุด: เครื่องหลุด");
   renderAll();
 }
 /** Left card: the hovered device, else the clicked one; with a group it also lists the group */
@@ -1628,39 +1629,6 @@ function renderInfo(d) {
   ];
   g.replaceChildren(...items.map(([k, v]) => el("div", { class: "stat" }, el("span", { class: "mut", text: k }), el("b", { text: v, style: "white-space:pre-line;overflow-wrap:anywhere" }))));
 }
-
-async function capture(d) {
-  const tmp = "/data/local/tmp/k3s-shot.png";
-  const r = await d.sh(`screencap -p ${tmp}`);
-  if (r.code) throw new Error("SCREEN");
-  const bytes = await d.pull(tmp);
-  if (!bytes.length) throw new Error("SCREEN");
-  return bytes;
-}
-
-/* ---------- Live screen: screenshot loop + tap/swipe via `input` ---------- */
-const live = { dev: null, on: false, url: null, down: null };
-async function startLive(d) {
-  live.dev = d; live.on = true; $("liveCard").hidden = false;
-  $("liveCard").scrollIntoView({ behavior: "smooth", block: "start" });
-  while (live.on && live.dev === d && !d.closed) {
-    try {
-      const bytes = await capture(d);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-      $("screenImg").src = url;
-      if (live.url) URL.revokeObjectURL(live.url);
-      live.url = url;
-    } catch (e) { log("หน้าจอสดหยุด: " + e.message); break; }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  if (live.dev === d) stopLive();
-}
-function stopLive() { live.on = false; live.dev = null; $("liveCard").hidden = true; }
-function imgPoint(ev) {
-  const img = $("screenImg"), r = img.getBoundingClientRect();
-  return [Math.round(((ev.clientX - r.left) / r.width) * img.naturalWidth), Math.round(((ev.clientY - r.top) / r.height) * img.naturalHeight)];
-}
-async function liveInput(cmd) { if (live.dev) { try { await live.dev.sh(cmd); } catch (e) { log("ส่งคำสั่งไม่สำเร็จ: " + e.message); } } }
 
 /* =====================================================================
    Apps: list, uninstall, restore, banned list
@@ -4433,6 +4401,7 @@ function wfCard(d) {
     el("h3", {}, el("span", { text: st.nameOf(d.serial) || i.model || "เครื่อง" }), el("span", { class: "wfb", text: "📶" }), el("button", { class: "wfx2", text: "✕", title: "ปิด", onclick: () => { wifi.pop = ""; wifiDraw(true); } })),
     el("div", { class: "sub", text: [i.model, i.profile && i.profile.name, "รหัส " + d.serial].filter(Boolean).join(" · ") }),
     k && d.status ? el("div", { class: "now", text: "▶ " + [d.status.title, d.status.big != null ? d.status.big : "", d.status.unit || ""].filter((v) => v !== "").join(" ") }) : null,
+    mayLive() ? el("button", { class: "wflive", text: "🖥 ดู / คุมจอสด", onclick: () => startLive(d) }) : null,
     s ? el("div", {}, el("div", { class: "big", text: human(s.used) + " (" + pct + "%)" }), el("div", { class: "bar " + (pct > 85 ? "bad" : pct > 70 ? "warn" : "") }, el("u", { style: "width:" + pct + "%" })),
       el("div", { class: "sub", text: "เหลือว่าง " + human(s.total - s.used) + " จาก " + human(s.total) })) : el("div", { class: "sub", text: "กำลังอ่านที่เก็บ ..." }),
     el("div", { class: "files" }, fl("success", " ส่งแล้ว"), fl("trash", " ขยะ"), fl("fail", " ยังไม่ส่ง", "f"), ok && s.photo ? fl("photo", " รูปในเครื่อง", "p") : null),
@@ -4569,7 +4538,7 @@ function setMode(m) {
   const br = document.querySelector(".brand > div");
   if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA ไร้สาย" : m === "wall" ? "ศูนย์สถานะ" : m === "set" ? "ตั้งค่า" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
-  if (m === "set") { mon.paneOpen(); renderUsers(); }
+  if (m === "set") { mon.paneOpen(); renderUsers(); drawLiveSet(); }
   else if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
   if (m === "wifi") { if (!wasWifi) wifi.auto = true; wifiLoad(true); }
   else if (m === "tools") wifiRelease();   // Wi-Fi stays connected while the Tracker is open; the cable comes back on the USB page
@@ -4877,9 +4846,7 @@ const actions = {
     const b = await d.pull(tmp); await d.sh(`rm -f ${tmp}`);
     download(new Blob([b], { type: "video/mp4" }), `record-${d.serial.slice(-6)}-${stamp()}.mp4`);
   }, "SCREEN"),
-  live: () => { try { const d = cur(); if (!live.on) startLive(d); } catch (e) { showHelp(codeOf(e)); } },
-  liveStop: () => stopLive(),
-  liveType: () => { const t = $("liveText").value; if (!t) return; liveInput(`input text ${q(t.replace(/ /g, "%s"))}`); $("liveText").value = ""; },
+  live: () => { try { startLive(cur()); } catch (e) { showHelp(codeOf(e)); } },
   restartFlash: () => run("รีสตาร์ทแอป Flash", async () => {
     const d = cur(); const pk = await flashPackages(d);
     if (!pk.length) throw new Error("NO_FLASH");
@@ -4940,7 +4907,7 @@ const actions = {
       const o = await d.sh(`am start -n ${c} 2>&1`);
       if (/Starting:/.test(o.out) && !/Error|Exception|Permission Denial/i.test(o.out)) {
         log(`${label(d)}: เปิดหน้ารีเซ็ตที่เครื่องให้แล้ว กดที่หน้าจอสด (หรือที่เครื่อง): ลบข้อมูลทั้งหมด → ยืนยัน`);
-        if (!live.on) startLive(d);
+        if (mayLive()) startLive(d);
         return;
       }
     }
@@ -5425,6 +5392,7 @@ function showTab(name) {
 /* ---------- Login roles, my account, and the owner's member management (only when served by the login server) ---------- */
 function applyRole(me) {
   document.body.classList.add("role-" + me.role);
+  document.body.classList.toggle("no-live", me.role !== "local" && !me.live);
   if (me.role === "local") return;
   const w = $("who");
   if (!w) return;
@@ -5575,6 +5543,8 @@ async function keyMigration() {
 
 window.addEventListener("DOMContentLoaded", async () => {
   authorMark();
+  initLive({ el, auth, st, log, q, download, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
+    restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
   auth.onNotice((t) => log("⚠️ " + t));
   applyRole(await auth.initAuth());
   keyMigration();
@@ -5602,23 +5572,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll(".gmenu button").forEach((b) => b.addEventListener("click", () => guidePage(b.dataset.g)));
   document.querySelectorAll("[data-g-go]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); guidePage(a.dataset.gGo); }));
   guidePage(st.load("guidePage", "start"));
-  document.querySelectorAll("button[data-key]").forEach((b) => b.addEventListener("click", () => liveInput("input keyevent " + b.dataset.key)));
   $("apkFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) installApk(f); });
   $("wallFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) setWallpaper(f); });
   $("appSearch").addEventListener("input", () => renderApps(devices.get(selected)));
   $("showSys").addEventListener("change", () => renderApps(devices.get(selected)));
   $("stdBright").addEventListener("input", (e) => ($("stdBrightV").textContent = e.target.value));
-
-  // live screen: click = tap, drag = swipe
-  const img = $("screenImg");
-  img.addEventListener("mousedown", (e) => { e.preventDefault(); live.down = { p: imgPoint(e), t: Date.now() }; });
-  img.addEventListener("mouseup", (e) => {
-    if (!live.down) return;
-    const [x1, y1] = live.down.p, [x2, y2] = imgPoint(e), ms = Math.max(100, Date.now() - live.down.t);
-    live.down = null;
-    if (Math.hypot(x2 - x1, y2 - y1) < 15) liveInput(`input tap ${x1} ${y1}`);
-    else liveInput(`input swipe ${x1} ${y1} ${x2} ${y2} ${Math.min(ms, 1500)}`);
-  });
 
   // auto delete settings
   $("autoEvery").value = String(auto.every); $("autoPct").value = String(auto.pct);

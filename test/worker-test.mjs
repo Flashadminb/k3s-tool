@@ -239,6 +239,17 @@ try {
   const hist = (await req("/api/tracker/hist?serial=K3S0001", { cookie: nokC })).j;
   ok(hist.length === 3 && hist.map((h) => h.ev).join() === "off,ap,install", "history keeps changes only, not plain heartbeats");
   ok((await req("/api/tracker/hist?serial=K3S0001&since=" + (Date.now() + 5000), { cookie: nokC })).j.length === 0 && (await req("/api/tracker", { cookie: nokC })).j[0].near === null, "history can be cut by time; near is cleared when the newest report has none");
+  // live screen: owner decides who, every opening is written down
+  {
+    const st = (c) => post("/api/live/start", { serial: "K3S0001", name: "ทดสอบ" }, c), who = async () => (await req("/api/live", { cookie: owner })).j;
+    ok((await st(nokC)).status === 403 && (await req("/api/me", { cookie: nokC })).j.live === false && (await req("/api/live", { cookie: nokC })).status === 403, "live screen: a member may not open it at first, nor see the record");
+    const u = (await who()).users.find((x) => !x.live), all = (await req("/api/users", { cookie: owner })).j, nid = all.find((x) => x.username === "nok").id;
+    ok(u && (await post("/api/live/allow", { id: nid, on: true }, nokC)).status === 403, "a member cannot allow himself");
+    await post("/api/live/allow", { id: nid, on: true }, owner);
+    const a = await st(nokC), b = await st(owner); await post("/api/live/end", { id: b.j.id }, nokC); await post("/api/live/end", { id: a.j.id }, nokC);
+    const l = (await who()).log; ok((await req("/api/me", { cookie: nokC })).j.live === true && l.length === 2 && l.filter((x) => x.end_at).length === 1, "allowed by the owner: opened and closed are written down, nobody ends another's");
+    await post("/api/live/allow", { id: nid, on: false }, owner); ok((await st(nokC)).status === 403, "taken back: refused at once");
+  }
   // live follow: normally 3 minutes; while someone watches the device it is told 15 s
   const rep0 = (await post("/api/t/report", { key: tk1, items: [{ ev: "beat", bat: 80 }] })).j;
   await post("/api/tracker/live", { serial: "K3S0001" }, nokC);
@@ -402,6 +413,11 @@ try {
   await page.click("#modeSw button[data-mode=set]");
   await page.waitForFunction(() => document.getElementById("memberList").textContent.includes("nok"), null, { timeout: 10000 });
   ok(await page.isVisible("#usersCard"), "owner sees member management");
+  await page.waitForSelector("#liveSet [data-live]", { timeout: 10000 });
+  ok((await page.textContent("#liveLog")).includes("ทดสอบ · S0001") || (await page.textContent("#liveLog")).includes("ทดสอบ"), "owner sees who opened the live screen");
+  if (process.env.SHOT) await page.locator("#liveSet").screenshot({ path: process.env.SHOT + "-liveset.png" });
+  { const c = page.locator("#liveSet label:has-text('นก') input").first(); await c.click(); await page.waitForFunction(() => document.getElementById("log").textContent.includes("เปิดจอสดให้"), null, { timeout: 10000 });
+    await c.click(); await page.waitForFunction(() => document.getElementById("log").textContent.includes("ปิดจอสดให้"), null, { timeout: 10000 }); ok(true, "ticking a member is saved"); }
   await page.fill("#ivNick", "ใหม่"); await page.click("button[data-act=inviteCreate]");
   await page.waitForFunction(() => /\/invite\//.test(document.getElementById("ivOut").textContent), null, { timeout: 10000 });
   ok(/[A-Z2-9]{5}-[A-Z2-9]{5}/.test(await page.textContent("#ivOut")), "invite link and code shown after creating");
@@ -609,6 +625,7 @@ try {
   await page.click("button[data-tab=setup]");
   ok(!(await page.isVisible("#usersCard")) && (await page.isVisible("#meCard")), "employee: own account card, no member management");
   ok(!(await page.isVisible("#modeSw button[data-mode=set]")), "employee: no settings menu");
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector("[data-act=live]")).display === "none"), "employee who is not ticked: no live screen button");
   await page.goto("about:blank"); await page.goto(base + "/#settings"); await page.waitForSelector("#who:not([hidden])", { timeout: 15000 });
   ok(!(await page.isVisible("#setApp")) && (await page.isVisible("#tabs")), "employee: the settings address opens the ordinary page");
   ok(errs.length === 0, "no page errors " + errs.join(" | "));

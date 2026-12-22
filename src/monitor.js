@@ -206,10 +206,10 @@ function drawTg() {
   const k = () => Object.fromEntries([...box.querySelectorAll("[data-tk]")].map((i) => [i.dataset.tk, i.checked]));
   const find = () => act(async () => { tgFound = await X.auth.apiPost("/api/mon/tg/find", {}); });
   fill(box, el("h3", { text: "📨 แจ้งเตือน Telegram" }),
-    t.chat ? null : el("div", { class: "tnote", text: "เชิญบอทเข้ากลุ่มก่อน แล้วกดหากลุ่ม · ถ้าเชิญไว้นานแล้วไม่เจอ ให้พิมพ์ /start ในกลุ่ม 1 ครั้ง" }),
+    t.chat ? null : el("div", { class: "tnote", text: "เชิญบอทเข้ากลุ่มก่อน แล้วกดหากลุ่ม" }),
     ...(t.chat ? TGK.map(([id, n]) => el("label", {}, n, el("input", { type: "checkbox", "data-tk": id, ...(t.k[id] ? { checked: "" } : {}), onchange: () => post("", { on: t.on, k: k() }, "บันทึก Telegram แล้ว") }))) : []),
     t.chat ? el("div", { class: "tnote", text: "เครื่องต่อไม่ได้และตัวกลางเงียบ แจ้งเสมอ · คนในกลุ่มเห็นชื่อและที่อยู่เครื่อง เชิญเฉพาะทีม" }) : null,
-    tgFound ? el("div", { class: "mrow", id: "monTgL" }, ...(tgFound.l.length ? tgFound.l.map((c) => el("button", { text: "ใช้กลุ่ม " + c.title, onclick: () => { tgFound = null; post("/chat", { id: c.id }, "ตั้งกลุ่ม Telegram แล้ว"); } })) : [el("span", { class: "tnote", text: "ยังไม่เจอกลุ่ม · บอทชื่อ @" + tgFound.bot })])) : null,
+    tgFound ? el("div", { class: "mrow", id: "monTgL" }, ...(tgFound.l.length ? tgFound.l.map((c) => el("button", { text: "ใช้กลุ่ม " + c.title, onclick: () => { tgFound = null; post("/chat", { id: c.id }, "ตั้งกลุ่ม Telegram แล้ว"); } })) : [el("span", { class: "tnote", text: "ยังไม่เจอกลุ่ม · ดูว่ามีบอท @" + tgFound.bot + " อยู่ในกลุ่มแล้ว จากนั้นพิมพ์ในกลุ่มว่า /start@" + tgFound.bot + " แล้วกดหากลุ่มอีกครั้ง" })])) : null,
     el("div", { class: "mrow" }, el("button", { id: "monTgFind", text: t.chat ? "เปลี่ยนกลุ่ม" : "หากลุ่ม", onclick: find }),
       t.chat ? el("button", { id: "monTgOn", text: t.on ? "ปิดแจ้งเตือน" : "เปิดแจ้งเตือน", onclick: () => post("", { on: !t.on, k: k() }, t.on ? "ปิด Telegram แล้ว" : "เปิด Telegram แล้ว") }) : null,
       t.chat ? el("button", { text: "ส่งทดสอบ", onclick: () => post("/test", {}, "ส่งข้อความทดสอบแล้ว") }) : null));

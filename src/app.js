@@ -4037,7 +4037,7 @@ function trkRegDraw() {
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
-const wifi = { direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4054,7 +4054,7 @@ function wifiKnown() {
 async function bridgeSync(give) {
   if (auth.me.role !== "local") await Promise.race([keysReady, sleep(8000)]);
   const h = await adb.bridgeHello(give);
-  if (h) st.save("bridgeSeen", true);
+  if (h) { st.save("bridgeSeen", true); if (h.app) st.save("bridgeApp", true); }
   return h;
 }
 setInterval(() => { if (st.load("bridgeSeen", false) && auth.me.role !== "local" && !document.body.classList.contains("mode-wifi")) bridgeSync().catch(() => {}); }, 60000);
@@ -4072,9 +4072,9 @@ async function wifiLoadDirect(autoConnect) {
       const [s, a] = todo.shift(); wifi.tried.set(a, Date.now());
       try {
         const d = await adb.openDirect(a);
-        wifi.denied.delete(s); st.updateRegistry(d.serial, { wifiAddr: a, wifiAddrAt: Date.now() });
+        wifi.denied.delete(s); wifi.miss.clear(); st.updateRegistry(d.serial, { wifiAddr: a, wifiAddrAt: Date.now() });
         const got = await addDevice(d); wfSay("ต่อไร้สายแล้ว: " + label(got || d));
-      } catch (e) { if (e.message === "NEEDS_ALLOW") { if (!wifi.denied.has(s)) wfSay((st.nameOf(s) || s.slice(-6)) + ": ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่ปุ่ม ＋ เพิ่มเครื่อง 1 ครั้ง", true); wifi.denied.add(s); } }
+      } catch (e) { if (e.message !== "NEEDS_ALLOW") wifi.miss.set(s, Date.now()); else { wifi.miss.clear(); if (!wifi.denied.has(s)) wfSay((st.nameOf(s) || s.slice(-6)) + ": ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่ปุ่ม ＋ เพิ่มเครื่อง 1 ครั้ง", true); wifi.denied.add(s); } }
     }
   })).finally(() => { wifi.opening = false; wifiDraw(); });
 }
@@ -4148,6 +4148,8 @@ async function wifiLoad(autoConnect) {
       try { wifi.list = await adb.wifiDevices(); } catch (e) { log("อ่านรายการเครื่อง Wi-Fi ไม่สำเร็จ: " + (e.message || e)); }
     }
   } finally { wifi.loading = false; }
+  if (wifi.up) wifi.runAt = 0; else if (wifi.auto && st.load("bridgeApp", false)) bridgeOpen();
+  wifi.auto = false;
   wifiDraw();
   if (wifi.up && !wifi.direct && wifi.list.some((x) => x.state === "unauthorized") && Date.now() - (wifi.allowSay || 0) > 20000) { wifi.allowSay = Date.now(); wfSay("เครื่องรอการอนุญาต: กด Allow ที่หน้าจอเครื่อง แล้วระบบจะต่อให้เอง", true); }
   if (autoConnect && wifi.up && !wifi.direct) {
@@ -4183,16 +4185,51 @@ function wfBadges(d) {
   if (s.photo && !s.success[0] && !s.fail[0]) out.push(mk("p", "P", "photo", "รูปในเครื่อง (DCIM/Pictures)"));
   return el("div", { class: "wfbd" }, ...out);
 }
+const onPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+/** open the bridge program (idata-bridge://, set up by its installer) in a hidden frame, so the page itself never moves away */
+function bridgeOpen() {
+  wifi.runAt = Date.now();
+  let f = $("wfRun"); if (!f) document.body.append(f = el("iframe", { id: "wfRun", "aria-hidden": "true", tabindex: "-1" }));
+  f.src = "about:blank"; setTimeout(() => { f.src = "idata-bridge://open"; }, 0);
+  for (let i = 1; i <= 9; i++) setTimeout(() => { if (wifi.runAt && !wifi.up && document.body.classList.contains("mode-wifi")) wifiLoad(true); }, i * 1600);
+  wifiDraw();
+}
+/** what stands between this computer and the devices: "off" = no bridge open · "net" = it reaches none of them · "" = all fine */
+function wifiBlock() {
+  if (wifi.up === false) return "off";
+  if (!wifi.direct || !wifi.addrs.size || wifiDevs().some((d) => d.via === "wifi") || wifi.denied.size || wifi.add.on) return "";
+  return [...wifi.miss.keys()].filter((s) => wifi.addrs.has(s)).length >= Math.min(6, wifi.addrs.size) ? "net" : "";
+}
+function wifiGate() {
+  const box = $("wfGate"), k = wifiBlock(), M = mon.monData(), on = M && !M.silent ? mon.monDevs().filter((d) => d.up).length : -1;
+  const had = st.load("bridgeApp", false), age = wifi.runAt ? Date.now() - wifi.runAt : -1, run = age < 0 ? "" : age < 15000 ? "wait" : "fail";
+  document.querySelector("#wifiApp .wfx").classList.toggle("gated", !!k); box.hidden = !k;
+  const sig = [k, on, had, run].join(); if (sig === wifi.gate) return; wifi.gate = sig; if (!k) return;
+  const go = el("button", { class: had ? "go" : "", text: "▶ เปิดโปรแกรม", onclick: bridgeOpen }), get = el("button", { class: had ? "" : "go", text: had ? "⬇ โหลดใหม่ (ถ้าเปิดไม่ขึ้น)" : "⬇ โหลดโปรแกรม (ครั้งแรกของคอมนี้)", onclick: () => mon.secondPc() });
+  const top = k === "net" ? [
+    el("h2", { text: on === 0 ? "ตอนนี้ยังไม่มีเครื่องไหนต่อ Wi-Fi อยู่" : "คอมนี้ต้องต่อเครือข่ายของคลังเท่านั้น" }),
+    el("p", { text: on === 0 ? "โปรแกรมบนคอมนี้เปิดอยู่แล้ว · เครื่องอาจปิดอยู่ หรือรีสตาร์ตแล้วต้องเสียบเพิ่มใหม่" : (on > 0 ? `คอมหลักต่ออยู่ ${on} เครื่อง แต่คอมนี้ต่อไม่ได้สักเครื่อง` : "คอมนี้ต่อเครื่องไม่ได้สักเครื่อง") + " · น่าจะอยู่คนละเครือข่าย ให้ต่อ Wi-Fi หรือสาย LAN ของคลัง แล้วเว็บจะต่อเครื่องให้เอง" }),
+    el("div", { class: "wfgo" }, el("button", { class: "go", text: "🔄 ลองใหม่", onclick: () => { wifi.miss.clear(); wifi.tried.clear(); wifiLoad(true); } }))
+  ] : onPhone ? [el("h2", { text: "สั่งงานไร้สายได้เฉพาะบนคอม" }), el("p", { text: "เปิดเว็บนี้บนคอม Windows ที่ต่อเครือข่ายของคลัง" })] : [
+    el("h2", { text: had ? "โปรแกรมตัวกลางยังไม่เปิด" : "คอมนี้ยังไม่ได้เปิดโปรแกรมตัวกลาง" }),
+    el("p", { text: "ต้องเปิดโปรแกรมนี้ก่อน ถึงจะลบรูปหรือสั่งงานไร้สายได้ · คอมต้องต่อเครือข่ายของคลังด้วย" }),
+    el("div", { class: "wfgo" }, ...(had ? [go, get] : [get, go])),
+    el("div", { class: "wfst", role: "status", text: run === "wait" ? "กำลังเปิดโปรแกรม… ถ้าเบราว์เซอร์ถาม ให้ติ๊ก \"อนุญาตเสมอ\" แล้วกด เปิด" : run === "fail" ? "ยังไม่เห็นโปรแกรม · ถ้าคอมนี้ยังไม่เคยลง หรือลงไว้นานแล้ว ให้กดโหลด แล้วดับเบิลคลิกไฟล์ที่ได้" : "" }),
+    el("p", { text: had ? "ครั้งหน้าเข้าหน้านี้ เว็บจะเปิดโปรแกรมให้เอง" : "โหลดแล้วดับเบิลคลิกไฟล์ รอจนขึ้นว่า \"เสร็จแล้ว\" หน้านี้จะต่อให้เอง · ทำครั้งเดียวต่อคอม ครั้งหน้าเว็บเปิดโปรแกรมให้" })
+  ];
+  box.replaceChildren(...top, el("div", { class: "wfelse" }, el("p", { text: k === "net" ? "งานอื่นทำได้จากเครือข่ายไหนก็ได้" : "งานอื่นไม่ต้องใช้โปรแกรมนี้" }), el("div", { class: "wrow" },
+    ...(auth.me.role === "local" ? [] : [el("button", { text: "ดูตำแหน่งเครื่อง (Tracker)", onclick: () => goMode("trk") }), el("button", { text: "ศูนย์สถานะ", onclick: () => goMode("wall") })]), el("button", { text: "ทำงานแบบเสียบสาย", onclick: () => goMode("tools") }))));
+}
 let wfSig = "";
 function wifiDraw(force) {
   if (!$("wfList")) return;
   const pill = $("wfBridge");
   pill.className = "wpill " + (wifi.up === null ? "wn" : wifi.up ? "ok" : "bd");
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
-  $("wfBridgeAct").hidden = $("wfBridgeHow").hidden = wifi.up !== false;
-  $("wfSetup").hidden = !(wifi.setupOpen || wifi.up === false);
-  $("wfOldBridge").hidden = !(wifi.up && !wifi.direct);
-  $("wfBridgeNote").textContent = wifi.up === false ? "เปิดตัวกลางบนคอมนี้แล้วกด ลองใหม่" : wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";
+  $("wfSetup").hidden = !wifi.setupOpen;
+  $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
+  wifiGate();
+  $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";
   const conn = wifiDevs().sort((a, b) => wifi.isNew.has(b.serial) - wifi.isNew.has(a.serial)), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
   const others = wifi.list.filter((y) => !have.has(y.serial));
@@ -4495,6 +4532,14 @@ async function wifiRelease() {
   wifi.up = null; wifi.list = []; wfSig = "";
   log("ปล่อยสาย USB แล้ว (หยุด adb บนคอมนี้) · เสียบสายแล้วกดเชื่อมต่อได้เลย · กลับมาหน้า Wi-Fi เครื่อง Wi-Fi จะต่อให้เอง");
 }
+/** the menu: asks first when leaving would lose something */
+async function goMode(m) {
+  if (!(await trkMayLeave())) return;
+  // only the bridge from before 2026-12-22 holds the USB cable; the new one stays connected on every page
+  const n = m === "tools" && wifi.up && !wifi.direct ? wifiDevs().filter((d) => d.via === "wifi").length : 0;
+  if (n && !(await confirmBox(`ไปหน้าเสียบสาย?\nคอมนี้ใช้ตัวกลางรุ่นเก่า เครื่องไร้สาย ${n} เครื่องจะหลุด เพื่อคืนสาย USB ให้หน้าเสียบสาย\n\nกลับมาหน้าไร้สาย เครื่องจะต่อให้เอง · โหลดตัวกลางรุ่นใหม่แล้วจะไม่หลุดอีก`))) return;
+  setMode(m);
+}
 function setMode(m) {
   if ((m === "trk" || m === "wall") && auth.me.role === "local") m = "tools";
   if (m === "set" && auth.me.role !== "admin") m = "tools";
@@ -4511,7 +4556,7 @@ function setMode(m) {
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
   if (m === "set") { mon.paneOpen(); renderUsers(); }
   else if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
-  if (m === "wifi") wifiLoad(true);
+  if (m === "wifi") { if (!wasWifi) wifi.auto = true; wifiLoad(true); }
   else if (m === "tools") wifiRelease();   // Wi-Fi stays connected while the Tracker is open; the cable comes back on the USB page
 }
 // live follow: a device being watched reports every 15 s (the app learns it at its next report), the page refreshes every 10 s
@@ -4536,7 +4581,7 @@ function trkInit() {
   wall.initWall({ el, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
     apOf: (b) => { const m = trkAp(b); return m ? m.ap.name : ""; }, aps: () => [...trkApPos()].map(([a, [x, y]]) => ({ name: a.name, zone: a.zone, x, y, own: a.x != null })),
     open: async (s) => { setMode("trk"); await trkLoad(true); trkSelect(s); } });
-  document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) setMode(b.dataset.mode); }));
+  document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", () => goMode(b.dataset.mode)));
   document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) trkPaneShow(b.dataset.ts); }));
   let tm = 0;
   $("tQ").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => trkSearch($("tQ").value), 250); });

@@ -14,14 +14,20 @@ $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   if ([Net.WebRequest]::DefaultWebProxy) { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
+  $dir = Join-Path $env:LOCALAPPDATA 'iData-Bridge'
+  # the plain installer (any member) on the main computer = an update: it stays the main computer with the token it has
+  $tf = Join-Path $dir 'adb-bridge.token'
+  if ($TOKEN -eq 'none' -and (Test-Path $tf)) { $TOKEN = [IO.File]::ReadAllText($tf).Trim() }
   $second = $TOKEN -eq 'none'      # gives orders only: no history, no adb
   if ((-not $second -and $TOKEN.Length -lt 24) -or $MJS.Length -lt 100) { throw 'ไฟล์นี้ไม่สมบูรณ์ ให้โหลดใหม่จากเมนู ตั้งค่า' }
   if (-not [Environment]::Is64BitOperatingSystem) { throw 'ต้องใช้ Windows 64 บิต' }
-  $dir = Join-Path $env:LOCALAPPDATA 'iData-Bridge'
   Write-Host "ติดตั้งตัวกลาง iData ไว้ที่ $dir"
   [void][IO.Directory]::CreateDirectory($dir)
-  if ($second -and (Test-Path (Join-Path $dir 'adb-bridge.token'))) { throw 'คอมนี้ตั้งเป็นคอมหลักไว้แล้ว ให้ใช้ตัวติดตั้งของคอมหลัก (Tracker > ประวัติเครื่อง)' }
 
+  # an update: stop only our own bridge (the node.exe in this folder)
+  $node = Join-Path $dir 'node.exe'
+  Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $node } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 700
   while ($true) {
     $c = New-Object Net.Sockets.TcpClient; $busy = $false
     try { $c.Connect('127.0.0.1', 15037); $busy = $true } catch { } finally { $c.Close() }
@@ -29,7 +35,6 @@ try {
     [void](Read-Host 'ตัวกลางเก่ายังเปิดอยู่ · ปิดหน้าต่างนั้นก่อน แล้วกด Enter / Close the old bridge window, then press Enter')
   }
 
-  $node = Join-Path $dir 'node.exe'
   if ((Test-Path $node) -and (Get-FileHash $node -Algorithm SHA256).Hash -eq $NODESHA) { Write-Host '[1/3] Node.js มีแล้ว' }
   else {
     Write-Host '[1/3] กำลังโหลด Node.js (ประมาณ 80 MB)...'
@@ -55,7 +60,7 @@ try {
   Write-Host '[3/3] วางตัวกลาง...'
   [IO.File]::WriteAllBytes((Join-Path $dir 'adb-bridge.mjs'), [Convert]::FromBase64String($MJS))
   [IO.File]::WriteAllBytes((Join-Path $dir 'adb-bridge.cmd'), [Convert]::FromBase64String($CMD))
-  if (-not $second) { [IO.File]::WriteAllText((Join-Path $dir 'adb-bridge.token'), $TOKEN) }
+  if (-not $second) { [IO.File]::WriteAllText($tf, $TOKEN) }
 
   $run = Join-Path $dir 'adb-bridge.cmd'
   function Add-Link($folder) {
@@ -63,15 +68,23 @@ try {
     $s.TargetPath = $run; $s.WorkingDirectory = $dir; $s.Save()
   }
   Add-Link 'Desktop'
+  # lets the web page open the bridge (idata-bridge://). The command is fixed: nothing from the link is passed on
+  try {
+    $k = 'HKCU:\Software\Classes\idata-bridge'
+    [void](New-Item -Path "$k\shell\open\command" -Force)
+    Set-ItemProperty -Path $k -Name '(default)' -Value 'URL:iData Bridge'
+    Set-ItemProperty -Path $k -Name 'URL Protocol' -Value ''
+    Set-ItemProperty -Path "$k\shell\open\command" -Name '(default)' -Value ('"' + $env:ComSpec + '" /c start "iData Bridge" /min "' + $run + '"')
+  } catch { Write-Host 'เว็บจะเปิดตัวกลางให้เองไม่ได้ (คอมนี้ห้ามไว้) · เปิดจากไอคอน iData Bridge แทน' }
   Write-Host ''
-  $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y · คอมรอง = n) / Start with Windows? y/n'
+  $a = 'n'; if (-not $second) { $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y) / Start with Windows? y/n' }
   $auto = Join-Path ([Environment]::GetFolderPath('Startup')) 'iData Bridge.lnk'
   if ($a -match '^\s*[yY]') { Add-Link 'Startup' } elseif (Test-Path $auto) { [IO.File]::Delete($auto) }
 
-  Start-Process -FilePath $run -WorkingDirectory $dir
+  Start-Process -FilePath $run -WorkingDirectory $dir -WindowStyle Minimized
   Write-Host ''
-  Write-Host 'DONE · เสร็จแล้ว! หน้าต่างตัวกลางเปิดขึ้นมาแล้ว ให้เปิดค้างไว้' -ForegroundColor Green
-  Write-Host 'ครั้งต่อไปเปิดจากไอคอน iData Bridge บนหน้าจอ'
+  Write-Host 'DONE · เสร็จแล้ว! ตัวกลางเปิดอยู่ที่แถบล่างของจอ ให้เปิดค้างไว้ แล้วกลับไปที่เว็บ' -ForegroundColor Green
+  Write-Host 'ครั้งต่อไป เข้าหน้าไร้สายในเว็บ แล้วเว็บจะเปิดให้ หรือเปิดจากไอคอน iData Bridge บนหน้าจอ'
   if ($second) { Write-Host 'ลบไฟล์ติดตั้งนี้ได้เลย' } else { Write-Host 'เปิดเว็บ IDATA TOOLS ที่คอมนี้แล้วล็อกอิน 1 ครั้ง / Log in to the web page on this PC once'; Write-Host 'ลบไฟล์ติดตั้งนี้ได้เลย (มีรหัสลับอยู่ข้างใน ห้ามส่งต่อ)' }
 } catch {
   Write-Host ''

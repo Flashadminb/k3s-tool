@@ -409,7 +409,7 @@ try {
   await page.route("**/api/mon", async (route) => {
     const res = await route.fetch(), j = await res.json(), set = (s, o) => Object.assign(j.devs.find((x) => x.s === s), o);
     j.devs = j.devs.slice(0, 24); j.silent = !!globalThis.__silent;
-    j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; });
+    j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; }); if (globalThis.__ip) j.devs.forEach((d, i) => { d.ip = "127.0.0.1:55" + (61 + i); });
     set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 });
     await route.fulfill({ response: res, json: j });
   });
@@ -523,6 +523,16 @@ try {
   await page.click("#modeSw button[data-mode=wifi]");
   await page.waitForSelector("#wifiApp .malert.y", { timeout: 10000 });
   ok(!(await page.$("#wifiApp .malert.r")) && (await page.textContent("#wifiApp .monbar")).includes("ตัวกลางเงียบ"), "Wi-Fi page: a silent bridge is one yellow bar, no red list");
+  // the program is open but this computer is on another network: every address fails while the main computer has its devices
+  globalThis.__silent = false; globalThis.__ip = true;
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-gate-off.png" });
+  { const { startBridge, newHub } = await import("../tools/adb-bridge.mjs"), away = await startBridge({ port: 15037, adbPort: 1, quiet: true, hub: newHub(), addrOk: () => true });
+    await page.click("#modeSw button[data-mode=trk]"); await page.waitForTimeout(300); await page.click("#modeSw button[data-mode=wifi]");
+    await page.waitForFunction(() => /เครือข่ายของคลังเท่านั้น/.test(document.getElementById("wfGate").textContent) && !document.getElementById("wfGate").hidden, null, { timeout: 20000 }).catch(() => {});
+    ok((await page.textContent("#wfGate")).includes("เครือข่ายของคลังเท่านั้น") && /คอมหลักต่ออยู่ \d+ เครื่อง/.test(await page.textContent("#wfGate")), "not on the hub's network: says to join it");
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-gate-net.png" });
+    await page.click("#wfGate .wfelse button"); ok(await page.isVisible("#trkApp"), "from there the Tracker still opens"); await page.click("#modeSw button[data-mode=wifi]");
+    away.closeAllConnections(); away.close(); globalThis.__ip = false; }
   await page.setViewportSize({ width: 390, height: 844 });
   globalThis.__silent = false;
   await page.click("#modeSw button[data-mode=trk]"); await page.waitForSelector("#trkApp .malert.r");

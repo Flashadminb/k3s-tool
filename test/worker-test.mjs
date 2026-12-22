@@ -293,6 +293,13 @@ try {
     await send(all4().slice(0, 3));
     ok((await req("/api/mon?serial=M4", { method: "DELETE", cookie: owner })).status === 200 && !(await one("M4")) && !(await req("/api/mon/hist?serial=M4", { cookie: owner })).j.l.length, "owner drops a device that is no longer used, history included");
     ok(!("state" in (await req("/api/settings", { cookie: owner })).j), "the shared settings stay as they were");
+    // in the wireless system but never reached by the watcher: named as gone all the same, until it is reached or dropped
+    await post("/api/devices", { serial: "OLDWIFI1", name: "Area 02", model: "K3S", wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }, nokC);
+    await post("/api/mon/report", { id: "pc1", now: Date.now(), d: all4().slice(0, 3), pk: [], x: [["OLDWIFI1", "ref"]] }, null, H);
+    const ow = await one("OLDWIFI1");
+    ok(ow && ow.up === 0 && ow.nm === "Area 02" && ow.e === "ref" && ["lost", "flap"].includes(ow.st), "a wireless device this watcher never reached is listed as gone, with the reason");
+    ok((await req("/api/mon?serial=OLDWIFI1", { method: "DELETE", cookie: owner })).status === 200, "the owner drops it");
+    await send(all4().slice(0, 3)); ok(!(await one("OLDWIFI1")), "and it does not come back by itself");
     // 150 devices at once, as in the hub
     r = await send([...all4().slice(0, 3), ...Array.from({ length: 147 }, (_, i) => dev("BULK" + i))]);
     ok(r.status === 200 && (await mon()).devs.length === 150, "150 devices in one report");
@@ -464,19 +471,22 @@ try {
   ok((await req("/api/mon", { cookie: owner2 })).j.tg.k.low === false && !(await req("/api/mon", { cookie: owner2 })).text.includes("AAAAAAAAAA") && !("tg" in (await req("/api/mon", { cookie: nokC })).j), "a kind switched off is saved; the token never leaves the server; members get nothing");
   ok((await page.textContent("#setMsg")).includes("บันทึก Telegram แล้ว"), "the settings page says what was saved");
   if (process.env.SHOT) await page.locator("#monCfg").screenshot({ path: process.env.SHOT + "-tg.png" });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monSetup summary").then(() => page.click("#monManual summary")).then(() => page.click("#monTok"))]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monManual summary").then(() => page.click("#monTok"))]);
   ok(dl.suggestedFilename() === "adb-bridge.token" && !(await page.textContent("body")).includes(require("fs").readFileSync(await dl.path(), "utf8")), "the token is made as a file and never shown on the page");
   await page.fill("#monPc", "คอมลอง");
   const [one] = await Promise.all([page.waitForEvent("download"), page.click("#monOne")]);
   const inst = require("fs").readFileSync(await one.path(), "utf8"), tk = (inst.match(/idb_[\w-]{43}/) || [])[0];
   if (process.env.INST) require("fs").writeFileSync(process.env.INST, inst);
-  ok(one.suggestedFilename() === "idata-bridge-setup.cmd" && tk && !/__(MJS|CMD|TOKEN)__/.test(inst) && !/[^\r]\n/.test(inst) && Buffer.from(inst.match(/\$MJS = '([^']+)'/)[1], "base64").equals(require("fs").readFileSync("tools/adb-bridge.mjs")), "one file holds the installer, the bridge and its own token");
+  ok(one.suggestedFilename() === "idata-MAIN-setup.cmd" && tk && !/__(MJS|CMD|TOKEN)__/.test(inst) && !/[^\r]\n/.test(inst) && Buffer.from(inst.match(/\$MJS = '([^']+)'/)[1], "base64").equals(require("fs").readFileSync("tools/adb-bridge.mjs")), "one file holds the installer, the bridge and its own token");
   await page.waitForSelector("#monKeys .mapp:has-text('คอมลอง')", { timeout: 8000 }).catch(() => {});      // the list may already hold the computer set up by hand
   ok((await page.textContent("#monKeys")).includes("คอมลอง") && !(await page.textContent("body")).includes(tk), "the computer is listed, its token is not shown");
   const rep = (t) => post("/api/mon/report", { id: "never", now: Date.now(), d: [], pk: [] }, null, { authorization: "Bearer " + t });
   ok((await rep(tk)).status !== 401 && (await rep("idb_" + "A".repeat(43))).status === 401, "its token is accepted, an invented one is not");
   ok((await req("/api/mon/key", { cookie: nokC })).status === 403 && (await post("/api/mon/key", {}, nokC)).status === 403, "members cannot get an installer");
   if (process.env.SHOT) await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-monsetup.png" });
+  const [two] = await Promise.all([page.waitForEvent("download"), page.click("#monTwo")]), twot = require("fs").readFileSync(await two.path(), "utf8");
+  ok(two.suggestedFilename() === "idata-NORMAL-setup.cmd" && !/idb_[\w-]{43}/.test(twot) && twot.includes("$TOKEN = 'none'"), "the other computers' file has its own button and name, and no token");
+  if (process.env.SHOT) { await page.locator("#monSetup").scrollIntoViewIfNeeded(); await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-pcs.png" }); }
   // why devices drop: counted from what was kept
   await page.click("#monDiagGo"); await page.waitForSelector("#monDiagFile");
   const [dg] = await Promise.all([page.waitForEvent("download"), page.click("#monDiagFile")]), dgt = require("fs").readFileSync(await dg.path(), "utf8");

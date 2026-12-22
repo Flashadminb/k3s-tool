@@ -36,7 +36,7 @@ const dur = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 1 
 const hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
 const nowT = () => data.now;      // the server's clock, so a wrong computer clock does not matter
 let regBy = new Map();
-export const nameOf = (d) => X.st.nameOf(d.s) || (regBy.get(d.s) || {}).name || d.m || "เครื่อง";
+export const nameOf = (d) => X.st.nameOf(d.s) || (regBy.get(d.s) || {}).name || d.nm || d.m || "เครื่อง";
 const full = (d) => nameOf(d) + " · " + d.s.slice(-6);
 const apName = (b) => { if (!b) return "-"; const m = X.trkAp(b); return m ? m.ap.name : "AP " + b.slice(-8); };
 const zoneOf = (b) => { const m = b && X.trkAp(b); return m ? X.trkZ(m.ap.zone) : null; };
@@ -59,7 +59,8 @@ const pill = (d) => X.el("span", { class: "mpill " + ST[d.st][1], text: d.st ===
 function bars() {
   const el = X.el, out = [];
   if (data && data.at) {
-    const lost = data.devs.filter((d) => d.st === "lost").sort((a, b) => b.t - a.t);
+    const lost = data.devs.filter((d) => d.st === "lost" && !X.linked(d.s))   /* connected to this very page: not gone */
+     .sort((a, b) => b.t - a.t);
     const go = (f) => () => { ui.filt = f; X.openPane(); };
     const names = (l) => l.slice(0, 4).map((d) => (nameOf(d) === d.m ? full(d) : nameOf(d)) + " " + dur(nowT() - d.t)).join(" · ") + (l.length > 4 ? ` · อีก ${l.length - 4} เครื่อง` : "");
     const need = lost.filter((d) => d.e === "ref" || d.e === "key"), rest = lost.filter((d) => !need.includes(d)), was = data.silent ? data.devs.filter((d) => !d.up).sort((a, b) => b.t - a.t) : [];
@@ -289,8 +290,8 @@ async function oneFile() {
     const get = async (f) => { const r = await fetch("/wifi/" + f, { cache: "no-store" }); if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); };
     const [tpl, mjs, cmd] = await Promise.all(["idata-bridge-setup.cmd", "adb-bridge.mjs", "adb-bridge.cmd"].map(get));
     const { token } = await X.auth.apiPost("/api/mon/key", { name: $("monPc").value });
-    X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", token), "idata-bridge-setup.cmd", "application/octet-stream");
-    X.log("โหลดตัวติดตั้งแล้ว · ดับเบิลคลิกไฟล์ idata-bridge-setup.cmd ที่คอมที่จะใช้");
+    X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", token), "idata-MAIN-setup.cmd", "application/octet-stream");
+    X.log("โหลดไฟล์คอมเก็บประวัติแล้ว · ดับเบิลคลิกไฟล์ idata-MAIN-setup.cmd ที่คอมที่จะใช้");
     await drawKeys();
   } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
   btn.disabled = false;
@@ -300,14 +301,14 @@ export async function secondPc() {
   try {
     const get = async (f) => { const r = await fetch("/wifi/" + f, { cache: "no-store" }); if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); };
     const [tpl, mjs, cmd] = await Promise.all(["idata-bridge-setup.cmd", "adb-bridge.mjs", "adb-bridge.cmd"].map(get));
-    X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", "none"), "idata-bridge-setup-2.cmd", "application/octet-stream");
-    X.log("โหลดโปรแกรมตัวกลางแล้ว · ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า เสร็จแล้ว");
+    X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", "none"), "idata-NORMAL-setup.cmd", "application/octet-stream");
+    X.log("โหลดไฟล์คอมทั่วไปแล้ว · ดับเบิลคลิกไฟล์ idata-NORMAL-setup.cmd รอจนขึ้นว่า เสร็จแล้ว");
   } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
 }
 async function drawKeys() {
   const el = X.el, box = $("monKeys"); if (!box) return;
   let l; try { l = await X.auth.apiGet("/api/mon/key"); } catch (e) { return; }
-  fill(box, l.length ? el("div", { class: "tnote", text: "คอมที่เก็บประวัติได้ · ทำงานทีละเครื่อง ที่เหลือเป็นสำรอง · คอมหลักที่เลือกไว้เปิดเมื่อไหร่ จะกลับมาเก็บเองเสมอ" }) : null, ...l.map((k) => el("div", { class: "mapp" },
+  fill(box, l.length ? el("div", { class: "tnote", text: "คอมที่เก็บประวัติได้ · ทำงานทีละเครื่อง ที่เหลือเป็นสำรอง · คอมหลักที่เลือกไว้เปิดเมื่อไหร่ จะกลับมาเก็บเองเสมอ" }) : el("div", { class: "tnote", text: "ยังไม่มีคอมเก็บประวัติ · โหลดไฟล์ในข้อ 1 ก่อน แล้วชื่อคอมจะขึ้นตรงนี้ให้กดเลือก" }), ...l.map((k) => el("div", { class: "mapp" },
     el("span", {}, el("b", { text: k.name }), k.main ? el("em", { class: "mpc", text: "คอมหลัก" }) : null, k.on ? el("em", { class: "mpc on", text: "กำลังเก็บประวัติ" }) : null, " ", el("small", { text: !k.at ? "" : new Date(k.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) + " · " + k.by })),
     k.main ? null : el("button", { "data-main": k.id, text: "ตั้งเป็นคอมหลัก", onclick: async () => { await act(() => X.auth.apiPost("/api/mon/main", { id: k.id }), k.name + " เป็นคอมหลักแล้ว · ถ้าเปิดอยู่ จะเริ่มเก็บแทนใน 1-2 นาที"); drawKeys(); } }),
     k.id === "token" ? null : el("button", { class: "r", "data-del": k.id, text: "ยกเลิก", onclick: async () => {
@@ -319,10 +320,15 @@ function drawSetup() {
   const el = X.el, box = $("monSetup");
   if (box.childElementCount) return;
   const step = (n, ...t) => el("div", { class: "mstep" }, el("b", { text: n }), el("div", {}, ...t));
-  const fold = el("details", {}, el("summary", { text: "🔧 ตั้งตัวกลางที่คอมประจำ (ทำครั้งเดียว)" }),
-    step("1", el("input", { id: "monPc", maxlength: "40", placeholder: "ชื่อคอม เช่น คอมหลัก" }), " ", el("button", { id: "monOne", text: "⬇ โหลดตัวติดตั้ง (ไฟล์เดียวจบ)", onclick: oneFile }), el("small", { text: "ลงทีละเครื่อง เครื่องใหม่ให้กดโหลดใหม่ · ในไฟล์มีรหัสลับ ห้ามส่งต่อหรือส่งในแชต" })),
-    step("2", "ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า \"เสร็จแล้ว\" · โหลด Node.js กับ adb ให้เอง ไม่ต้องหาโฟลเดอร์ ไม่ต้องใส่รหัส"),
-    step("3", "เปิดหน้าต่างตัวกลางค้างไว้ (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้"),
+  const kind = (cls, t, tag, does, ...k) => el("div", { class: "pck " + cls }, el("h4", {}, t, el("em", { class: "mpc" + (cls === "a" ? "" : " on"), text: tag })), ...does.map(([y, x]) => el("div", { class: "pcl" + (y ? "" : " no"), text: (y ? "✅ " : "✖ ") + x })), el("div", { class: "mstep" }, ...k));
+  const fold = el("div", {}, el("h3", { text: "💻 1. โหลดโปรแกรมให้แต่ละคอม (เลือกอย่างใดอย่างหนึ่ง)" }),
+    el("div", { class: "pcks" },
+      kind("a", "คอมเก็บประวัติ", "คอมหลัก + สำรอง", [[1, "เก็บประวัติและสถานะ เปิดค้างไว้ตลอด"], [1, "สั่งงานไร้สายได้"]],
+        el("input", { id: "monPc", maxlength: "40", placeholder: "ตั้งชื่อคอม เช่น คอมหลัก" }), el("button", { id: "monOne", text: "⬇ โหลดไฟล์คอมเก็บประวัติ", onclick: oneFile }), el("small", { text: "ได้ไฟล์ idata-MAIN-setup.cmd · โหลดใหม่ทุกครั้งที่ลงคอมใหม่ · มีรหัสลับ ห้ามส่งต่อ" })),
+      kind("b", "คอมทั่วไป", "คอมที่เหลือ", [[1, "สั่งงานไร้สายได้"], [0, "ไม่เก็บประวัติ"]],
+        el("button", { id: "monTwo", text: "⬇ โหลดไฟล์คอมทั่วไป", onclick: secondPc }), el("small", { text: "ได้ไฟล์ idata-NORMAL-setup.cmd · ใช้ไฟล์เดียวกันได้ทุกคอม · โหลดจากหน้าไร้สายก็ได้ เป็นไฟล์เดียวกัน" }))),
+    el("div", { class: "tnote", text: "ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า \"เสร็จแล้ว\" · คอมเก็บประวัติให้ตอบ Y ตอนถามว่าให้เปิดเองไหม และตั้งคอมไม่ให้หลับ" }),
+    el("h3", { style: "margin-top:18px", text: "⭐ 2. เลือกว่าเครื่องไหนเป็นคอมหลัก" }),
     el("div", { id: "monKeys" }),
     el("details", { id: "monManual" }, el("summary", { text: "ตั้งเองทีละไฟล์ (ถ้าตัวติดตั้งใช้ไม่ได้)" }),
       step("1", el("button", { id: "monTok", text: "⬇ สร้างไฟล์ adb-bridge.token", onclick: () => {
@@ -334,6 +340,5 @@ function drawSetup() {
       step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้")),
     step("+", "เก็บประวัติที่ Supabase: รัน scripts/supabase-history.sql ในโปรเจกต์ แล้วใส่ Secret 2 ตัวใน Cloudflare ที่เดียวกับข้อ 2: ", el("code", { text: "SUPA_URL" }), " (Project URL) และ ", el("code", { text: "SUPA_KEY" }), " (Secret key ห้ามส่งในแชต) · ไม่ใส่ = เก็บที่ Cloudflare"),
     el("div", { class: "tnote", text: "เปิดเว็บและล็อกอินที่คอมนี้ 1 ครั้ง เพื่อให้ตัวกลางได้กุญแจกลาง · คอมรีสตาร์ต หน้าเว็บจะเปิดขึ้นมาเองให้ · คอมหลัก 1 เครื่อง สำรองอีก 1 เครื่องก็พอ" }));
-  if (!data.at) fold.open = true;
   fill(box, fold); drawKeys();
 }

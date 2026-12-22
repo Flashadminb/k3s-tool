@@ -4218,7 +4218,7 @@ function wifiGate() {
   const had = st.load("bridgeApp", false), age = wifi.runAt ? Date.now() - wifi.runAt : -1, run = age < 0 ? "" : age < 15000 ? "wait" : "fail";
   document.querySelector("#wifiApp .wfx").classList.toggle("gated", !!k); box.hidden = !k;
   const sig = [k, on, had, run].join(); if (sig === wifi.gate) return; wifi.gate = sig; if (!k) return;
-  const go = el("button", { class: had ? "go" : "", text: "▶ เปิดโปรแกรม", onclick: bridgeOpen }), get = el("button", { class: had ? "" : "go", text: had ? "⬇ โหลดใหม่ (ถ้าเปิดไม่ขึ้น)" : "⬇ โหลดโปรแกรม (ครั้งแรกของคอมนี้)", onclick: () => mon.secondPc() });
+  const go = el("button", { class: had ? "go" : "", text: "▶ เปิดโปรแกรม", onclick: bridgeOpen }), get = el("button", { class: had ? "" : "go", text: had ? "⬇ โหลดใหม่ (ถ้าเปิดไม่ขึ้น)" : "⬇ โหลดโปรแกรมคอมทั่วไป (ครั้งแรกของคอมนี้)", onclick: () => mon.secondPc() });
   const top = k === "net" ? [
     el("h2", { text: on === 0 ? "ตอนนี้ยังไม่มีเครื่องไหนต่อ Wi-Fi อยู่" : "คอมนี้ต้องต่อเครือข่ายของคลังเท่านั้น" }),
     el("p", { text: on === 0 ? "โปรแกรมบนคอมนี้เปิดอยู่แล้ว · เครื่องอาจปิดอยู่ หรือรีสตาร์ตแล้วต้องเสียบเพิ่มใหม่" : (on > 0 ? `คอมหลักต่ออยู่ ${on} เครื่อง แต่คอมนี้ต่อไม่ได้สักเครื่อง` : "คอมนี้ต่อเครื่องไม่ได้สักเครื่อง") + " · น่าจะอยู่คนละเครือข่าย ให้ต่อ Wi-Fi หรือสาย LAN ของคลัง แล้วเว็บจะต่อเครื่องให้เอง" }),
@@ -4588,7 +4588,7 @@ function monBtn(serial) {
   return mon.monDevs().some((d) => d.s === serial) ? el("button", { class: "mini", text: "🕒 ประวัติ", title: "ดูว่าเครื่องนี้ไปไหนมา ชาร์จ / หลุดเมื่อไหร่", onclick: async (e) => { e.stopPropagation(); if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); mon.pick(serial); } }) : null;
 }
 function trkInit() {
-  mon.initMonitor({ el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
+  mon.initMonitor({ linked: (s) => { const d = devices.get(s); return !!d && !d.closed; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
     openPane: async () => { if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); },
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
   wall.initWall({ el, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
@@ -4661,6 +4661,7 @@ const actions = {
   wifiNone: () => { wifi.sel.clear(); wifiDraw(true); if (wifi.view === "all") wifiAllDraw(); },
   wifiAdd2: () => wifiAddMode(!wifi.add.on),
   wifiPc: () => mon.secondPc(),
+  wifiMain: () => { goMode("set"); const go = (n) => { const b = $("monPc"); if (b) { $("monSetup").scrollIntoView({ block: "start" }); b.focus(); } else if (n) setTimeout(() => go(n - 1), 300); }; go(10); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },

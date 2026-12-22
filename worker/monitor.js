@@ -180,7 +180,8 @@ const KEYS = 5, KEYFORM = /^idb_[\w-]{43}$/;
 const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 const loadKeys = async (env) => parse((await env.DB.prepare("SELECT v FROM mon_state WHERE k='keys'").first() || {}).v, []);
 const DIAG = ["down", "up", "boot", "gap"];
-const wifiAddrs = async (env) => ((await env.DB.prepare("SELECT wifi_addr a, serial s FROM devices WHERE wifi_addr IS NOT NULL LIMIT 1000").all()).results || []).map((r) => [r.a, r.s]);
+const wifiDevs = async (env) => (await env.DB.prepare("SELECT wifi_addr a, serial s, name n, model m, last_seen t FROM devices WHERE wifi_addr IS NOT NULL LIMIT 1000").all()).results || [];
+const wifiAddrs = async (env) => (await wifiDevs(env)).map((r) => [r.a, r.s]);
 /** POST /api/mon/report. The token is the Worker secret MON_TOKEN or one from the installer; one of the wrong shape costs no database work. */
 export async function monReport(req, env, body, json, now = Date.now()) {
   const want = String(env.MON_TOKEN || "").trim(), got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
@@ -242,9 +243,12 @@ export async function monReport(req, env, body, json, now = Date.now()) {
     st.full = 0;
   } else st.full = day;
   st.rows[1] += used;
+  // in the wireless system, but this watcher has never reached it: it would be missing from every list, so it is named as gone
+  const wd = await wifiDevs(env), far = new Map((Array.isArray(body.x) ? body.x : []).slice(0, 500).filter(Array.isArray));
+  st.miss = wd.filter((r) => !st.d[r.s]).slice(0, 300).map((r) => { const e = far.get(r.s); return { s: r.s, n: r.n || "", m: r.m || "", t: r.t || now, e: ["ref", "key", "off"].includes(e) ? e : "" }; });
   await env.DB.batch([...q, put(env, "state", st)]);
   // devices added to the wireless system on any computer
-  return json({ ok: true, read: cfg.read, took, addrs: await wifiAddrs(env) });
+  return json({ ok: true, read: cfg.read, took, addrs: wd.map((r) => [r.a, r.s]) });
 }
 
 /** everything under /api/mon for logged-in people; null = not one of these */
@@ -258,7 +262,8 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
       ...(who.owner ? { tg: tgView(env, tg) } : {}), jobs: jobs.filter((j) => now - j.at < JOB_MS),
       devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null, e: d.up ? "" : d.e || "",
-        at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
+        at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS }))
+        .concat((st.miss || []).filter((x) => !st.d[x.s]).map((x) => ({ s: x.s, nm: x.n, m: x.m, st: silent ? "unk" : now - x.t > cfg.lost * MIN ? "lost" : "flap", up: 0, t: x.t, e: x.e, b: null, c: null, h: null, f: null, u: null, n: 0, ip: "", a: null, r: null, g: null, at: 0, fl: 0, w: [], od: [], cap: false }))) });
   }
   if (p === "/api/mon/hist" && m === "GET") {
     const before = Number(url.searchParams.get("before")) || now + DAY, since = Number(url.searchParams.get("since")) || 0;
@@ -343,12 +348,13 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
   if (p === "/api/mon" && m === "DELETE") {
     // a device that is no longer used: only one that is not connected (a connected one would come straight back)
     const s = url.searchParams.get("serial") || "", { st } = await loadAll(env);
-    if (!st.d[s]) return bad("ไม่พบเครื่อง", 404);
-    if (st.d[s].up) return bad("เครื่องนี้ยังต่ออยู่ ลบออกไม่ได้");
+    if (!st.d[s] && !(st.miss || []).some((x) => x.s === s)) return bad("ไม่พบเครื่อง", 404);
+    if (st.d[s] && st.d[s].up) return bad("เครื่องนี้ยังต่ออยู่ ลบออกไม่ได้");
     const S = supaOf(env);
     if (S) try { await rpc(S, "mon_drop", { serial: s }); } catch (e) { return bad("ติดต่อ Supabase ไม่ได้ ยังไม่ได้ลบ ลองใหม่อีกครั้ง", 502); }
-    delete st.d[s];
-    await env.DB.batch([put(env, "state", st), env.DB.prepare("DELETE FROM mon_ev WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_apps WHERE serial=?").bind(s)]);
+    delete st.d[s]; st.miss = (st.miss || []).filter((x) => x.s !== s);
+    // out of the wireless system too, or it would be named as gone again; connecting it once puts it back
+    await env.DB.batch([env.DB.prepare("UPDATE devices SET wifi_addr=NULL WHERE serial=?").bind(s), put(env, "state", st), env.DB.prepare("DELETE FROM mon_ev WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_apps WHERE serial=?").bind(s)]);
     await logAct("เลิกเฝ้าเครื่อง · " + s);
     return json({ ok: true });
   }

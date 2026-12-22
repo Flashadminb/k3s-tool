@@ -480,6 +480,7 @@ try {
   await page.evaluate(() => document.getElementById("wClr").click());
   const find = (t) => page.evaluate((v) => { const q = document.getElementById("wQ"); q.value = v; q.dispatchEvent(new Event("input")); return [document.querySelectorAll("#wallApp tr[data-s]").length, document.getElementById("wPg").textContent, document.getElementById("wNone").hidden]; }, t);
   const f1 = await find("21ap14"), f2 = await find("BULK3"), f3 = await find("ไม่มีแน่"); await find("");
+  ok(await page.evaluate(() => !!document.querySelector(".wlist #wNow") && !document.querySelector(".wmapb #wNow")), "the detail card sits in the list, never over the hub");
   ok(f1[0] >= 2 && f2[0] === 1 && f3[0] === 0 && f3[2] === false && (await page.isHidden("#wNow")), "search by access point, by serial number, and nothing found " + JSON.stringify([f1, f2, f3]));
   await page.evaluate(() => { document.getElementById("wHelp").open = true; }); await page.waitForSelector("#wPose figure", { timeout: 15000 });
   ok((await page.$$("#wPose figure")).length === 12, "the sheet explains 12 poses");

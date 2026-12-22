@@ -71,10 +71,10 @@ const room = () => { const t = $("wCen").getBoundingClientRect().top + scrollY; 
 function tables() {
   const el = X.el, all = shown(), pin = all.filter((r) => r.pin), rest = all.filter((r) => !r.pin), toon = isToon();
   // as many rows as the screen holds, so a screen on the wall never needs scrolling
-  size = toon ? Math.max(6, Math.min(30, Math.floor((room() - 26 - 46 - (pin.length ? 30 + 28 + pin.length * 41.5 : 28)) / 41.5))) : Math.max(6, Math.min(16, Math.floor((innerHeight - 456 - pin.length * 43) / 43)));
+  size = toon ? Math.max($("wNow").hidden ? 6 : 3, Math.min(30, Math.floor((room() - 26 - 46 - ($("wNow").hidden ? 0 : $("wNow").offsetHeight + 12) - (pin.length ? 30 + 28 + pin.length * 41.5 : 28)) / 41.5))) : Math.max(6, Math.min(16, Math.floor((innerHeight - 456 - pin.length * 43) / 43)));
   page %= pages();
   $("wNeed").hidden = !pin.length;
-  const head = el("tr", {}, ...(toon ? ["เครื่อง", "โซน / AP", "แบต", "เกิดอะไรขึ้น", ...(wide() ? ["ข้อมูลเมื่อ"] : [])] : ["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"]).map((t) => el("th", { text: t })));
+  const head = el("tr", {}, ...(toon ? ["เครื่อง", "โซน / AP", "แบต", "เกิดอะไรขึ้น", ...(wide() ? ["นานแค่ไหน"] : [])] : ["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"]).map((t) => el("th", { text: t })));
   $("wT1").replaceChildren(cols(), pin.length || !toon ? head : "", ...pin.map(trOf));
   $("wT2").replaceChildren(cols(), toon && !pin.length ? head : "", ...rest.slice(page * size, page * size + size).map(trOf));
   $("wAll").textContent = query ? "ค้นเจอ" : "ทุกเครื่อง"; $("wNone").hidden = !!all.length;
@@ -130,7 +130,7 @@ function card() {
   $("wClr").hidden = !isToon() || !sel.size; $("wClr").textContent = `เลือก ${sel.size} เครื่อง · ดูทั้งหมด`;
   box.hidden = !r; if (!r) return;
   const b = r.d.b;
-  box.replaceChildren(el("h3", {}, r.name, el("small", { text: [r.d.m, animal(r.d.m), r.d.s.slice(-6)].filter(Boolean).join(" · ") })), el("p", { class: "wtx " + mood(r)[1], text: r.w }), el("p", { text: [r.z ? "โซน " + r.z.n + (r.z.name ? " " + r.z.name : "") : "ไม่รู้โซน", r.ap, r.d.h != null ? r.d.h + "°" : "", "ข้อมูล " + r.t].filter(Boolean).join(" · ") }),
+  box.replaceChildren(el("h3", {}, r.name, el("small", { text: [r.d.m, animal(r.d.m), r.d.s.slice(-6)].filter(Boolean).join(" · ") })), el("p", { class: "wtx " + mood(r)[1], text: r.w }), el("p", { text: [r.z ? "โซน " + r.z.n + (r.z.name ? " " + r.z.name : "") : "ไม่รู้โซน", r.ap, r.d.h != null ? r.d.h + "°" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t].filter(Boolean).join(" · ") }),
     b == null ? "" : el("div", { class: "wbig" }, el("u", {}, el("i", { class: b < 15 ? "bad" : "", style: "width:" + b + "%" })), b + "%"), el("button", { text: "ดูใน Tracker ›", onclick: () => X.open(r.d.s) }));
 }
 function tools() {

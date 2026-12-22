@@ -7,7 +7,7 @@ const MIN = 60000;
 const $ = (id) => document.getElementById(id);
 const owner = () => X.auth.me.role === "admin";
 const fill = (box, ...k) => box.replaceChildren(...k.filter((c) => c != null));   // replaceChildren(null) writes the word "null"
-const here = () => ["mode-trk", "mode-wifi"].some((c) => document.body.classList.contains(c));
+const here = () => ["mode-trk", "mode-wifi", "mode-wall"].some((c) => document.body.classList.contains(c));
 
 export function initMonitor(deps) {
   X = deps;
@@ -16,11 +16,12 @@ export function initMonitor(deps) {
   setInterval(() => { if (here() && !document.hidden) load(); }, MIN);
 }
 /** the devices the bridge knows (for the Tracker map) */
+export const monData = () => data, monErr = () => err;
 export const monDevs = () => (data ? data.devs : []);
 export async function load() {
   if (!X || !$("monPane") || X.auth.me.role === "local" || loading) return;
   loading = true;
-  try { data = await X.auth.apiGet("/api/mon"); err = ""; X.mapLoad().then(draw); } catch (e) { err = e.message; }
+  try { data = await X.auth.apiGet("/api/mon"); err = ""; X.mapLoad().then(() => { draw(); X.onData(); }); } catch (e) { err = e.message; X.onData(); }
   loading = false;
   draw();
   if (ui.serial && !$("monPane").hidden) hist(false);
@@ -31,7 +32,7 @@ const dur = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 1 
 const hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
 const nowT = () => data.now;      // the server's clock, so a wrong computer clock does not matter
 let regBy = new Map();
-const nameOf = (d) => X.st.nameOf(d.s) || (regBy.get(d.s) || {}).name || d.m || "เครื่อง";
+export const nameOf = (d) => X.st.nameOf(d.s) || (regBy.get(d.s) || {}).name || d.m || "เครื่อง";
 const full = (d) => nameOf(d) + " · " + d.s.slice(-6);
 const apName = (b) => { if (!b) return "-"; const m = X.trkAp(b); return m ? m.ap.name : "AP " + b.slice(-8); };
 const zoneOf = (b) => { const m = b && X.trkAp(b); return m ? X.trkZ(m.ap.zone) : null; };

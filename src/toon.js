@@ -225,10 +225,13 @@ export function start(host, cb) {
     Z = zones.map((z) => { const o = { n: z.n, name: z.name, door: z.door, office: z.office, x: z.x * 4.62, y: z.y * 3.46, w: z.w * 4.62, h: z.h * 3.46 }, b = BASE[z.n - 1]; o.base = !!b && Math.abs(b[0] - o.x) + Math.abs(b[1] - o.y) + Math.abs(b[2] - o.w) + Math.abs(b[3] - o.h) < 6; o.el = tag("zn", String(z.n)); return o; });
     // the guard post stands outside the hub, level with its place on the drawing; its old spot goes to the zones around it
     const gp = Z.find((z) => z.n === 10 && !z.office && z.x + z.w / 2 < 90); if (gp) { Object.assign(gp, { guard: true, x: -72, y: gp.y + gp.h / 2 - 28, w: 54, h: 56 }); gp.el.textContent = "10 ป้อมยาม"; gp.el.style.fontSize = "13px"; }
+    for (const z of Z) if (z.office) { z.el.textContent = z.n + " ออฟฟิศ"; z.el.style.fontSize = "14px"; }
     grow(Z.filter((z) => !z.guard)); const old = AP; AP = new Map();
     for (const a of aps) {
       const z = Z.find((x) => x.n === a.zone); if (!z) continue; const n = aps.filter((x) => x.zone === a.zone).length, tall = z.h > z.w * 1.2, [x, y] = z.guard ? w2(z.x + z.w * .62, z.y + z.h * .5) : w2(a.x * 4.62, a.y * 3.46), H0 = w2(0, z.y + z.h)[1] - w2(0, z.y)[1];
-      AP.set(a.name, { name: a.name, z, p: [x, a.own ? y : y - Math.min(H0 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, (w2(z.x + z.w, 0)[0] - w2(z.x, 0)[0]) / 2 / (tall ? 1 : n) - .8), hh: Math.max(.4, H0 / 2 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
+      // in the office the pole stands at the back wall, between the room and the chargers, so its sign is always free
+      const here = aps.filter((q) => q.zone === a.zone), po = z.office && denOf(z).at(5.5 + 5.5 * here.indexOf(a) / here.length, .35);
+      AP.set(a.name, { name: a.name, z, p: po || [x, a.own ? y : y - Math.min(H0 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, (w2(z.x + z.w, 0)[0] - w2(z.x, 0)[0]) / 2 / (tall ? 1 : n) - .8), hh: Math.max(.4, H0 / 2 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
     }
     const oz = Z.find((z) => z.office); den = oz ? denOf(oz) : null; if (den) bin.position.set(den.bin[0], .17, den.bin[1]);
     const parts = [...Z.flatMap(room), ...[...AP.values()].flatMap((a) => pole(a.p))];
@@ -317,17 +320,18 @@ export function start(host, cb) {
     const nar = W < 640, used = [];
     const free = (x, y, w, h) => !used.some((u) => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2);
     // must: a marked device moves its name a little aside instead of losing it
-    const put = (e, x, y, on, w, h, must) => { if (must) y = Math.max(y, h + 6); if (w > 90 && x > 10 && x < W - 10) x = Math.min(W - w / 2 - 8, Math.max(w / 2 + 8, x)); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > h + 2 && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
-    for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + (z.guard ? 2.4 : .75), .2, y - .15), true); }
+    const put = (e, x, y, on, w, h, must) => { if (must && must !== "ap") y = Math.max(y, h + 6); if (w > 90 && x > 10 && x < W - 10) x = Math.min(W - w / 2 - 8, Math.max(w / 2 + 8, x)); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must === "ap" ? [[0, 0], [0, -19], [0, 19], [0, -38], [0, 38]] : must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > h + 2 && (!a || (x + a > w / 2 && x + a < W - w / 2)) && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
+    for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + (z.guard ? 2.4 : z.office ? 1.9 : .75), z.office ? -.1 : .2, y - .15), true); }
     put(matEl, ...scr(MAT.x + 2.4, -.4, MAT.y + MAT.h - .2), mat.visible);
-    if (den) { const at = (e, p, h, w) => put(e, ...scr(p[0], h, p[1]), !nar || view.s > 1.4, w, 22); at(denEl, den.roof, 3.2 * den.k, 150); at(pods, den.chg(1.5, 4), 2.6 * den.k, 0); at(wait, [den.full(1, 3)[0], den.full(1, 3)[1] + 1], .1, 0); }
+    // the access point signs come first: device names move aside for them, never the other way round
+    for (const a of AP.values()) put(a.el, ...scr(a.p[0], 3.35, a.p[1]), !nar || view.s > 1.4, (a.n ? 36 : 14) + a.name.length * 6.6, 18, "ap");
+    if (den) { const at = (e, p, h, w) => put(e, ...scr(p[0], h, p[1]), !nar || view.s > 1.4, w, 22, true); at(denEl, den.roof, 3.2 * den.k, 150); at(pods, den.chg(1.5, 4), 2.6 * den.k, 0); at(wait, [den.full(1, 3)[0], den.full(1, 3)[1] + 1], .1, 0); }
     const l = [...D.values()], top = (d) => (sel.has(d.r.s) ? 4 : 0) + (d.r.s === hover ? 3 : 0) + (d.r.s === hot ? 8 : 0) + (d.r.g === "bad" ? 1 : 0);
     for (const d of l.sort((a, b) => top(b) - top(a))) {
       const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + tall(d), p.z), mine = sel.has(s) || s === hover || s === hot;
       d.el.classList.toggle("sel", sel.has(s) || s === hot); const up = d.gem || 0; d.sx = x; d.sy = d.inside ? -999 : scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
-      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine);
+      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine || d.r.g === "bad" || d.spot === "full" || d.spot === "del");
     }
-    for (const a of AP.values()) put(a.el, ...scr(a.p[0], 3.35, a.p[1]), !nar || view.s > 1.4, 26 + a.name.length * 7, 18);
   }
   const at = (e) => { const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let m = "", s = 34 * Math.max(1, view.s * .8); for (const d of D.values()) { const l = Math.hypot(d.sx - x, d.sy - y); if (l < s) { s = l; m = d.r.s; } } return m; };
   cv.onmousemove = (e) => { hover = at(e); cv.style.cursor = hover ? "pointer" : "default"; }; cv.onmouseleave = () => { hover = ""; }; cv.onclick = (e) => { const s = at(e); if (s) cb.pick(s); else cb.none(); };

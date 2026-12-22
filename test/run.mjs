@@ -153,7 +153,7 @@ const url = `http://localhost:${srv.address().port}/`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
 const errors = [];
-page.on("pageerror", (e) => errors.push(e.message));
+page.on("pageerror", (e) => errors.push(e.stack));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 // floating circles never hold still for the click checks: tests run with the still background
 await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); } catch (e) {} });
@@ -787,11 +787,48 @@ await page.evaluate(() => {
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length === 2, null, { timeout: 30000 });
 ok(await page.isVisible("#wifiApp") && (await page.textContent("#wfBridge")).includes("เชื่อมแล้ว"), "Wi-Fi page open, bridge shown as connected");
 ok((await page.$$("#wfList .wfdev.off")).length === 1, "the offline device is listed dimmed");
+ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#wfZones")).includes("ออฟฟิศ") && await page.isVisible("#wfZones"), "the hub's zones are drawn behind the cards");
+{
+  const { placeByZone } = await import("../src/wfzone.js"), cells = [], size = { tw: 90, th: 90, gap: 10, W: 1000, H: 500 };
+  for (let r = 1; r <= 5; r++) for (let c = 1; c <= 10; c++) if (!(r === 3 && c > 3 && c < 8)) cells.push([r, c]);
+  const A = { x: 0, y: 0, w: 20, h: 40 }, B = { x: 80, y: 60, w: 20, h: 40 }, p = placeByZone(cells, [B, A, null, A, B, A], size);
+  ok([1, 3, 5].every((i) => p[i][0] <= 2 && p[i][1] <= 2) && [0, 4].every((i) => p[i][0] >= 4 && p[i][1] >= 9) && p[2][1] > 2 && p[2][1] < 9, "each card goes to its own zone, one without a zone stays near the middle");
+  const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
+}
 ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing selected: the bottom bar and the popup stay hidden");
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.waitForSelector("#wfDetail .wfcard");
 const card = await page.textContent("#wfDetail");
 ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes("Android") && card.includes("Flash Kit") && card.includes("ลบรูปที่ส่งแล้ว") && card.includes("ปลดล็อก"), "click a device: popup with serial, IP, Android, Flash Kit and the tools");
+// live screen of a wireless device: picture, tap, swipe, typing, closing by itself
+{
+  const calls = () => { try { return readFileSync(join(ROOT, "calls.log"), "utf8"); } catch (e) { return ""; } }, sent = async (re) => { for (let i = 0; i < 50 && !re.test(calls()); i++) await page.waitForTimeout(100); return re.test(calls()); };
+  const note = () => page.textContent("#liveNote"), off = () => page.waitForSelector("#liveCard", { state: "hidden", timeout: 5000 });
+  // a picture the size of a real screen (720 x 1440, one grey), so the places on it can be checked
+  const small = readFileSync(join(ROOT, "shot.png")), { deflateSync, crc32 } = await import("node:zlib");
+  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), h = Buffer.alloc(4), c = Buffer.alloc(4); h.writeUInt32BE(d.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([h, b, c]); };
+  const hd = Buffer.alloc(13); hd.writeUInt32BE(720); hd.writeUInt32BE(1440, 4); hd[8] = 8;
+  writeFileSync(join(ROOT, "shot.png"), Buffer.concat([small.subarray(0, 8), chunk("IHDR", hd), chunk("IDAT", deflateSync(Buffer.alloc(721 * 1440, 0).map((_, i) => (i % 721 ? 200 : 0)))), chunk("IEND", Buffer.alloc(0))]));
+  await page.click("#wfDetail .wflive");
+  await page.waitForFunction(() => document.getElementById("screenImg").naturalWidth === 720, null, { timeout: 10000 });
+  ok(await page.isVisible("#liveCard") && (await page.textContent("#liveInfo")).includes("ไร้สาย"), "live screen opens from a wireless device and shows its picture");
+  const im = await page.locator("#screenImg").boundingBox(), n = await page.evaluate(() => { const i = document.getElementById("screenImg"); return [i.naturalWidth, i.naturalHeight]; });
+  await page.locator("#screenImg").click({ position: { x: im.width / 2, y: im.height / 4 } });
+  ok(await sent(/input tap \d+ \d+/), "a click on the picture taps the device");
+  const [, tx, ty] = calls().match(/input tap (\d+) (\d+)\n(?![\s\S]*input tap)/); ok(Math.abs(tx - n[0] / 2) <= 3 && Math.abs(ty - n[1] / 4) <= 3, "at the same spot");
+  await page.mouse.move(im.x + im.width / 2, im.y + im.height - 4); await page.mouse.down(); await page.mouse.move(im.x + im.width + 400, im.y + 4); await page.mouse.up();
+  ok(await sent(new RegExp(`input swipe \\d+ \\d+ ${n[0] - 1} \\d+`)), "a drag that ends outside the picture swipes to its edge");
+  await page.fill("#liveText", "ab 12"); await page.press("#liveText", "Enter"); ok(await sent(/input text ab%s12/), "text is typed on the device");
+  await page.fill("#liveText", "ไทย"); await page.click("#liveSend"); ok((await note()).includes("พิมพ์ไทย"), "Thai text is refused with the reason");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-live.png" });
+  await page.click("#liveEnd"); await off();
+  await page.click("#wfDetail .wflive"); await page.waitForSelector("#liveCard:not([hidden])");
+  await page.evaluate(() => { window.__now = Date.now; Date.now = () => window.__now() + 160e3; }); await page.waitForTimeout(1200);
+  ok((await note()).includes("จะปิดเองใน"), "says that it will close soon");
+  await page.evaluate(() => { Date.now = () => window.__now() + 190e3; }); await off(); await page.evaluate(() => { Date.now = window.__now; });
+  writeFileSync(join(ROOT, "shot.png"), small);
+  ok((await page.textContent("#wfMsg")).includes("ไม่มีใครกดอะไร 3 นาที"), "nobody touched it for 3 minutes: closed by itself");
+}
 await page.click("#wfDetail .wfx2");
 ok(await page.isHidden("#wfDetail"), "popup closes");
 await click("wifiSelMode");

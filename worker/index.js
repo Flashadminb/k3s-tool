@@ -105,14 +105,18 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS trk(serial TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, enrolled_at INTEGER, enrolled_by TEXT, app_ver TEXT, last_at INTEGER, dev_at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, charging INTEGER, screen INTEGER, wifi INTEGER, loc INTEGER, ev TEXT, ev_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS trk_hist(id INTEGER PRIMARY KEY AUTOINCREMENT, serial TEXT NOT NULL, at INTEGER, bssid TEXT, rssi INTEGER, battery INTEGER, ev TEXT)`,
   `CREATE INDEX IF NOT EXISTS trk_hist_serial ON trk_hist(serial, at)`,
+  // live screen: who opened which device, and until when (no pictures). Kept 30 days
+  `CREATE TABLE IF NOT EXISTS live_log(id TEXT PRIMARY KEY, at INTEGER, end_at INTEGER, user_id TEXT, who TEXT, serial TEXT, name TEXT)`,
+  `CREATE INDEX IF NOT EXISTS live_log_at ON live_log(at)`,
   ...MON_SCHEMA
 ];
+const LIVE_KEEP = 30 * 86400e3;
 const TRK_LIVE = 15, TRK_LIVE_MS = 3 * 60e3;   // while someone watches a device on the Tracker page it reports every 15 s
 const TRK_INTERVAL = 180;              // seconds between heartbeats the app is told to use (agreed: 3 minutes)
 const TRK_HIST_DAYS = 14;              // history kept this long
 let schemaReady = null;
 // columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
-const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT", "wifi_addr TEXT", "wifi_at INTEGER", "wifi_since INTEGER", "usb_at INTEGER"], trk: ["near TEXT", "live_until INTEGER"] };
+const ADDED = { users: ["live INTEGER"], devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT", "wifi_addr TEXT", "wifi_at INTEGER", "wifi_since INTEGER", "usb_at INTEGER"], trk: ["near TEXT", "live_until INTEGER"] };
 async function addColumns(env) {
   for (const [t, cols] of Object.entries(ADDED)) {
     const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((r) => r.name));
@@ -161,7 +165,7 @@ async function session(req, env) {
   const tok = cookie(req, "idt");
   if (!tok || tok.length > 100) return null;
   const id = await sha(tok);
-  const s = await one(env, `SELECT s.*, u.username, u.role, u.first_name, u.last_name, u.nickname, u.status, u.locked_at, u.pw_hash
+  const s = await one(env, `SELECT s.*, u.username, u.role, u.first_name, u.last_name, u.nickname, u.status, u.locked_at, u.pw_hash, u.live
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`, id);
   if (!s) return null;
   if (s.expires_at < now() || s.status !== "active" || s.locked_at) { await exec(env, "DELETE FROM sessions WHERE id=?", id); return null; }
@@ -331,7 +335,7 @@ async function api(req, env, url, s, body) {
   const me = { id: s.user_id, username: s.username };
 
   if (p === "/api/me" && m === "GET")
-    return json({ role: roleOut(s.role), name: display(s), username: s.username, first: s.first_name || "", last: s.last_name || "", nick: s.nickname || "", verifiedUntil: verified(s) ? s.verified_until : 0, remember: !!s.remember });
+    return json({ role: roleOut(s.role), name: display(s), username: s.username, first: s.first_name || "", last: s.last_name || "", nick: s.nickname || "", verifiedUntil: verified(s) ? s.verified_until : 0, remember: !!s.remember, live: owner || !!s.live });
   if (p === "/api/logout" && m === "POST") {
     await exec(env, "DELETE FROM sessions WHERE id=?", s.sid);
     await logEv(env, req, { user: me, type: "logout" });
@@ -513,6 +517,20 @@ async function api(req, env, url, s, body) {
     await logEv(env, req, { user: me, type: "action", detail: "เลิกติดตามเครื่อง · " + serial });
     return json({ ok: true });
   }
+  // live screen: only for the owner and the people the owner ticked; every opening is written down
+  if (p === "/api/live/start" && m === "POST") {
+    if (!owner && !s.live) return bad("เจ้าของยังไม่เปิดให้บัญชีนี้ใช้จอสด", 403);
+    const serial = clip(body.serial, 64), id = randToken(12), t = now();
+    if (!serial) return bad("ข้อมูลไม่ถูกต้อง");
+    if (await limited(env, "live:" + s.user_id, 60, 3600)) return bad("เปิดจอสดบ่อยเกินไป รอสักครู่", 429);
+    await env.DB.batch([env.DB.prepare("DELETE FROM live_log WHERE at<?").bind(t - LIVE_KEEP),
+      env.DB.prepare("INSERT INTO live_log(id,at,user_id,who,serial,name) VALUES(?,?,?,?,?,?)").bind(id, t, s.user_id, display(s), serial, clip(body.name))]);
+    return json({ id });
+  }
+  if (p === "/api/live/end" && m === "POST") {
+    await exec(env, "UPDATE live_log SET end_at=? WHERE id=? AND user_id=? AND end_at IS NULL", now(), String(body.id || "").slice(0, 40), s.user_id);
+    return json({ ok: true });
+  }
   if (p.startsWith("/api/mon")) {
     const r = await monApi(env, url, m, body, { owner, name: s.username }, json, bad, (detail) => logEv(env, req, { user: me, type: "action", detail }));
     if (r) return r;
@@ -542,6 +560,17 @@ async function api(req, env, url, s, body) {
   const target = async (id) => one(env, "SELECT * FROM users WHERE id=?", String(id || ""));
   const by = s.username;
 
+  if (p === "/api/live" && m === "GET") {
+    const us = await many(env, "SELECT id, username, first_name, nickname, live FROM users WHERE role<>'owner' ORDER BY created_at");
+    return json({ users: us.map((u) => ({ id: u.id, name: display(u), live: !!u.live })), log: await many(env, "SELECT at, end_at, who, serial, name FROM live_log WHERE at>=? ORDER BY at DESC LIMIT 100", now() - LIVE_KEEP) });
+  }
+  if (p === "/api/live/allow" && m === "POST") {
+    const u = await target(body.id);
+    if (!u || u.role === "owner") return bad("ไม่พบสมาชิก", 404);
+    await exec(env, "UPDATE users SET live=? WHERE id=?", body.on ? 1 : 0, u.id);
+    await logEv(env, req, { user: u, type: "user_updated", detail: body.on ? "เปิดให้ใช้จอสด" : "ปิดไม่ให้ใช้จอสด", by });
+    return json({ ok: true });
+  }
   if (p === "/api/users" && m === "GET") {
     const rows = await many(env, `SELECT u.id, u.username, u.role, u.first_name, u.last_name, u.nickname, u.status, u.failed, u.locked_at, u.created_at, u.last_login,
       (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id AND x.expires_at > ?) AS sessions FROM users u ORDER BY u.role DESC, u.created_at`, now());

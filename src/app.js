@@ -1,8 +1,10 @@
 import * as adb from "./adb.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
+import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet } from "./live.js";
 import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
+import { placeByZone } from "./wfzone.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
@@ -937,7 +939,7 @@ function dropDevice(d) {
   group.delete(d.serial);
   if (selected === d.serial) selected = devices.keys().next().value || null;
   if (hoverSerial === d.serial) hoverSerial = null;
-  if (live.dev === d) stopLive();
+  if (liveDev() === d) stopLive("จอสดหยุด: เครื่องหลุด");
   renderAll();
 }
 /** Left card: the hovered device, else the clicked one; with a group it also lists the group */
@@ -1619,7 +1621,8 @@ function frpText(f) {
 function renderInfo(d) {
   renderDevCard(devices.get(selected));
   const g = $("infoGrid");
-  if (!d || !d.info.battery) { g.replaceChildren(el("div", { class: "mut", text: d ? "กด อัปเดต เพื่ออ่านข้อมูล" : "-" })); return; }
+  if (!d || !d.info.battery || !d.info.flash) {      // the app list is read last: until then the details are not complete
+    g.replaceChildren(el("div", { class: "mut", text: d ? "กด อัปเดต เพื่ออ่านข้อมูล" : "-" })); return; }
   const i = d.info, b = i.battery;
   const up = Math.floor(i.uptime / 3600);
   const items = [
@@ -1632,39 +1635,6 @@ function renderInfo(d) {
   ];
   g.replaceChildren(...items.map(([k, v]) => el("div", { class: "stat" }, el("span", { class: "mut", text: k }), el("b", { text: v, style: "white-space:pre-line;overflow-wrap:anywhere" }))));
 }
-
-async function capture(d) {
-  const tmp = "/data/local/tmp/k3s-shot.png";
-  const r = await d.sh(`screencap -p ${tmp}`);
-  if (r.code) throw new Error("SCREEN");
-  const bytes = await d.pull(tmp);
-  if (!bytes.length) throw new Error("SCREEN");
-  return bytes;
-}
-
-/* ---------- Live screen: screenshot loop + tap/swipe via `input` ---------- */
-const live = { dev: null, on: false, url: null, down: null };
-async function startLive(d) {
-  live.dev = d; live.on = true; $("liveCard").hidden = false;
-  $("liveCard").scrollIntoView({ behavior: "smooth", block: "start" });
-  while (live.on && live.dev === d && !d.closed) {
-    try {
-      const bytes = await capture(d);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-      $("screenImg").src = url;
-      if (live.url) URL.revokeObjectURL(live.url);
-      live.url = url;
-    } catch (e) { log("หน้าจอสดหยุด: " + e.message); break; }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  if (live.dev === d) stopLive();
-}
-function stopLive() { live.on = false; live.dev = null; $("liveCard").hidden = true; }
-function imgPoint(ev) {
-  const img = $("screenImg"), r = img.getBoundingClientRect();
-  return [Math.round(((ev.clientX - r.left) / r.width) * img.naturalWidth), Math.round(((ev.clientY - r.top) / r.height) * img.naturalHeight)];
-}
-async function liveInput(cmd) { if (live.dev) { try { await live.dev.sh(cmd); } catch (e) { log("ส่งคำสั่งไม่สำเร็จ: " + e.message); } } }
 
 /* =====================================================================
    Apps: list, uninstall, restore, banned list
@@ -4240,7 +4210,22 @@ function wifiGate() {
   box.replaceChildren(...top, el("div", { class: "wfelse" }, el("p", { text: k === "net" ? "งานอื่นทำได้จากเครือข่ายไหนก็ได้" : "งานอื่นไม่ต้องใช้โปรแกรมนี้" }), el("div", { class: "wrow" },
     ...(auth.me.role === "local" ? [] : [el("button", { text: "ดูตำแหน่งเครื่อง (Tracker)", onclick: () => goMode("trk") }), el("button", { text: "ศูนย์สถานะ", onclick: () => goMode("wall") })]), el("button", { text: "ทำงานแบบเสียบสาย", onclick: () => goMode("tools") }))));
 }
-let wfSig = "";
+let wfSig = "", wfZoneAt = 0, wfZoneBy = new Map();
+/** serial -> { n: zone number, ap: access point name }, from the newest place known (Tracker, the bridge, a read through this computer). While choosing
+ *  devices nothing is read again, so the cards do not move under the mouse */
+function wfZones() {
+  if (Date.now() - wfZoneAt > 3000 && !(wifi.selMode && wfZoneAt)) { wfZoneAt = Date.now(); wfZoneBy = new Map(trkAll().map((x) => { const m = trkAp(x.bssid); return [x.serial, m ? { n: m.ap.zone, ap: m.ap.name } : {}]; })); }
+  return wfZoneBy;
+}
+/** the hub drawing behind the cards: faint zones with their names and access points; the ones in use are brighter, with the number of devices */
+function wfZoneBg(L, used) {
+  const bg = $("wfZones");
+  bg.hidden = !L.mid; if (!L.mid) return;
+  bg.style.height = L.H + "px"; bg.style.width = $("wfList").clientWidth + "px";
+  bg.replaceChildren(...trkMapNow().zones.map((z) => el("div", { class: "wfz" + (trkOffice(z) ? " of" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%` },
+    el("b", { text: "โซน " + z.n }), z.name || trkOffice(z) ? el("small", { text: z.name || "ออฟฟิศ" }) : null,
+    el("div", { class: "wfap" }, ...trkMapNow().aps.filter((a) => a.zone === z.n).map((a) => el("i", { class: used.get(a.name) ? "on" : "", text: a.name + (used.get(a.name) ? " · " + used.get(a.name) : "") }))))));
+}
 function wifiDraw(force) {
   if (!$("wfList")) return;
   const pill = $("wfBridge");
@@ -4253,8 +4238,9 @@ function wifiDraw(force) {
   const conn = wifiDevs().sort((a, b) => wifi.isNew.has(b.serial) - wifi.isNew.has(a.serial)), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
   const others = wifi.list.filter((y) => !have.has(y.serial));
-  const stg = $("wfStage");
-  const sig = JSON.stringify([wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
+  for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw(); else $("wfLostN").textContent = wifiAllRows().filter((x) => x.k === "lost").length || "";
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -4272,8 +4258,8 @@ function wifiDraw(force) {
     const line = s0 && k ? [s0.title, s0.big != null ? s0.big : "", s0.unit || ""].filter((v) => v !== "").join(" ") : "";
     return el("div", { class: "wfdev" + (wifi.sel.has(d.serial) ? " sel" : "") + (wifi.pop === d.serial ? " pop" : "") + (k ? " " + k : ""), "data-serial": d.serial, title: wfAddr(d) + (wifi.selMode ? " · กดเพื่อเลือก/เอาออก" : " · กดเพื่อดูรายละเอียด"),
       onclick: () => wfTileClick(d.serial) },
-      el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null),
-      el("div", { class: "mt", text: [d.info.model, d.serial.slice(-6), b && b.level !== "" ? "🔋" + b.level + "%" : ""].filter(Boolean).join(" · ") }),
+      el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null, zOf(d) ? el("em", { class: "wfzn", text: "ซ." + zOf(d).n, title: zoneName(zOf(d)) + " · " + pOf(d).ap }) : null),
+      el("div", { class: "mt", title: pOf(d).ap || "", text: [zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", b && b.level !== "" ? "🔋" + b.level + "%" : "", d.info.model, d.serial.slice(-6)].filter(Boolean).join(" · ") }),
       line ? el("div", { class: "st", text: line }) : null,
       wfBadges(d),
       k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null,
@@ -4291,7 +4277,8 @@ function wifiDraw(force) {
   const L = wfLayout(tiles.length);
   grid.dataset.z = L.th <= 58 ? "s" : "m";
   grid.style.gridTemplateColumns = `repeat(${L.cols}, minmax(0, 1fr))`; grid.style.gridAutoRows = L.th + "px";
-  if (tiles.length) { grid.replaceChildren(...tiles); wfPlace(tiles, L); } else grid.replaceChildren(el("div", { class: "wnote", style: "grid-column:1/-1", text: wifi.up ? "ยังไม่มีเครื่องไร้สาย · กด ＋ เพิ่มเครื่อง แล้วเสียบสาย" : "รอตัวกลาง" }));
+  L.H = Math.max(L.rows * (L.th + 8) - 8, stg.clientHeight - 32); wfZoneBg(L, apUsed);
+  if (tiles.length) { grid.replaceChildren(...tiles); wfPlace(tiles, L, tiles.map((_, i) => (conn[i] ? zOf(conn[i]) : null))); } else grid.replaceChildren(el("div", { class: "wnote", style: "grid-column:1/-1", text: wifi.up ? "ยังไม่มีเครื่องไร้สาย · กด ＋ เพิ่มเครื่อง แล้วเสียบสาย" : "รอตัวกลาง" }));
   $("wfSum").textContent = conn.length + " เครื่อง"; $("wfSum").hidden = !conn.length;
   // middle: one node per kind of work; the ones in use light up and the lines run to them
   const tg = $("wfTarget");
@@ -4353,14 +4340,14 @@ function wfLayout(n) {
   if (pick.mid) pick.rows = Math.max(pick.vis, Math.ceil((n + pick.cw * pick.ch) / pick.cols));
   return pick;
 }
-function wfPlace(tiles, L) {
+function wfPlace(tiles, L, want) {
   const c0 = L.mid ? Math.floor((L.cols - L.cw) / 2) + 1 : 0, r0 = L.mid ? Math.floor((Math.min(L.rows, L.vis) - L.ch) / 2) + 1 : 0;
   L.c0 = c0; L.r0 = r0;
   const cells = [];
   for (let r = 1; r <= L.rows; r++) for (let c = 1; c <= L.cols; c++) if (!(L.mid && c >= c0 && c < c0 + L.cw && r >= r0 && r < r0 + L.ch)) cells.push([r, c]);
-  // few devices: keep them close to the middle (nearest cells first), then put the chosen cells back in reading order
-  const cx = c0 + (L.cw - 1) / 2, cy = r0 + (L.ch - 1) / 2;
-  const use = (cells.length > tiles.length && L.mid ? cells.map((x) => [x, Math.hypot((x[1] - cx) * 2.6, x[0] - cy)]).sort((p, q) => p[1] - q[1]).slice(0, tiles.length).map((p) => p[0]).sort((p, q) => p[0] - q[0] || p[1] - q[1]) : cells);
+  // in the middle layout every card goes to its own zone of the drawing behind it; the ones without a known zone stay near the middle
+  const W = $("wfList").clientWidth;
+  const use = L.mid ? placeByZone(cells, want, { tw: (W - (L.cols - 1) * L.gap) / L.cols, th: L.th, gap: L.gap, W, H: L.H }) : cells;
   tiles.forEach((t, i) => { const [r, c] = use[i] || cells[cells.length - 1]; t.style.gridRow = String(r); t.style.gridColumn = String(c); });
 }
 function wfPlaceNodes(L) {
@@ -4422,6 +4409,18 @@ function wifiView(v) {
   $("wfVLive").classList.toggle("on", v === "live"); $("wfVAll").classList.toggle("on", v === "all");
   if (v === "all") { loadCloudDevs().finally(wifiAllDraw); trkMapLoad().then(wifiAllDraw); wifiAllDraw(); } else wifiDraw(true);
 }
+/** from the status centre: straight to this device's card on the wireless page, where files are deleted and the rest is done */
+let wfGoN = 0;
+async function wfGo(serial) {
+  await goMode("wifi"); if (!document.body.classList.contains("mode-wifi")) return;
+  const n = ++wfGoN, here = () => n === wfGoN && document.body.classList.contains("mode-wifi"), has = () => wifiDevs().some((d) => d.serial === serial);
+  wifiView("live"); if (!has()) wfSay("กำลังหา " + (st.nameOf(serial) || serial) + " ...");
+  for (let up = 0, i = 0; up < 24 && i < 240 && here() && !has(); i++) { await new Promise((res) => setTimeout(res, 500)); if (wifi.up) up++; }      // 12 s for the links to open, counted from when the bridge program answers
+  if (!here()) return;
+  if (has()) { wifi.selMode = false; wifi.pop = serial; $("wfMsg").hidden = true; wifiDraw(true); return; }
+  wifi.q = $("wfQ").value = serial; wifi.filt = "all"; wifiView("all");
+  wfSay((st.nameOf(serial) || serial) + " ยังไม่ได้ต่อไร้สายกับคอมนี้ จึงยังลบหรือสั่งงานไม่ได้", true);
+}
 /** the detailed card of one device (right side) */
 function wfCard(d) {
   const i = d.info, s = i.storage, b = i.battery, fs = flashState(d);
@@ -4438,6 +4437,7 @@ function wfCard(d) {
     el("h3", {}, el("span", { text: st.nameOf(d.serial) || i.model || "เครื่อง" }), el("span", { class: "wfb", text: "📶" }), el("button", { class: "wfx2", text: "✕", title: "ปิด", onclick: () => { wifi.pop = ""; wifiDraw(true); } })),
     el("div", { class: "sub", text: [i.model, i.profile && i.profile.name, "รหัส " + d.serial].filter(Boolean).join(" · ") }),
     k && d.status ? el("div", { class: "now", text: "▶ " + [d.status.title, d.status.big != null ? d.status.big : "", d.status.unit || ""].filter((v) => v !== "").join(" ") }) : null,
+    mayLive() ? el("button", { class: "wflive", text: "🖥 ดู / คุมจอสด", onclick: () => startLive(d) }) : null,
     s ? el("div", {}, el("div", { class: "big", text: human(s.used) + " (" + pct + "%)" }), el("div", { class: "bar " + (pct > 85 ? "bad" : pct > 70 ? "warn" : "") }, el("u", { style: "width:" + pct + "%" })),
       el("div", { class: "sub", text: "เหลือว่าง " + human(s.total - s.used) + " จาก " + human(s.total) })) : el("div", { class: "sub", text: "กำลังอ่านที่เก็บ ..." }),
     el("div", { class: "files" }, fl("success", " ส่งแล้ว"), fl("trash", " ขยะ"), fl("fail", " ยังไม่ส่ง", "f"), ok && s.photo ? fl("photo", " รูปในเครื่อง", "p") : null),
@@ -4578,7 +4578,7 @@ function setMode(m) {
   const br = document.querySelector(".brand > div");
   if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA ไร้สาย" : m === "wall" ? "ศูนย์สถานะ" : m === "set" ? "ตั้งค่า" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
-  if (m === "set") { mon.paneOpen(); renderUsers(); }
+  if (m === "set") { mon.paneOpen(); renderUsers(); drawLiveSet(); }
   else if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
   if (m === "wifi") { if (!wasWifi) wifi.auto = true; wifiLoad(true); }
   else if (m === "tools") wifiRelease();   // Wi-Fi stays connected while the Tracker is open; the cable comes back on the USB page
@@ -4604,7 +4604,7 @@ function trkInit() {
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
   wall.initWall({ el, files: (s) => filesOf.get(s) || (devices.get(s) && devices.get(s).info.storage) || null, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
     apOf: (b) => { const m = trkAp(b); return m ? m.ap.name : ""; }, aps: () => [...trkApPos()].map(([a, [x, y]]) => ({ name: a.name, zone: a.zone, x, y, own: a.x != null })),
-    open: async (s) => { setMode("trk"); await trkLoad(true); trkSelect(s); } });
+    wifi: wfGo, open: async (s) => { setMode("trk"); await trkLoad(true); trkSelect(s); } });
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", () => goMode(b.dataset.mode)));
   document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) trkPaneShow(b.dataset.ts); }));
   let tm = 0;
@@ -4886,9 +4886,7 @@ const actions = {
     const b = await d.pull(tmp); await d.sh(`rm -f ${tmp}`);
     download(new Blob([b], { type: "video/mp4" }), `record-${d.serial.slice(-6)}-${stamp()}.mp4`);
   }, "SCREEN"),
-  live: () => { try { const d = cur(); if (!live.on) startLive(d); } catch (e) { showHelp(codeOf(e)); } },
-  liveStop: () => stopLive(),
-  liveType: () => { const t = $("liveText").value; if (!t) return; liveInput(`input text ${q(t.replace(/ /g, "%s"))}`); $("liveText").value = ""; },
+  live: () => { try { startLive(cur()); } catch (e) { showHelp(codeOf(e)); } },
   restartFlash: () => run("รีสตาร์ทแอป Flash", async () => {
     const d = cur(); const pk = await flashPackages(d);
     if (!pk.length) throw new Error("NO_FLASH");
@@ -4949,7 +4947,7 @@ const actions = {
       const o = await d.sh(`am start -n ${c} 2>&1`);
       if (/Starting:/.test(o.out) && !/Error|Exception|Permission Denial/i.test(o.out)) {
         log(`${label(d)}: เปิดหน้ารีเซ็ตที่เครื่องให้แล้ว กดที่หน้าจอสด (หรือที่เครื่อง): ลบข้อมูลทั้งหมด → ยืนยัน`);
-        if (!live.on) startLive(d);
+        if (mayLive()) startLive(d);
         return;
       }
     }
@@ -5434,6 +5432,7 @@ function showTab(name) {
 /* ---------- Login roles, my account, and the owner's member management (only when served by the login server) ---------- */
 function applyRole(me) {
   document.body.classList.add("role-" + me.role);
+  document.body.classList.toggle("no-live", me.role !== "local" && !me.live);
   if (me.role === "local") return;
   const w = $("who");
   if (!w) return;
@@ -5584,6 +5583,8 @@ async function keyMigration() {
 
 window.addEventListener("DOMContentLoaded", async () => {
   authorMark();
+  initLive({ el, auth, st, log, q, download, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
+    restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
   auth.onNotice((t) => log("⚠️ " + t));
   applyRole(await auth.initAuth());
   keyMigration();
@@ -5611,23 +5612,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll(".gmenu button").forEach((b) => b.addEventListener("click", () => guidePage(b.dataset.g)));
   document.querySelectorAll("[data-g-go]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); guidePage(a.dataset.gGo); }));
   guidePage(st.load("guidePage", "start"));
-  document.querySelectorAll("button[data-key]").forEach((b) => b.addEventListener("click", () => liveInput("input keyevent " + b.dataset.key)));
   $("apkFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) installApk(f); });
   $("wallFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) setWallpaper(f); });
   $("appSearch").addEventListener("input", () => renderApps(devices.get(selected)));
   $("showSys").addEventListener("change", () => renderApps(devices.get(selected)));
   $("stdBright").addEventListener("input", (e) => ($("stdBrightV").textContent = e.target.value));
-
-  // live screen: click = tap, drag = swipe
-  const img = $("screenImg");
-  img.addEventListener("mousedown", (e) => { e.preventDefault(); live.down = { p: imgPoint(e), t: Date.now() }; });
-  img.addEventListener("mouseup", (e) => {
-    if (!live.down) return;
-    const [x1, y1] = live.down.p, [x2, y2] = imgPoint(e), ms = Math.max(100, Date.now() - live.down.t);
-    live.down = null;
-    if (Math.hypot(x2 - x1, y2 - y1) < 15) liveInput(`input tap ${x1} ${y1}`);
-    else liveInput(`input swipe ${x1} ${y1} ${x2} ${y2} ${Math.min(ms, 1500)}`);
-  });
 
   // auto delete settings
   $("autoEvery").value = String(auto.every); $("autoPct").value = String(auto.pct);

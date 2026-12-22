@@ -69,7 +69,6 @@ ol,ul{padding-left:22px;margin:8px 0}li{margin:4px 0}
 table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:6px;border-bottom:1px solid var(--bd);vertical-align:top}
 .tblwrap{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--bd);border-radius:8px}
 /* screen */
-#screenImg{max-width:100%;max-height:70vh;border:1px solid var(--bd);border-radius:8px;cursor:crosshair;display:block;margin:8px auto;user-select:none;-webkit-user-drag:none}
 #log{white-space:pre-wrap;font:14px/1.6 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;margin:0}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}#dlg[hidden]{display:none}
 .dlgbox{background:#fff;border-radius:14px;padding:22px;max-width:520px;font-size:19px;width:100%}.dlgbox input{width:100%;padding:8px;margin:8px 0}
@@ -188,16 +187,6 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <div class="row" style="margin-top:8px"><label>ความยาววิดีโอ <select id="recSec"><option value="10">10 วินาที</option><option value="30" selected>30 วินาที</option><option value="60">1 นาที</option><option value="180">3 นาที (สูงสุด)</option></select></label></div>
         <input type="file" id="apkFile" accept=".apk" hidden>
         <input type="file" id="wallFile" accept="image/*" hidden>
-      </div>
-
-      <div class="card" id="liveCard" hidden>
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">หน้าจอสด</h2><button data-act="liveStop">ปิด</button></div>
-        <div class="mut">คลิกที่ภาพ = แตะ · ลากเมาส์ = ปัด · ภาพอัปเดตประมาณวินาทีละครั้ง</div>
-        <img id="screenImg" alt="หน้าจอเครื่อง" draggable="false">
-        <div class="grid3">
-          <button data-key="4">◀ ย้อนกลับ</button><button data-key="3">⬤ หน้าหลัก</button><button data-key="187">▢ แอปล่าสุด</button>
-        </div>
-        <div class="row" style="margin-top:8px"><input type="text" id="liveText" placeholder="พิมพ์ข้อความส่งเข้าเครื่อง (ภาษาอังกฤษ/ตัวเลข)" style="flex:1"><button data-act="liveType">ส่ง</button></div>
       </div>
 
       <div class="card" style="border-color:#e8b4ae">

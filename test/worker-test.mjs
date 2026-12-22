@@ -511,6 +511,11 @@ try {
   await page.mouse.move(700, 5);
   await page.waitForFunction((t) => document.getElementById("wPg").textContent !== t, pg0, { timeout: 12000 });
   ok(true, "and turns to the next page by itself afterwards");
+  const zAll = await page.$$eval("#wMap .wz", (l) => l.length); let zSeen = 0;
+  for (let i = 0; i < zAll; i++) { await page.evaluate((n) => document.querySelectorAll("#wMap .wz")[n].click(), i); zSeen += await page.$$eval("#wZone .wzc", (l) => l.length); }
+  ok(zAll > 0 && zSeen > 0 && await page.isVisible("#wZoneB") && !(await page.isVisible("#wT1")), "a click on a zone fills the panel with every device there " + zSeen);
+  await page.click("#wZoneX");
+  ok(!(await page.isVisible("#wZoneB")) && await page.isVisible("#wT1"), "and the close button brings the whole list back");
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= 392), "status centre fits a phone");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-wallphone.png" });

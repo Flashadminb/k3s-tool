@@ -56,7 +56,22 @@ function mood(r) {
 const POSES = [["ok", "ปกติ", "เดินเล่นในโซน"], ["run", "ย้ายโซน", "เดินหรือวิ่งไปโซนใหม่"], ["chg", "กำลังชาร์จ", "ออร่าสายฟ้าบนหัว"], ["job", "กำลังลงแอป", "ของขวัญลอยลงมา"], ["del", "กำลังลบไฟล์", "กระโดดลงถังขยะ"], ["flap", "หลุดๆ ติดๆ", "มึน ดาวหมุน"], ["low", "แบตใกล้หมด", "เดินหมดแรง แล้วนั่งพัก"],
   ["hot", "เครื่องร้อน", "ไฟลุกท่วมตัว"], ["full", "พื้นที่ใกล้เต็ม", "แบกกล่องล้นหัว"], ["app", "แอปแปลก", "เอเลี่ยนเกาะหัว"], ["off", "เพิ่งดับ", "หลับ รอดูก่อน"], ["flat", "น่าจะแบตหมด", "สลบอยู่กับพื้น"], ["gone", "หายเกินกำหนด", "กลายเป็นผี"]];
 const hit = (r) => { if (!query) return true; const m = query.match(/^(?:โซน|zone)\s*(\d+)$/); return m ? !!r.z && r.z.n === +m[1] : [r.name, r.d.s, r.d.m, r.ap, r.z ? "โซน " + r.z.n + " " + (r.z.name || "") : "ไม่รู้โซน", STATE[r.s], r.w].join(" ").toLowerCase().includes(query); };
-const shown = () => D.filter(hit);
+let focus = null;      // {n, k}: the zone, or the place in the office ("in" = the rest room), whose devices fill the panel on the right
+const PLACE = { in: "ห้องพัก", chg: "ที่ชาร์จ", low: "คิวชาร์จ", full: "รอลบ", look: "ต้องดู", del: "กำลังลบ" };
+const inFocus = (r) => !focus || (!!r.z && r.z.n === focus.n && (!focus.k || !TOON || !isToon() || TOON.who(focus.k).includes(r.d.s)));
+const shown = () => D.filter((r) => hit(r) && inFocus(r));
+function zone(n, k = "") { focus = focus && focus.n === n && focus.k === k ? null : { n, k }; if (focus && sel.size) { sel.clear(); mem("wallSel", ""); if (TOON) TOON.select(sel); } cur = 0; page = 0; draw(); if (focus && innerWidth < 900) $("wZoneB").scrollIntoView({ block: "start", behavior: "smooth" }); }
+/** everything about every device of the chosen zone, one under the other */
+function zoneList() {
+  const el = X.el, box = $("wZone"), was = box.scrollTop, l = shown(), z = X.map().zones.find((q) => q.n === focus.n), bad = l.filter((r) => ["bad", "am"].includes(mood(r)[1])).length;
+  $("wZoneT").textContent = (focus.k ? PLACE[focus.k] + " · " : "") + "โซน " + focus.n + (focus.n === 10 && !(z && z.name) ? " ป้อมยาม" : isOffice(z) ? " ออฟฟิศ" : z && z.name ? " " + z.name : ""); $("wZoneN").textContent = l.length + " เครื่อง" + (bad ? ` · ต้องดู ${bad}` : "");
+  box.replaceChildren(...(l.length ? l.map((r) => {
+    const d = r.d, g = mood(r)[1], c = el("div", { class: "wzc", onclick: () => pick(d.s), title: "กดเพื่อซูมไปหา" }, el("b", {}, r.name, el("small", { text: [d.m, d.s.slice(-6)].filter(Boolean).join(" · ") })), el("span", { class: "wtx " + g, text: r.w }),
+      el("p", { text: [r.ap || "ไม่รู้ AP", d.h != null ? "ร้อน " + d.h + "°" : "", d.f != null ? "พื้นที่ว่าง " + d.f + "%" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t].filter(Boolean).join(" · ") }),
+      d.b == null ? "" : el("div", { class: "wbig" }, el("u", {}, el("i", { class: d.b < 15 ? "bad" : "", style: "width:" + d.b + "%" })), d.b + "%"), el("button", { text: "Tracker ›", onclick: (e) => { e.stopPropagation(); X.open(d.s); } }));
+    c.dataset.s = d.s; c.dataset.g = g; c.classList.toggle("sel", sel.has(d.s)); return c;
+  }) : [el("p", { class: "mu", text: query ? "ไม่พบเครื่องที่ค้นหาในโซนนี้" : "ตอนนี้ไม่มีเครื่องอยู่ตรงนี้" })])); box.scrollTop = was;
+}
 
 function pages() { const l = shown().filter((r) => !r.pin); return Math.max(1, Math.ceil(l.length / size)); }
 function trOf(r) {
@@ -75,6 +90,7 @@ const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 9, 31,
 /** height left for the map and the table on this screen (the line that explains the poses stays in sight below) */
 const room = () => { const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 72); };
 function tables() {
+  document.body.classList.toggle("wall-zone", !!focus); $("wZoneB").hidden = !focus; if (focus) { $("wZone").style.maxHeight = Math.max(260, room() - 80) + "px"; zoneList(); return; }
   const el = X.el, all = shown(), pin = all.filter((r) => r.pin), rest = all.filter((r) => !r.pin), toon = isToon();
   // as many rows as the screen holds, so a screen on the wall never needs scrolling
   size = toon ? Math.max($("wNow").hidden ? 6 : 3, Math.min(30, Math.floor((room() - 26 - 46 - ($("wNow").hidden ? 0 : $("wNow").offsetHeight + 12) - (pin.length ? 30 + 28 + pin.length * 41.5 : 28)) / 41.5))) : Math.max(6, Math.min(16, Math.floor((innerHeight - 456 - pin.length * 43) / 43)));
@@ -88,7 +104,7 @@ function tables() {
 }
 function map() {
   const box = $("wMap"), el = X.el, M = X.map();
-  box.replaceChildren(...M.zones.map((z) => el("div", { class: "wz" + (z.door ? " door" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, text: String(z.n), title: z.name || "" })));
+  box.replaceChildren(...M.zones.map((z) => el("div", { class: "wz" + (z.door ? " door" : "") + (focus && focus.n === z.n ? " sel" : ""), onclick: () => zone(z.n), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%`, text: String(z.n), title: z.name || "" })));
   const by = new Map(); for (const r of D) if (r.z) (by.get(r.z.n) || by.set(r.z.n, []).get(r.z.n)).push(r);
   const W = box.clientWidth || 480, H = box.clientHeight || 360;
   for (const z of M.zones) {
@@ -114,7 +130,7 @@ async function toonLoad() {
   if (TOON || loading) return; loading = true;
   try {
     const mod = await import(new URL("toon.js", location.href).href);
-    TOON = mod.start($("wToon"), { on: () => on() && isToon(), pick, none: () => { if (sel.size) { sel.clear(); picked(); } }, speed });
+    TOON = mod.start($("wToon"), { on: () => on() && isToon(), pick, zone, none: () => { if (focus) { focus = null; draw(); } if (sel.size) { sel.clear(); picked(); } }, speed });
     animal = mod.animal; TOON.saver(saver); TOON.names(names); TOON.select(sel); broken = ""; if ($("wHelp").open) TOON.legend($("wPose"), POSES);
   } catch (e) { broken = "คอมนี้เปิดแบบการ์ตูนไม่ได้ เลยแสดงแบบจุดแทน"; }
   loading = false; draw();
@@ -124,6 +140,7 @@ function toonDraw() {
   if (!TOON) { toonLoad(); return; }
   const gone = [...sel].filter((s) => !D.some((r) => r.d.s === s)); if (gone.length) { gone.forEach((s) => sel.delete(s)); TOON.select(sel); }
   TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap, den: r.den, side: r.side }; }), X.map().zones.map((z) => ({ ...z, office: isOffice(z) })), X.aps());
+  TOON.zone(focus ? focus.n : 0);
   TOON.find(query ? new Set(shown().map((r) => r.d.s)) : null);
 }
 /** a slow computer gets a hint, never a sudden change of look */
@@ -134,7 +151,7 @@ function picked() { mem("wallSel", [...sel].join("\n")); if (TOON) TOON.select(s
 function card() {
   const el = X.el, r = isToon() && sel.size ? D.find((x) => x.d.s === [...sel].pop()) : null, box = $("wNow");
   $("wClr").hidden = !isToon() || !sel.size; $("wClr").textContent = `เลือก ${sel.size} เครื่อง · ดูทั้งหมด`;
-  box.hidden = !r; if (!r) return;
+  box.hidden = !r || !!focus; if (box.hidden) return;
   const b = r.d.b;
   box.replaceChildren(el("h3", {}, r.name, el("small", { text: [r.d.m, animal(r.d.m), r.d.s.slice(-6)].filter(Boolean).join(" · ") })), el("p", { class: "wtx " + mood(r)[1], text: r.w }), el("p", { text: [r.z ? "โซน " + r.z.n + (r.z.name ? " " + r.z.name : "") : "ไม่รู้โซน", r.ap, r.d.h != null ? r.d.h + "°" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t].filter(Boolean).join(" · ") }),
     b == null ? "" : el("div", { class: "wbig" }, el("u", {}, el("i", { class: b < 15 ? "bad" : "", style: "width:" + b + "%" })), b + "%"), el("button", { text: "ดูใน Tracker ›", onclick: () => X.open(r.d.s) }));
@@ -152,13 +169,14 @@ function tools() {
 /** one row at a time: its dot blinks yellow and the fibre runs from the dot to the row (cartoon: a diamond over its head, also when
  *  some devices are selected; while zoomed in on a single one it stays there) */
 function spot(serial) {
-  const rows = [...document.querySelectorAll("#wallApp tr[data-s]")], fib = $("wFib");
+  const rows = [...document.querySelectorAll(focus ? "#wZone [data-s]" : "#wallApp tr[data-s]")], fib = $("wFib");
   fib.replaceChildren();
   if (!rows.length) { $("wWho").textContent = ""; if (TOON) TOON.spot(""); return; }
   if (isToon() && sel.size === 1 && !hold) serial = [...sel][0];      // zoomed in on one: stay with it
   const row = rows.find((r) => r.dataset.s === serial) || rows[cur % rows.length], r = D.find((x) => x.d.s === row.dataset.s);
   spotS = row.dataset.s;
   rows.forEach((x) => x.classList.toggle("hot", x === row));
+  if (focus && !hold) { const b = $("wZone"), t = row.offsetTop - b.offsetTop; if (t < b.scrollTop || t + row.offsetHeight > b.scrollTop + b.clientHeight) b.scrollTop = t; }
   document.querySelectorAll("#wMap .wd").forEach((x) => x.classList.toggle("pick", x.dataset.s === spotS));
   if (isToon()) { if (TOON) TOON.spot(hold || sel.size !== 1 || sel.has(spotS) ? spotS : ""); return; }
   $("wWho").textContent = r.name + (r.z ? " อยู่โซน " + r.z.n : " ยังไม่รู้โซน");
@@ -187,19 +205,21 @@ export function draw() {
   if (isToon()) toonDraw(); else map();
   card(); tables(); spot(spotS);
 }
-function look(v) { if (v === "toon") broken = ""; view = v; mem("wallView", v); slowN = 0; page = 0; draw(); }
-export function open() { cur = 0; page = 0; tick = 0; spotS = ""; draw(); X.load(); }
+function look(v) { focus = null; if (v === "toon") broken = ""; view = v; mem("wallView", v); slowN = 0; page = 0; draw(); }
+export function open() { focus = null; cur = 0; page = 0; tick = 0; spotS = ""; draw(); X.load(); }
 export function initWall(deps) {
   X = deps;
   if (!$("wallApp")) return;
   $("wLeg").replaceChildren(...Object.keys(SIGN).map((k) => X.el("span", {}, icon(k), SIGN[k][2])));
-  $("wCen").addEventListener("mouseover", (e) => { const tr = e.target.closest("tr[data-s]"); hold = !!e.target.closest("table"); if (tr && tr.dataset.s !== spotS) spot(tr.dataset.s); });
+  $("wCen").addEventListener("mouseover", (e) => { const tr = e.target.closest(".wlist [data-s]"); hold = !!e.target.closest("table,#wZone"); if (tr && tr.dataset.s !== spotS) spot(tr.dataset.s); });
   $("wCen").addEventListener("mouseleave", () => { hold = false; });
   $("wView").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) look(b.dataset.v); });
   $("wNames").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; names = b.dataset.n; mem("wallNames", names); if (TOON) TOON.names(names); tools(); });
   $("wSaver").addEventListener("click", () => { saver = !saver; mem("wallSaver", saver ? "1" : "0"); slowN = 0; $("wSlow").hidden = true; if (TOON) TOON.saver(saver); $("wHole").classList.toggle("rest", saver); tools(); });
   $("wClr").addEventListener("click", () => { sel.clear(); picked(); });
   $("wQ").addEventListener("input", () => { query = $("wQ").value.trim().toLowerCase(); page = 0; draw(); });
+  $("wZoneX").addEventListener("click", () => { focus = null; draw(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && focus && on()) { focus = null; draw(); } });
   $("wPg").addEventListener("click", () => { if (pages() > 1) { page = (page + 1) % pages(); tick = 1; tables(); spot(); } });
   $("wHelp").addEventListener("toggle", () => { if ($("wHelp").open && TOON) TOON.legend($("wPose"), POSES); });
   addEventListener("resize", () => { if (on()) draw(); });
@@ -208,7 +228,7 @@ export function initWall(deps) {
     if (++tick % 15 === 0) X.load();       // every 30 s
     if (hold || !D.length || query) return;
     cur++;
-    if (tick % 4 === 0 && pages() > 1) { page = (page + 1) % pages(); tables(); }
+    if (!focus && tick % 4 === 0 && pages() > 1) { page = (page + 1) % pages(); tables(); }
     spot();
   }, 2000);
 }

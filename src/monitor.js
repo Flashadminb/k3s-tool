@@ -7,7 +7,7 @@ const MIN = 60000;
 const $ = (id) => document.getElementById(id);
 const owner = () => X.auth.me.role === "admin";
 const fill = (box, ...k) => box.replaceChildren(...k.filter((c) => c != null));   // replaceChildren(null) writes the word "null"
-const here = () => ["mode-trk", "mode-wifi", "mode-wall"].some((c) => document.body.classList.contains(c));
+const here = () => ["mode-trk", "mode-wifi", "mode-wall", "mode-set"].some((c) => document.body.classList.contains(c));
 
 export function initMonitor(deps) {
   X = deps;
@@ -69,9 +69,10 @@ const FILT = [["all", "ทั้งหมด", () => true], ["ok", "ต่ออ
 function draw() {
   if (data) regBy = new Map(X.registryRows().map((r) => [r.serial, r]));
   bars();
+  drawSet();
   if (!$("monPane") || $("monPane").hidden) return;
   const el = X.el;
-  $("monMsg").textContent = err ? "โหลดไม่ได้: " + err : !data ? "กำลังโหลด…" : !data.at ? "ยังไม่มีข้อมูล: ต้องตั้งตัวกลางที่คอมประจำก่อน" + (owner() ? " (วิธีอยู่ด้านล่าง)" : " (ให้เจ้าของตั้ง)") : "ข้อมูลล่าสุด " + hm(data.at) + " · อัปเดตทุก 1 นาที · \"ต่อไม่ได้\" = ADB ผ่าน Wi-Fi ต่อไม่ติด ไม่ได้แปลว่าเครื่องดับเสมอไป";
+  $("monMsg").textContent = err ? "โหลดไม่ได้: " + err : !data ? "กำลังโหลด…" : !data.at ? "ยังไม่มีข้อมูล: ต้องตั้งตัวกลางที่คอมประจำก่อน" + (owner() ? " (วิธีอยู่ที่เมนู ตั้งค่า)" : " (ให้เจ้าของตั้ง)") : "ข้อมูลล่าสุด " + hm(data.at) + " · อัปเดตทุก 1 นาที · \"ต่อไม่ได้\" = ADB ผ่าน Wi-Fi ต่อไม่ติด ไม่ได้แปลว่าเครื่องดับเสมอไป";
   if (!data) return;
   const D = data.devs;
   $("monChips").replaceChildren(...FILT.map(([k, t, f]) => [k, t, D.filter(f).length]).filter(([k, , n]) => n || ["all", "ok", "lost", "flap"].includes(k) || k === ui.filt)
@@ -83,7 +84,12 @@ function draw() {
     el("td", {}, el("b", { text: full(d) }), X.el("div", { class: "tnote", text: nameOf(d) === d.m ? "" : d.m })), el("td", {}, pill(d)), el("td", { text: d.up ? "—" : dur(nowT() - d.t) }), el("td", { text: batt(d) }), el("td", { text: apName(d.a) }),
     el("td", { text: [hint(d), ...d.w.map((k) => WARN[k]), d.od.length ? "🆕 แอปแปลก " + d.od.length : ""].filter(Boolean).join(" · ") })))
     : [el("tr", {}, el("td", { colspan: "6", class: "tnote", text: D.length ? "ไม่มีเครื่องในกลุ่มนี้" : "ยังไม่มีเครื่อง" }))]));
-  drawDev(); drawCfg(); drawApps(); drawSetup();
+  drawDev();
+}
+/** the owner's settings page (menu ตั้งค่า) */
+function drawSet() {
+  if (!data || !owner() || !document.body.classList.contains("mode-set")) return;
+  drawCfg(); drawTg(); drawApps(); drawSetup();
 }
 export function paneOpen() { draw(); load(); }
 /** open the history of one device (from the Wi-Fi page, the Tracker map or the table) */
@@ -184,15 +190,14 @@ function drawCfg() {
   const el = X.el, box = $("monCfg"), c = data.cfg;
   if (box.contains(document.activeElement) && document.activeElement.matches("input")) return;       // being edited
   fill(box, el("h3", { text: "⚙️ ตั้งค่าเตือน" }),
-    ...CF.map(([k, t, u]) => el("label", {}, t, el("span", {}, owner() ? el("input", { type: "number", "data-k": k, value: String(c[k]) }) : el("b", { text: String(c[k]) }), " " + u))),
-    el("label", {}, "เตือนเมื่อพบแอปนอกรายการอนุญาต", owner() ? el("input", { type: "checkbox", "data-k": "app", ...(c.app ? { checked: "" } : {}) }) : el("b", { text: c.app ? "เปิด" : "ปิด" })),
+    ...CF.map(([k, t, u]) => el("label", {}, t, el("span", {}, el("input", { type: "number", "data-k": k, value: String(c[k]) }), " " + u))),
+    el("label", {}, "เตือนเมื่อพบแอปนอกรายการอนุญาต", el("input", { type: "checkbox", "data-k": "app", ...(c.app ? { checked: "" } : {}) })),
     el("label", {}, "Telegram", el("span", { class: "tnote", id: "monTgS", text: tgText(data.tg || {}) })),
     el("label", {}, "เก็บประวัติไว้ที่", el("span", { class: "tnote", id: "monStore", text: storeText(data.store || {}) })),
-    owner() ? el("div", { class: "mrow" }, el("button", { id: "monCfgSave", text: "บันทึก", onclick: () => act(async () => {
+    el("div", { class: "mrow" }, el("button", { id: "monCfgSave", text: "บันทึก", onclick: () => act(async () => {
       const b = {}; box.querySelectorAll("[data-k]").forEach((i) => (b[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value === "" ? null : Number(i.value)));
       await X.auth.apiPost("/api/mon/cfg", b);
-    }, "บันทึกค่าเตือนแล้ว") })) : null, owner() ? el("div", { id: "monTg" }) : null);
-  if (owner()) drawTg();
+    }, "บันทึกค่าเตือนแล้ว") })));
 }
 /* ---------- Telegram alerts (worker/telegram.js) ---------- */
 const TGK = [["back", "🟢 กลับมาแล้ว"], ["app", "🆕 แอปนอกรายการ"], ["low", "🪫 แบตต่ำ"], ["hot", "🌡 เครื่องร้อน"], ["full", "💾 พื้นที่ใกล้เต็ม"]];
@@ -280,8 +285,7 @@ async function drawKeys() {
 }
 function drawSetup() {
   const el = X.el, box = $("monSetup");
-  box.hidden = !owner();
-  if (box.hidden || box.childElementCount) return;
+  if (box.childElementCount) return;
   const step = (n, ...t) => el("div", { class: "mstep" }, el("b", { text: n }), el("div", {}, ...t));
   const fold = el("details", {}, el("summary", { text: "🔧 ตั้งตัวกลางที่คอมประจำ (ทำครั้งเดียว)" }),
     step("1", el("input", { id: "monPc", maxlength: "40", placeholder: "ชื่อคอม เช่น คอมหลัก" }), " ", el("button", { id: "monOne", text: "⬇ โหลดตัวติดตั้ง (ไฟล์เดียวจบ)", onclick: oneFile }), el("small", { text: "ลงทีละเครื่อง เครื่องใหม่ให้กดโหลดใหม่ · ในไฟล์มีรหัสลับ ห้ามส่งต่อหรือส่งในแชต" })),

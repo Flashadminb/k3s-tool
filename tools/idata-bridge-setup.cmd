@@ -15,7 +15,7 @@ try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   if ([Net.WebRequest]::DefaultWebProxy) { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
   $second = $TOKEN -eq 'none'      # gives orders only: no history, no adb
-  if ((-not $second -and $TOKEN.Length -lt 24) -or $MJS.Length -lt 100) { throw 'ไฟล์นี้ไม่สมบูรณ์ ให้โหลดใหม่จากหน้า Tracker > ประวัติเครื่อง' }
+  if ((-not $second -and $TOKEN.Length -lt 24) -or $MJS.Length -lt 100) { throw 'ไฟล์นี้ไม่สมบูรณ์ ให้โหลดใหม่จากเมนู ตั้งค่า' }
   if (-not [Environment]::Is64BitOperatingSystem) { throw 'ต้องใช้ Windows 64 บิต' }
   $dir = Join-Path $env:LOCALAPPDATA 'iData-Bridge'
   Write-Host "ติดตั้งตัวกลาง iData ไว้ที่ $dir"

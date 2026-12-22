@@ -64,6 +64,7 @@ function log(msg) {
   $("log").textContent = `[${t}] ${msg}\n` + $("log").textContent.slice(0, 20000);
   const w = $("wfLog");   // the Wi-Fi page shows the same log
   if (w) w.textContent = $("log").textContent;
+  if ($("setMsg") && document.body.classList.contains("mode-set")) $("setMsg").textContent = msg;   // the settings page shows the newest line
 }
 // Progress toast at the bottom + tab title. Several jobs can run at once (one per device), one line each.
 const TITLE = "IDATA TOOLS";
@@ -4496,16 +4497,20 @@ async function wifiRelease() {
 }
 function setMode(m) {
   if ((m === "trk" || m === "wall") && auth.me.role === "local") m = "tools";
+  if (m === "set" && auth.me.role !== "admin") m = "tools";
   const wasWifi = document.body.classList.contains("mode-wifi");
   document.body.classList.toggle("mode-trk", m === "trk");
   document.body.classList.toggle("mode-wifi", m === "wifi");
   document.body.classList.toggle("mode-wall", m === "wall");
+  document.body.classList.toggle("mode-set", m === "set");
+  $("setMsg").textContent = "";
   document.querySelectorAll("#modeSw button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-  try { history.replaceState(null, "", m === "trk" ? "#tracker" : m === "wifi" ? "#wifi" : m === "wall" ? "#status" : location.pathname + location.search); } catch (e) {}
+  try { history.replaceState(null, "", m === "trk" ? "#tracker" : m === "wifi" ? "#wifi" : m === "wall" ? "#status" : m === "set" ? "#settings" : location.pathname + location.search); } catch (e) {}
   const br = document.querySelector(".brand > div");
-  if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA ไร้สาย" : m === "wall" ? "ศูนย์สถานะ" : "IDATA TOOLS";
+  if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA ไร้สาย" : m === "wall" ? "ศูนย์สถานะ" : m === "set" ? "ตั้งค่า" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
-  if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
+  if (m === "set") { mon.paneOpen(); renderUsers(); }
+  else if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
   if (m === "wifi") wifiLoad(true);
   else if (m === "tools") wifiRelease();   // Wi-Fi stays connected while the Tracker is open; the cable comes back on the USB page
 }
@@ -4556,6 +4561,8 @@ function trkInit() {
   if (location.hash === "#tracker") setMode("trk");
   if (location.hash === "#wifi") setMode("wifi");
   if (location.hash === "#status") setMode("wall");
+  if (location.hash === "#settings") setMode("set");
+  $("setZone").addEventListener("click", () => { setMode("trk"); trkPaneShow("edit"); });
 }
 
 const actions = {

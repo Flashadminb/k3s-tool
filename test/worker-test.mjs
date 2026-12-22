@@ -392,7 +392,7 @@ try {
   const reg = await page.textContent("#regList");
   ok(reg.includes("K3S0042") && reg.includes("คอมเดียว") && reg.includes("ในระบบ") && reg.includes("โดย nok"), "register lists cloud devices: name, key status, who connected last");
   ok(await page.$eval(".regname", (e) => parseFloat(getComputedStyle(e).fontSize) >= 18), "device name stands out");
-  await page.click("button[data-tab=setup]");
+  await page.click("#modeSw button[data-mode=set]");
   await page.waitForFunction(() => document.getElementById("memberList").textContent.includes("nok"), null, { timeout: 10000 });
   ok(await page.isVisible("#usersCard"), "owner sees member management");
   await page.fill("#ivNick", "ใหม่"); await page.click("button[data-act=inviteCreate]");
@@ -429,6 +429,9 @@ try {
   ok(mt.includes("ย้าย 21AP9 → 21AP14") && mt.includes("เริ่มชาร์จ") && mt.includes("com.new.game") && (await page.$$("#monDev .mmap polyline")).length === 1, "timeline with access point names, new app and today's way");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-mon.png" });
   if (process.env.SHOT) await page.locator("#monPane").screenshot({ path: process.env.SHOT + "-monfull.png" });
+  ok(!(await page.$("#monPane #monCfg")) && !(await page.isVisible("#monCfg")), "no settings left in the history tab");
+  await page.click("#modeSw button[data-mode=set]");
+  if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.SHOT + "-set.png" }); }
   await page.click("#monApps button:has-text('ถ่ายฐานใหม่')");
   await page.waitForSelector("#monApps .mrev", { timeout: 10000 });
   ok(!(await page.isChecked('#monApps input[value="com.new.game"]')) && (await page.isChecked('#monApps input[value="com.flash.kit"]')), "taking a new list: what was not allowed before starts unticked");
@@ -444,7 +447,8 @@ try {
   ok(tgSent.length === 1 && tgSent[0].chat_id === -77 && tgSent[0].text.includes("เริ่มแจ้งเตือน") && (await page.textContent("#monTgS")).includes("เปิด · ทีมฮับ"), "Telegram group set up from the page");
   await page.click('#monTg [data-tk="low"]');
   await page.waitForFunction(() => document.getElementById("log").textContent.includes("บันทึก Telegram แล้ว"), null, { timeout: 10000 });
-  ok((await req("/api/mon", { cookie: nokC })).j.tg.k.low === false && !(await req("/api/mon", { cookie: nokC })).text.includes("AAAAAAAAAA"), "a kind switched off is saved; the token never leaves the server");
+  ok((await req("/api/mon", { cookie: owner2 })).j.tg.k.low === false && !(await req("/api/mon", { cookie: owner2 })).text.includes("AAAAAAAAAA") && !("tg" in (await req("/api/mon", { cookie: nokC })).j), "a kind switched off is saved; the token never leaves the server; members get nothing");
+  ok((await page.textContent("#setMsg")).includes("บันทึก Telegram แล้ว"), "the settings page says what was saved");
   if (process.env.SHOT) await page.locator("#monCfg").screenshot({ path: process.env.SHOT + "-tg.png" });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monSetup summary").then(() => page.click("#monManual summary")).then(() => page.click("#monTok"))]);
   ok(dl.suggestedFilename() === "adb-bridge.token" && !(await page.textContent("body")).includes(require("fs").readFileSync(await dl.path(), "utf8")), "the token is made as a file and never shown on the page");
@@ -515,6 +519,9 @@ try {
   ok((await page.textContent("#who")).includes("พนักงาน · นกๆ"), "employee logs in through the page");
   await page.click("button[data-tab=setup]");
   ok(!(await page.isVisible("#usersCard")) && (await page.isVisible("#meCard")), "employee: own account card, no member management");
+  ok(!(await page.isVisible("#modeSw button[data-mode=set]")), "employee: no settings menu");
+  await page.goto("about:blank"); await page.goto(base + "/#settings"); await page.waitForSelector("#who:not([hidden])", { timeout: 15000 });
+  ok(!(await page.isVisible("#setApp")) && (await page.isVisible("#tabs")), "employee: the settings address opens the ordinary page");
   ok(errs.length === 0, "no page errors " + errs.join(" | "));
   await browser.close();
 

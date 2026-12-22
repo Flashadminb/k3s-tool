@@ -38,8 +38,9 @@ const f = (await api("/api/mon/tg/find")).j;
 ok(f.bot === "hub_bot" && f.l.length === 1 && f.l[0].id === -5, "finds the group the bot was invited to (not private chats, not one it left)");
 ok((await api("/api/mon/tg/chat", { id: -9 })).s === 400 && sent.length === 0, "a group the bot is not in is refused");
 ok((await api("/api/mon/tg/chat", { id: -5 })).s === 200 && sent[0].chat_id === -5 && sent[0].text.includes("เฝ้าอยู่ 3") && sent[0].text.includes("ต่อไม่ได้อยู่แล้ว 1"), "group picked: a first message says it works");
-const v = await api("/api/mon", {}, false, "GET");
+const v = await api("/api/mon", {}, true, "GET");
 ok(v.j.tg.on && v.j.tg.chat === "ทีมฮับ" && !JSON.stringify(v.j).includes("AAAAAAAA"), "the page sees the group name, never the token");
+ok(!("tg" in (await api("/api/mon", {}, false, "GET")).j), "members are told nothing about Telegram");
 const w0 = writes; ok((await tick()).length === 0 && (await tick()).length === 0 && writes === w0, "nothing new: no message, nothing written, a device lost long ago is not told");
 
 st.d.AAA000001.up = 0; st.d.AAA000001.t = now; st.d.AAA000001.b = 60; st.d.AAA000001.a = "AA:00:00:00:00:10"; st.d.AAA000002.up = 0; st.d.AAA000002.t = now; st.d.AAA000002.b = 4;

@@ -247,7 +247,7 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
       store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
-      tg: tgView(env, tg), jobs: jobs.filter((j) => now - j.at < JOB_MS),
+      ...(who.owner ? { tg: tgView(env, tg) } : {}), jobs: jobs.filter((j) => now - j.at < JOB_MS),
       devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null,
         at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
   }

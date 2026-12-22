@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -124,6 +124,9 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
 // When the Wi-Fi drops in the middle of a session, the device can miss our goodbye and go on believing it is in that session.
 // A 95W then takes calls but answers nobody, until USB debugging is switched off and on. Calling again from the same local port
 // makes both systems notice the dead session and drop it (RFC 793, half-open connections), so nobody has to touch the device
+// A device with its screen off, or changing access point, can be silent for a while. Keep-alive gives up about 10 s after its first
+// question, so at 20 s it cut devices that were about to come back. The page and the monitor write often enough to notice a dead link
+const QUIET = 300000;
 const past = new Map();      // address -> { ports: local ports of sessions that ended, mute: the last call got no answer at all }
 export async function dialDev(addr, ms = 6000) {
   const p = past.get(addr);
@@ -142,7 +145,7 @@ function dialFrom(addr, ms, localPort) {
     const no = (e) => { clearTimeout(tm); t.destroy(); bad(e); }, tm = setTimeout(() => no(new Error("TIMEOUT")), ms);
     t.once("error", no);
     t.once("connect", () => {
-      clearTimeout(tm); t.off("error", no); t.on("error", () => {}); t.setNoDelay(true); t.setKeepAlive(true, 20000);
+      clearTimeout(tm); t.off("error", no); t.on("error", () => {}); t.setNoDelay(true); t.setKeepAlive(true, QUIET);
       const mine = t.localPort;
       t.once("close", () => {
         if (!past.has(addr)) past.set(addr, { ports: new Set(), mute: false });
@@ -275,23 +278,24 @@ export function parseRead(out, now = Date.now()) {
     u: up == null ? null : Math.round(now - up * 1000), f: df && +df[1] ? Math.round((+df[3] / +df[1]) * 100) : null, g: foc ? foc[1] : null };
 }
 
-export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, startAdb: wake = null, say = console.log, reportMs = 60000, graceMs = 60000, readMs = 0, appsMs = 7 * 60000, dialMs = 60000, atOnce = 20, hub = newHub(), addrOk = devAddr, open = null }) {
+export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, startAdb: wake = null, say = console.log, reportMs = 60000, graceMs = 60000, readMs = 0, appsMs = 7 * 60000, dialMs = 60000, atOnce = 20, blipMs = 90000, hub = newHub(), addrOk = devAddr, open = null }) {
   const devs = new Map();     // serial -> what is known now
   const links = new Map();    // adb name (ip:port, adb-…, USB serial) -> { s, fails, failAt, busy, dev = the straight link }
   const denied = new Map();   // address -> when it refused the shared key
   const away = new Map();     // serial -> why it cannot be reached: "ref" = it is on but Wi-Fi debugging is off, "key" = does not know the shared key, "off" = no answer at all
-  let mem = { id: crypto.randomUUID(), addrs: {}, solo: {} }, stop = false, track = null, readyAt = Infinity, every = readMs || 30000, lastSay = "", sending = false;
+  let mem = { id: crypto.randomUUID(), addrs: {}, one: {} }, stop = false, track = null, readyAt = Infinity, every = readMs || 30000, lastSay = "", sending = false;
   try { if (file) mem = { ...mem, ...JSON.parse(readFileSync(file, "utf8")) }; } catch (e) { /* first start */ }
   // straight to the devices, or through adb? Once the shared key was handed over it is never adb again: adb signs with this
   // computer's own key, which would make every new device in the hub show "Allow"
   const direct = () => hub.keys.length > 0 || !!mem.direct;
   hub.mon = true;
   const save = () => { try { if (file) writeFileSync(file, JSON.stringify(mem)); } catch (e) { /* read-only folder */ } };
-  mem.solo = mem.solo || {};
+  mem.one = mem.one || {}; delete mem.solo;      // the old list also held devices that had only been silent for a moment
   save();
   // Some models (95W) serve one computer at a time: holding the link would lock every other computer out. Those are visited:
   // connect, read, hang up. While another computer is on one it does not answer, which still means it is there
-  const HELD = 12 * 3600e3, visit = (l) => { if (l.s) mem.solo[l.s] = 1; l.solo = true; if (l.dev) { l.dev.onclose = null; l.dev.close(); l.dev = null; } };
+  // a device not proven to be like that is given 3 minutes, not half a day
+  const held = (s) => (mem.one[s] ? 12 * 3600e3 : 180e3), visit = (l) => { l.solo = true; if (l.dev) { l.dev.onclose = null; l.dev.close(); l.dev = null; } };
   const once = (t) => { if (t !== lastSay) { lastSay = t; say(new Date().toLocaleTimeString("th-TH") + " · " + t); } };
   const ipOf = (a) => String(a).replace(/:\d+$/, "");
   // at most `atOnce` devices are talked to at the same time
@@ -301,9 +305,24 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
 
   const alive = (s) => [...links.values()].some((l) => l.s === s);
   const turn = (d, up, at, y) => { if (d.up === up) return; d.up = up; d.tr.push(y ? [at, 0, y] : [at, up ? 1 : 0]); if (d.tr.length > 60) d.tr.shift(); };
-  const lose = (l, at, y) => { const s = l.s; l.s = null; if (s && !alive(s)) turn(devs.get(s), false, at, y); };   // y: "cut" = the link closed, "mute" = no answer any more
+  // a link that breaks is not yet a device that is gone: call it again every few seconds first, and only then say so (from when it broke)
+  const blips = new Map();    // serial -> [since, how the link ended]
+  const lose = (l, at, y) => {
+    const s = l.s; l.s = null; if (!s || alive(s)) return;
+    if (!direct() || !blipMs) return turn(devs.get(s), false, at, y);
+    if (devs.get(s).up && !blips.has(s)) { blips.set(s, [at, y]); setTimeout(redial, Math.min(500, blipMs / 10)); }
+  };   // y: "cut" = the link closed, "mute" = no answer any more
 
   const ask = (addr, l, cmd, ms) => (l.dev ? l.dev.sh(cmd, ms) : adbAsk(adbPort, ["host:transport:" + addr, "shell:" + cmd], { ms }));
+  const watchLink = (a, l) => { l.dev.onclose = () => { if (links.get(a) !== l) return; links.delete(a); lose(l, Date.now(), "cut"); }; };
+  /** Silent to a second caller while the first link answers, twice in a row: that is the model. Silent once is only bad Wi-Fi */
+  async function takesOne(addr, l) {
+    for (let i = 0; i < 2; i++) {
+      try { (await openDevice(addr, hub.keys, 5000)).close(); return false; } catch (e) { if (e.message !== "BUSY") return false; }
+      try { await l.dev.sh("getprop ro.serialno", 3000); } catch (e) { return false; }
+    }
+    return true;
+  }
   async function read(addr, l) {
     if (l.busy) return;
     l.busy = true;
@@ -318,7 +337,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       if (/:\d+$/.test(addr)) mem.addrs[addr] = [x.s, Date.now()];
       let d = devs.get(x.s);
       if (!d) devs.set(x.s, (d = { up: false, tr: [], a: null }));
-      const now = Date.now(); turn(d, true, now);
+      const now = Date.now(); blips.delete(x.s); turn(d, true, now);
       // an access point counts after two readings in a row (a device between two APs flips back and forth)
       if (x.a && x.a !== d.a) { if (d.cand === x.a) { d.a = x.a; d.aT = d.candT; d.cand = null; } else { d.cand = x.a; d.candT = now; } } else if (x.a) d.cand = null;
       Object.assign(d, { m: x.m, b: x.b, c: x.c, h: x.h, u: x.u, f: x.f, g: x.g, r: x.r, at: now });
@@ -326,17 +345,19 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
         const t = await ask(addr, l, "pm list packages", 20000), pk = [...t.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]).sort();
         d.pkAt = now; if (pk.length > 5) d.pk = pk.join(" ");      // a device still starting up answers with nothing
       }
+      if (l.solo && !mem.one[x.s] && l.dev) { l.solo = false; watchLink(addr, l); }      // it was only silent for a moment: stay on it
       if (l.dev && !l.solo && !l.tried) {      // once per link: does it take a second computer?
         l.tried = true;
-        if (mem.solo[x.s]) visit(l);
-        else try { (await openDevice(addr, hub.keys, 5000)).close(); } catch (e) { if (e.message === "BUSY" && links.get(addr) === l) { visit(l); save(); } }
+        if (mem.one[x.s]) visit(l);
+        else if (await takesOne(addr, l) && links.get(addr) === l) { mem.one[x.s] = 1; visit(l); save(); }
       }
     } catch (e) {
       // adb can go on listing a device that has lost its power: three readings without an answer = gone since the first
       if (links.get(addr) !== l) return;
-      if (l.solo && e.message === "BUSY" && Date.now() - l.okAt < HELD) { l.fails = 0; return; }
+      if (l.solo && e.message === "BUSY" && Date.now() - l.okAt < held(l.s)) { l.fails = 0; return; }
       if (!l.fails++) l.failAt = Date.now();
-      if (l.fails >= 3) { lose(l, l.failAt, "mute"); if (l.solo) links.delete(addr); if (l.dev) l.dev.close(); }
+      // straight link: a new call gets through as soon as the device wakes, the old link waits longer and longer between its tries
+      if (l.fails >= (l.dev && !l.solo && blipMs ? 1 : 3)) { const straight = l.solo || l.dev; if (straight) links.delete(addr); lose(l, l.failAt, "mute"); if (l.dev) l.dev.close(); }
     } finally { if (l.solo && l.dev) { l.dev.close(); l.dev = null; } l.busy = false; }
   }
   const readAll = () => { for (const [a, l] of links) if (!l.busy) queue(() => read(a, l)); };
@@ -375,6 +396,34 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     once("🔑 ได้กุญแจกลางจากเว็บแล้ว ต่อเครื่องเองโดยไม่ใช้ adb และไม่จับสาย USB");
     dial();
   };
+  const calling = new Set();
+  async function call(a) {
+    if (calling.has(a) || links.has(a)) return;
+    calling.add(a);
+    try {
+      const dev = await openDevice(a, hub.keys); if (stop) return dev.close();
+      const k = { s: null, fails: 0, busy: false, dev }; links.set(a, k);
+      watchLink(a, k);
+      queue(() => read(a, k));
+    } catch (e) {
+      const s = (mem.addrs[a] || [])[0];
+      if (s && e.message === "BUSY" && !stop) {      // another computer is on it right now
+        const k = { s, fails: 0, busy: false, dev: null, okAt: Date.now() }; visit(k); links.set(a, k);
+        if (!devs.has(s)) devs.set(s, { up: false, tr: [], a: null });
+        blips.delete(s); turn(devs.get(s), true, Date.now()); return;
+      }
+      if (s && e.code === "ECONNREFUSED") gone(s);      // it is there and says no: nothing to wait for
+      if (s) away.set(s, e.message === "NEEDS_ALLOW" ? "key" : e.code === "ECONNREFUSED" ? "ref" : "off");
+      if (e.message === "NEEDS_ALLOW") { denied.set(a, Date.now()); once("เครื่องที่ " + a + " ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่หน้าไร้สาย 1 ครั้ง"); } } finally { calling.delete(a); }
+  }
+  const gone = (s) => { const b = blips.get(s); if (b) { blips.delete(s); turn(devs.get(s), false, ...b); } };
+  function redial() {
+    if (stop) return;
+    for (const [s, [t]] of [...blips]) {
+      if (Date.now() - t >= blipMs) gone(s);
+      else for (const [a, x] of Object.entries(mem.addrs)) if (x[0] === s && addrOk(a)) call(a);
+    }
+  }
   async function dialDirect() {
     if (dialing || stop) return;
     if (!hub.keys.length) { once("รอกุญแจกลาง: เปิดเว็บ IDATA TOOLS ที่คอมนี้แล้วล็อกอิน (ช่วงนี้ไม่ส่งข้อมูล)"); if (open && !opened) { opened = true; open(); } return; }
@@ -385,23 +434,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
         if (Date.now() - t > 14 * 86400e3) { delete mem.addrs[a]; continue; }
         if (addrOk(a) && !links.has(a) && !haveS.has(s) && Date.now() - (denied.get(a) || 0) > 10 * 60000) l.push(a);
       }
-      await Promise.all(Array.from({ length: 16 }, async () => { while (l.length && !stop) {
-        const a = l.shift();
-        try {
-          const dev = await openDevice(a, hub.keys); if (stop) return dev.close();
-          const k = { s: null, fails: 0, busy: false, dev }; links.set(a, k);
-          dev.onclose = () => { if (links.get(a) !== k) return; links.delete(a); lose(k, Date.now(), "cut"); };
-          queue(() => read(a, k));
-        } catch (e) {
-          const s = (mem.addrs[a] || [])[0];
-          if (s && e.message === "BUSY" && !stop) {      // another computer is on it right now
-            const k = { s, fails: 0, busy: false, dev: null, okAt: Date.now() }; visit(k); links.set(a, k);
-            if (!devs.has(s)) devs.set(s, { up: false, tr: [], a: null });
-            turn(devs.get(s), true, Date.now()); continue;
-          }
-          if (s) away.set(s, e.message === "NEEDS_ALLOW" ? "key" : e.code === "ECONNREFUSED" ? "ref" : "off");
-          if (e.message === "NEEDS_ALLOW") { denied.set(a, Date.now()); once("เครื่องที่ " + a + " ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่หน้าไร้สาย 1 ครั้ง"); } }
-      } }));
+      await Promise.all(Array.from({ length: 16 }, async () => { while (l.length && !stop) await call(l.shift()); }));
       save();
     } finally { dialing = false; }
   }
@@ -427,7 +460,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     if (sending || Date.now() < readyAt) return;
     sending = true;
     // a device that was there before adb restarted and did not come back
-    for (const [s, d] of devs) if (d.up && !alive(s)) turn(d, false, d.at || Date.now());
+    for (const [s, d] of devs) if (d.up && !alive(s) && !blips.has(s)) turn(d, false, d.at || Date.now());
     const cut = new Map([...devs].map(([s, d]) => [s, d.tr.length]));
     const lists = [...devs].filter(([, d]) => d.pk && d.pk !== d.pkSent).slice(0, 10).map(([s, d]) => [s, d.pk]);
     const body = { id: mem.id, now: Date.now(), d: [...devs].map(([s, d]) => ({ s, m: d.m, up: d.up ? 1 : 0, b: d.b, c: d.c, h: d.h, f: d.f, u: d.u, a: d.a, aT: d.aT, r: d.r, ip: (Object.entries(mem.addrs).filter(([a, x]) => x[0] === s && addrOk(a)).sort((p, q) => q[1][1] - p[1][1])[0] || [])[0], g: d.g, at: d.at, tr: d.tr })), x: [...away].filter(([s]) => !alive(s)).slice(0, 500), pk: lists.map(([s, t]) => ({ s, pk: t.split(" ") })) };
@@ -447,8 +480,8 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   }
   if (direct()) { readyAt = Infinity; dial(); } else watch();
   let tRead = setInterval(readAll, every);
-  const tDial = setInterval(dial, dialMs), tRep = setInterval(report, reportMs);
-  return { devs, links, report, stop() { stop = true; clearInterval(tRead); clearInterval(tDial); clearInterval(tRep); if (track) track.destroy(); for (const l of links.values()) if (l.dev) { l.dev.onclose = null; l.dev.close(); } } };
+  const tDial = setInterval(dial, dialMs), tRep = setInterval(report, reportMs), tBlip = setInterval(redial, Math.max(50, Math.min(5000, blipMs / 4)));
+  return { devs, links, report, stop() { stop = true; clearInterval(tRead); clearInterval(tDial); clearInterval(tRep); clearInterval(tBlip); if (track) track.destroy(); for (const l of links.values()) if (l.dev) { l.dev.onclose = null; l.dev.close(); } } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

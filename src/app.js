@@ -540,7 +540,7 @@ async function addDevice(d) {
       renderDevices(); renderCard();
       await checkBanned(d).catch(() => {});
     })(),
-    refreshStorage(d)
+    recentCount(d) ? null : refreshStorage(d)
   ]);
   renderAll();
   return d;
@@ -1119,6 +1119,13 @@ async function df(d) {
 
 // over Wi-Fi only 2 devices count files at once: many heavy `find` runs together can make a Wi-Fi link stall and drop
 let wfCountRun = 0; const wfCountQ = [];
+/** back over Wi-Fi within 10 minutes: show the last count instead of going through tens of thousands of files again */
+function recentCount(d) {
+  const f = d.via === "wifi" && filesOf.get(d.serial);
+  if (!f || f.counting || !(Date.now() - f.at < 600000)) return false;
+  d.info.storage = f; if (d.serial === selected) renderStorage(d); renderDevices();
+  return true;
+}
 async function refreshStorage(d) {
   if (d.via !== "wifi") return refreshStorageNow(d);
   if (wfCountRun >= 2) await new Promise((res) => wfCountQ.push(res));
@@ -1795,6 +1802,11 @@ async function checkBoot(d) {
   const home = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out;
   const focus = ((await d.sh("dumpsys window 2>/dev/null | grep -m1 mCurrentFocus")).out.match(/\{[^}]*\s([\w.$]+\/[\w.$]+)\}/) || [])[1] || "-";
   log(`${label(d)}: เปิดเครื่อง${booted ? "เสร็จ" : "ยังไม่เสร็จ"} · บนจอ: ${focus} · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 100) || "-"}`);
+  // "Allow USB debugging?" is open although we are already in: some other computer is calling with a key of its own. Say which one
+  if (/UsbDebuggingActivity/.test(focus)) {
+    const who = await adb.portPeers(d).catch(() => []);
+    log(`⚠️ ${label(d)}: จอมีหน้าต่างถาม Allow ค้าง = มีคอมที่ใช้กุญแจอื่นกำลังต่อเข้ามา · คอมที่ต่ออยู่ตอนนี้: ${who.join(", ") || "ไม่เห็น"} · กดยกเลิกที่เครื่อง`);
+  }
   // the start-up screen inside Settings only exists from Android 7 (and needs `cmd` to read): older phones are left alone
   if (booted || !hasCap(d, "cmd") || (caps(d).sdk || 0) < 24) return;
   const off = /^package:com\.android\.settings$/m.test((await d.sh("pm list packages -d")).out);
@@ -4137,13 +4149,22 @@ async function wifiAddStep(d) {
     d.wifiPort = true;
     const addr = r.ip + ":" + r.port;
     if (wifi.direct) {      // really try it before saying "done"
-      let err = null;
+      let err = null, fresh = r.restarted, who = [];
       for (let i = 0; i < 5; i++) {
         await sleep(i ? 2000 : r.restarted ? 1500 : 0);
+        // the port is on but the device does not answer: another computer (or a dead link) holds it. Restart the port over the cable, once
+        if (i === 1 && !fresh && !d.closed && !d.busy && err.message !== "OTHER") {
+          fresh = true;
+          who = await adb.portPeers(d, r.port).catch(() => []);
+          log(`${label(d)}: พอร์ตไร้สายไม่ตอบ · ${who.length ? "มีคอม " + who.join(", ") + " จับอยู่" : "ไม่เห็นคอมไหนจับอยู่"} · เปิดพอร์ตใหม่ให้`);
+          d.rebooting = true;
+          await adb.enableWifiPort(d, r.port, sub, true);
+          await sleep(1500);
+        }
         sub(`ลองต่อผ่าน Wi-Fi ครั้งที่ ${i + 1} จาก 5 · อย่าเพิ่งถอดสาย`);
         try { const t = await adb.openDirect(addr, 5000 + i * 1500), same = t.serial === s; await t.close(); err = same ? null : new Error("OTHER"); break; } catch (e) { err = e; if (e.message === "NEEDS_ALLOW") break; }
       }
-      if (err) return wifiAddSay(s, 2, err.message === "NEEDS_ALLOW" ? "เครื่องยังไม่ได้อนุญาตกุญแจกลาง · ถอดสาย กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง" : "ลองต่อผ่าน Wi-Fi ไม่ได้ · คอมกับเครื่องต้องอยู่ Wi-Fi ฮับวงเดียวกัน", true);
+      if (err) return wifiAddSay(s, 2, err.message === "NEEDS_ALLOW" ? "เครื่องยังไม่ได้อนุญาตกุญแจกลาง · ถอดสาย กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง" : err.message === "NO_BRIDGE" ? "คอมนี้ไปไม่ถึงเครื่อง · เช็กว่าเครื่องต่อ Wi-Fi ของฮับ (" + r.ip + ")" : err.message === "OTHER" ? "ที่อยู่ " + addr + " เป็นของเครื่องอื่น · ปิด-เปิด Wi-Fi ที่เครื่องแล้วเสียบใหม่" : "เจอเครื่องแต่เครื่องไม่ตอบ" + (who.length ? " · คอมที่จับอยู่: " + who.join(", ") : "") + " · รีสตาร์ตเครื่องแล้วเสียบใหม่", true);
     }
     const now = Date.now(), had = registryRows().find((x) => x.serial === s) || {};
     st.updateRegistry(s, { wifiAddr: addr, wifiAddrAt: now, wifiSince: had.wifiSince || now, ...(wifi.direct ? { wifiOkAt: now } : {}) });

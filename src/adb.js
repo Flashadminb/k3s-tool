@@ -361,14 +361,26 @@ export async function stopServer() { try { await server().killServer(); } catch 
 
 /** Fixed Wi-Fi port for a device plugged by USB (adb tcpip): the Wi-Fi page can then reconnect without pairing codes or reading a new port.
  *  Returns { ip, port, restarted }; restarted = adbd was restarted, so the USB link drops for a moment and comes back. The setting lasts until the device reboots. */
-export async function enableWifiPort(dev, port = 5555, say = () => {}) {
+/** who is on the device's wireless port right now (read over the cable): IP addresses. A 95W serves one computer at a time */
+export async function portPeers(dev, port = 5555) {
+  const hex = port.toString(16).toUpperCase().padStart(4, "0"), out = new Set();
+  const r = await dev.sh("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null");
+  for (const l of r.out.split("\n")) {
+    const m = /^\s*\d+:\s+[0-9A-F]+:([0-9A-F]{4})\s+([0-9A-F]+):[0-9A-F]{4}\s+01\s/i.exec(l);      // 01 = connected
+    if (!m || m[1].toUpperCase() !== hex) continue;
+    const h = m[2].slice(-8); out.add([6, 4, 2, 0].map((i) => parseInt(h.substr(i, 2), 16)).join("."));
+  }
+  return [...out];
+}
+export async function enableWifiPort(dev, port = 5555, say = () => {}, force = false) {
   let ip = "";
   try { const r = await dev.sh("ip -f inet addr show wlan0"); const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(r.out); if (m) ip = m[1]; } catch (e) { /* no wlan0 */ }
   if (!ip) return { ip: "", port, restarted: false };
   let cur = {};
   try { cur = await dev.adb.tcpip.getListenAddresses(); } catch (e) { /* older adbd */ }
   const have = cur.servicePort || cur.persistPort || 0;
-  if (have) return { ip, port: have, restarted: false };
+  if (have && !force) return { ip, port: have, restarted: false };      // force: restart it anyway, which throws off whoever holds it
+  if (have) port = have;
   say("กำลังเปิดโหมดไร้สายที่เครื่อง (สายหลุดแวบเดียวเป็นปกติ)");
   // the device restarts its adb at once, so its answer may be cut off or never come: the try over Wi-Fi afterwards tells for sure
   let tm;

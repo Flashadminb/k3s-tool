@@ -55,7 +55,8 @@ export async function pairWifi(addr, code) { window.__paired = [addr, code]; }
 export async function connectWifi(addr) { window.__connected = addr; }
 export async function stopServer() { window.__stopped = (window.__stopped || 0) + 1; }
 
-export async function enableWifiPort(dev) { window.__wport = (window.__wport || 0) + 1; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
+export async function portPeers() { return ["10.0.0.77"]; }
+export async function enableWifiPort(dev, port, say, force) { window.__wport = (window.__wport || 0) + 1; if (force) window.__forced = true; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
 
 export async function wifiAp(dev) { return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "T" }; }
 
@@ -63,5 +64,5 @@ export async function keepAwake(dev, on) { window.__awake = on ? 1 : 0; return o
 
 // the bridge that goes straight to the devices: window.__hub = { mon, key }; window.__direct["ip:port"] = serial, or "DENY"
 export async function bridgeHello(give) { const h = window.__hub; if (h === "late") return undefined; if (!h) return null; if (h.mon && (give || !h.key)) { h.key = true; h.given = (h.given || 0) + 1; } return { v: 2, ...h }; }
-export async function openDirect(addr) { const s = (window.__direct || {})[addr]; if (s === "HANG") return new Promise((r, bad) => setTimeout(() => bad(new Error("TIMEOUT")), 12000)); if (!s) throw new Error("NO_BRIDGE"); if (s === "DENY") throw new Error("NEEDS_ALLOW"); const d = await openWifi(addr); d.serial = s; window.__wdevs[s] = d; return d; }
+export async function openDirect(addr) { let s = (window.__direct || {})[addr]; if (/^HELD:/.test(s || "")) { if (!window.__forced) throw new Error("TIMEOUT"); s = s.slice(5); } if (s === "HANG") return new Promise((r, bad) => setTimeout(() => bad(new Error("TIMEOUT")), 12000)); if (!s) throw new Error("NO_BRIDGE"); if (s === "DENY") throw new Error("NEEDS_ALLOW"); const d = await openWifi(addr); d.serial = s; window.__wdevs[s] = d; return d; }
 export async function wifiPortOpen(dev) { return !!(window.__wopen || {})[dev.serial]; }

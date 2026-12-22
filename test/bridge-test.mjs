@@ -98,14 +98,15 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   ok(x.deny === "NEEDS_ALLOW" && A.log.asked + B.log.asked === 0, "a device without the shared key: NEEDS_ALLOW, and nothing pops up on it (" + x.deny + ")");
   ok(!!x.gone && x.gone !== "NEEDS_ALLOW", "a device that is away gives an error soon (" + x.gone + ")");
   // a command cut off by a breaking link must end soon, not hang for ever
-  const Q = fakeAdbd({ trust: [mine.publicKey], silent: /^tcpip:|cut-off/, shell: (c) => c.includes("ro.serialno") ? "K3SREAL02\n" : c.includes("addr show wlan0") ? "inet 10.0.0.9/24\n" : "" }), pq = await listen(Q.srv);
+  const Q = fakeAdbd({ trust: [mine.publicKey], silent: /^tcpip:|cut-off/, shell: (c) => c.includes("ro.serialno") ? "K3SREAL02\n" : c.includes("addr show wlan0") ? "inet 10.0.0.9/24\n" : c.includes("/proc/net/tcp") ? "  sl  local_address rem_address   st\n   0: 00000000:15B3 00000000:0000 0A 0\n   1: 9578150A:15B3 4D78150A:C001 01 0\n   2: 9578150A:9999 0100007F:C001 01 0\n   0: 0000000000000000FFFF00009578150A:15B3 0000000000000000FFFF00005878150A:C2 01\n   3: 0000000000000000FFFF00009578150A:15B3 0000000000000000FFFF00005878150A:C200 01 0\n" : "" }), pq = await listen(Q.srv);
   const z = await page.evaluate(async (a) => {
     const lim = (p) => Promise.race([p.then((r) => r, (e) => e.message), new Promise((r) => setTimeout(() => r("HUNG"), 4000))]);
     const cut = await lim((await adb.openDirect(a)).sh("cut-off")); const steps = [];
-    return { cut, port: await lim(adb.enableWifiPort(await adb.openDirect(a), 5555, (t) => steps.push(t))), steps: steps.length };
+    return { cut, port: await lim(adb.enableWifiPort(await adb.openDirect(a), 5555, (t) => steps.push(t))), steps: steps.length, who: await adb.portPeers(await adb.openDirect(a)) };
   }, "127.0.0.1:" + pq);
   ok(z.cut === "UNPLUGGED", "a command on a link that breaks fails at once (" + z.cut + ")");
   ok(z.port && z.port.restarted === true && z.port.ip === "10.0.0.9" && z.steps === 1, "opening the wireless port: a cut-off answer is not a failure and does not hang " + JSON.stringify(z.port));
+  ok(JSON.stringify(z.who) === '["10.21.120.77","10.21.120.88"]', "reads who holds the wireless port " + JSON.stringify(z.who));
   Q.srv.close();
   // devices that are away (their dial takes seconds to give up) must not hold up the hello nor a device that is there
   const slow = await startBridge({ port: 0, adbPort: 1, quiet: true, hub, addrOk: () => true, dial: (x) => x.startsWith("10.9.") ? new Promise((r, bad) => setTimeout(() => bad(new Error("TIMEOUT")), 3000)) : new Promise((r) => { const t = net.connect(+x.split(":")[1], "127.0.0.1", () => r(t)); }) });

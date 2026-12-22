@@ -1617,7 +1617,8 @@ function frpText(f) {
 function renderInfo(d) {
   renderDevCard(devices.get(selected));
   const g = $("infoGrid");
-  if (!d || !d.info.battery) { g.replaceChildren(el("div", { class: "mut", text: d ? "กด อัปเดต เพื่ออ่านข้อมูล" : "-" })); return; }
+  if (!d || !d.info.battery || !d.info.flash) {      // the app list is read last: until then the details are not complete
+    g.replaceChildren(el("div", { class: "mut", text: d ? "กด อัปเดต เพื่ออ่านข้อมูล" : "-" })); return; }
   const i = d.info, b = i.battery;
   const up = Math.floor(i.uptime / 3600);
   const items = [

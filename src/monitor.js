@@ -270,7 +270,7 @@ export async function secondPc() {
     const get = async (f) => { const r = await fetch("/wifi/" + f, { cache: "no-store" }); if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); };
     const [tpl, mjs, cmd] = await Promise.all(["idata-bridge-setup.cmd", "adb-bridge.mjs", "adb-bridge.cmd"].map(get));
     X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", "none"), "idata-bridge-setup-2.cmd", "application/octet-stream");
-    X.log("โหลดตัวติดตั้งคอมรองแล้ว · ดับเบิลคลิกไฟล์ที่คอมที่จะใช้");
+    X.log("โหลดโปรแกรมตัวกลางแล้ว · ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า เสร็จแล้ว");
   } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
 }
 async function drawKeys() {

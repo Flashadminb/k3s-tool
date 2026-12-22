@@ -393,6 +393,7 @@ body.mode-wifi .brand{color:#7ee6e0}
 .wfdock{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:12px 18px;border:1px solid var(--wl);border-radius:18px;background:rgba(4,8,18,.85);box-shadow:0 0 22px rgba(34,230,255,.1)}
 .wfstat{min-width:140px}.wfstat b{display:block;font-size:22px;color:var(--cy);text-shadow:0 0 10px rgba(34,230,255,.5)}.wfstat.w b{color:#ffd24a;text-shadow:0 0 10px rgba(255,210,74,.4)}.wfstat small,.wfstat span{font-size:12px;color:var(--mu)}.wfstat span{display:block}
 .wfx .wwarn{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.4);color:#f2c14e;font-size:14px;line-height:1.6}
+.wfgate{margin:28px auto;max-width:720px;padding:26px 28px;border:1px solid var(--wl);border-radius:18px;background:rgba(9,14,32,.88);font-size:16px;line-height:1.6}.wfgate h2{margin:0 0 6px;font-size:24px;line-height:1.35}.wfgate p{margin:0 0 6px;color:#c3d3e2}.wfgate .wfgo{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.wfgate .wfgo button{font-size:17px;padding:13px 20px}.wfgate .wfst{min-height:26px;color:#ffc65c}.wfgate .wfelse{margin-top:18px;padding-top:16px;border-top:1px solid var(--wl)}.wfgate .wfelse .wrow{margin-top:8px}.wfx.gated .wfstage,.wfx.gated .live-only,.wfx.gated [data-act=wifiSelMode],.wfx.gated .wfbar [data-act=wifiAll],.wfx.gated .wfbar [data-act=wifiNone]{display:none!important}#wfRun{display:none}
 .wfx .wcard{background:rgba(13,18,32,.85);border:1px solid var(--wl);border-radius:18px;padding:16px;margin-top:14px}
 .wfx .wcard h2{font-size:17px;margin:0 0 8px}
 .wfx .wrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
@@ -1453,7 +1454,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด <span id="wfLostN"></span></button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiAdd2" id="wfAddBtn" class="go">＋ เพิ่มเครื่อง</button><button data-act="wifiSetup">⚙ ตัวกลาง</button>
     </div>
     <div class="wfadd" id="wfAdd" hidden></div>
-    <div class="wwarn" id="wfOldBridge" hidden>คอมนี้ใช้ตัวกลางรุ่นเก่า ยังต้องกด Allow แยกทุกคอม · กด ⚙ ตัวกลาง แล้วโหลดตัวใหม่</div>
+    <div class="wwarn" id="wfOldBridge" hidden>คอมนี้ใช้ตัวกลางรุ่นเก่า ยังต้องกด Allow แยกทุกคอม และหลุดเมื่อไปหน้าเสียบสาย <button data-act="wifiPc" style="margin-left:8px">⬇ โหลดตัวใหม่</button> <span id="wfOldMain" hidden>ถ้าคอมนี้เป็นคอมหลัก ให้โหลดที่เมนู ตั้งค่า แทน</span></div>
+    <div class="wfgate" id="wfGate" hidden></div>
     <div class="wfall" id="wfAll" hidden>
       <div class="wfchips" id="wfChips"></div>
       <div class="wrow" style="margin:0 0 10px"><input type="text" id="wfQ" placeholder="ค้นหาชื่อ / รุ่น / รหัสเครื่อง" autocomplete="off"></div>
@@ -1483,8 +1485,6 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
         <div class="wnote">ติดตั้งครั้งเดียวต่อคอม แล้วเปิดค้างไว้ตอนใช้งาน · ใช้กุญแจกลางของฮับ ไม่ต้องกด Allow ใหม่ และไม่แย่งสาย USB</div>
         <div class="wrow"><button data-act="wifiPc">⬇ โหลดตัวติดตั้ง (คอมรอง สั่งงานอย่างเดียว)</button></div>
         <div class="wnote">คอมหลักที่เปิดทั้งวันและเก็บประวัติ ให้เจ้าของโหลดที่เมนู ตั้งค่า (ข้างศูนย์สถานะ)</div>
-        <div class="wrow" id="wfBridgeAct" hidden><button data-act="wifiRefresh">🔄 เปิดแล้ว ลองใหม่</button></div>
-        <div class="wnote" id="wfBridgeHow" hidden>ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า "เสร็จแล้ว" แล้วกดลองใหม่ · ครั้งต่อไปเปิดจากไอคอน iData Bridge บนหน้าจอ</div>
       </div>
       <div class="wcard" id="wfPairCard">
         <h2>จับคู่เครื่องใหม่ <span class="wnote" style="margin:0">ครั้งแรกครั้งเดียว</span></h2>

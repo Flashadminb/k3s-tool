@@ -6,6 +6,8 @@ set "PATH=%~dp0;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 goto nonode
 node adb-bridge.mjs
+rem 3 = it is already open in another window: this one is not needed
+if %errorlevel%==3 exit
 echo.
 pause
 exit /b

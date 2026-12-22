@@ -757,8 +757,28 @@ const wide = await page.evaluate(() => document.documentElement.scrollWidth <= 3
   [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > 377 && !e.closest(".tabs")).slice(0, 6).map((e) => e.tagName + "." + e.className + "#" + e.id + ":" + Math.round(e.getBoundingClientRect().right)).join(", "));
 ok(!wide, "no horizontal scroll at phone width " + wide);
 
-console.log("Wi-Fi page: devices on the left, details on the right, jobs on the ticked ones only");
+console.log("Wi-Fi page without the bridge: load it, open it, or go elsewhere");
 await page.setViewportSize({ width: 1440, height: 900 });
+{
+  const go = (m) => page.evaluate((x) => document.querySelector(`#modeSw button[data-mode=${x}]`).click(), m), runs = () => page.evaluate(() => (document.getElementById("wfRun") || {}).src || "");
+  await page.evaluate(() => { window.__bridge = false; }); await go("wifi");
+  await page.waitForSelector("#wfGate:not([hidden]) .wfgo");
+  ok((await page.textContent("#wfGate .wfgo button.go")).includes("โหลดโปรแกรม") && (await runs()) === "" && await page.isHidden("#wfStage"), "a computer never seen with the program: download comes first, nothing is opened by itself " + JSON.stringify([await page.textContent("#wfGate .wfgo button.go"), await runs(), await page.isHidden("#wfStage")]));
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-gate.png" });
+  await page.click("#wfGate button:has-text('เปิดโปรแกรม')");
+  await page.waitForFunction(() => document.getElementById("wfRun").src === "idata-bridge://open" && document.querySelector("#wfGate .wfst").textContent.includes("กำลังเปิด"));
+  ok(true, "the button opens the program and says so");
+  await page.evaluate(() => { window.__hub = { mon: false, key: false, app: true }; });
+  await page.waitForFunction(() => document.getElementById("wfGate").hidden, null, { timeout: 8000 });
+  ok(await page.isVisible("#wfStage"), "the program answers: the page goes on by itself");
+  await go("tools"); await page.evaluate(() => { window.__hub = null; document.getElementById("wfRun").src = "about:blank"; }); await go("wifi");
+  await page.waitForFunction(() => document.getElementById("wfRun").src === "idata-bridge://open", null, { timeout: 8000 });
+  ok((await page.textContent("#wfGate .wfgo button.go")).includes("เปิดโปรแกรม"), "next time the page opens the program by itself");
+  await page.click("#wfGate button:has-text('ทำงานแบบเสียบสาย')");
+  ok(!(await page.evaluate(() => document.body.classList.contains("mode-wifi"))), "the way to the cable page works");
+  await page.evaluate(() => { window.__bridge = true; });
+}
+console.log("Wi-Fi page: devices on the left, details on the right, jobs on the ticked ones only");
 await page.evaluate(() => {
   window.__wifi = [{ serial: "10.0.0.5:5555", state: "device", model: "K3S" }, { serial: "10.0.0.6:5555", state: "device", model: "Q9" }, { serial: "10.0.0.7:5555", state: "offline", model: "" }];
   window.__wifiMap = { "10.0.0.5:5555": "WIFISERIAL001", "10.0.0.6:5555": "WIFISERIAL002" };
@@ -808,6 +828,12 @@ await page.evaluate(() => { window.__wifi[1].state = "device"; });
 await click("wifiViewLive");
 ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && !!(await page.$('.satw[data-serial="TESTSERIAL001"]')), "USB page: shows only cable devices (no Wi-Fi device)");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
+await page.waitForSelector("#dlg:not([hidden])");
+ok((await page.textContent("#dlgText")).includes("จะหลุด"), "an old bridge: warns before the cable page that the Wi-Fi devices will drop");
+await page.click("#dlgNo"); await page.waitForTimeout(200);
+ok(await page.isVisible("#wifiApp") && !(await page.evaluate(() => window.__stopped)), "no = stays, nothing dropped");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
+await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk");
 await page.waitForFunction(() => window.__stopped === 1, null, { timeout: 8000 });
 ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && (await page.textContent("#log")).includes("ปล่อยสาย USB"), "leaving the Wi-Fi page lets go of the Wi-Fi devices and stops adb (cable free again)");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
@@ -834,7 +860,7 @@ await click("wifiViewLive");
 
 console.log("Wireless with the hub's shared key: straight to the devices, added only from the Wi-Fi page");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
-await page.waitForTimeout(500);
+await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); await page.waitForTimeout(500);
 const stopped0 = await page.evaluate(() => { window.__hub = { mon: true, key: false }; window.__wopen = {}; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" }; return window.__stopped || 0; });
 await page.evaluate(() => [...document.querySelectorAll('.satw[data-serial="TESTSERIAL001"] .sat-tag.warn')].find((b) => b.textContent.includes("ยังไม่ได้ต่อ")).click());
 await page.waitForFunction(() => /ถอดสายได้/.test((document.querySelector("#wfAdd .wfam") || {}).textContent || ""), null, { timeout: 25000 });
@@ -846,6 +872,7 @@ await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools
 await page.waitForTimeout(700);
 ok((await page.evaluate(() => window.__stopped || 0)) === stopped0, "leaving the page: nothing to let go, adb is not touched");
 ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"]')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')), "cable page: the device works as before and the notice is gone");
+ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

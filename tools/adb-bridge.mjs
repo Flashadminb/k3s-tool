@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 const PORT = +process.env.BRIDGE_PORT || 15037;
 const ADB_PORT = +process.env.ADB_SERVER_PORT || 5037;
@@ -34,7 +34,7 @@ function frame(op, payload) {
 /** a device on the hub's own network with the fixed adb port; nothing else can be reached through the bridge */
 const devAddr = (a) => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{4})$/.exec(String(a || "")); if (!m) return false; const [w, x, y, z, port] = m.slice(1).map(Number); return port >= 5555 && port <= 5585 && [w, x, y, z].every((n) => n < 256) && (w === 10 || (w === 172 && x >= 16 && x < 32) || (w === 192 && x === 168)); };
 /** what the page hands over (memory only) and what it may know about this bridge */
-export const newHub = () => ({ keys: [], mon: false, on: null });
+export const newHub = () => ({ keys: [], mon: false, on: null, app: false });      // app = the installer put it here, so idata-bridge:// opens it
 
 /** the frames a page sends: onData(bytes) per message part, end() when it leaves */
 function wsRead(sock, onData, end) {
@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0 }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -380,7 +380,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // adb is started only when the Wi-Fi page asks for it, so the USB cable keeps working in the other pages
-  const hub = newHub();
+  const hub = newHub(); hub.app = basename(dirname(fileURLToPath(import.meta.url))) === "iData-Bridge";
   startBridge({ onNoAdb: startAdb, hub }).then(() => {
     console.log("ตัวกลาง ADB พร้อม · เปิดหน้าเว็บ แล้วกดสวิตช์ 📶 Wi-Fi");
     console.log("ปิดหน้าต่างนี้เมื่อเลิกใช้ · ฟังเฉพาะเครื่องนี้ (127.0.0.1) พอร์ต " + PORT);
@@ -392,5 +392,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       startMonitor({ url: (process.env.MON_URL || "https://idata-tools.flashbplbhub.workers.dev").replace(/\/$/, ""), token, file: join(here, "adb-monitor.json"), startAdb, hub,
         open: () => { if (process.platform === "win32") spawn("explorer.exe", ["https://idata-tools.flashbplbhub.workers.dev/#wifi"], { stdio: "ignore" }).on("error", () => {}); } });
     }
-  }).catch((e) => { console.log(e.code === "EADDRINUSE" ? "ตัวกลางเปิดอยู่แล้ว (พอร์ต " + PORT + ")" : "เปิดไม่ได้: " + e.message); process.exit(1); });
+  }).catch((e) => { console.log(e.code === "EADDRINUSE" ? "ตัวกลางเปิดอยู่แล้ว (พอร์ต " + PORT + ")" : "เปิดไม่ได้: " + e.message); process.exit(e.code === "EADDRINUSE" ? 3 : 1); });
 }

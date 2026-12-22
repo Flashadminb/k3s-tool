@@ -6,9 +6,9 @@ const isOffice = (z) => !!z && !!(z.office || (!("office" in z) && z.n === 11));
 /** the side of the hub (as drawn on the map) nearest to where a device was last seen */
 function sideOf(ap, z) { const a = X.aps().find((p) => p.name === ap), x = a ? a.x : z.x + z.w / 2, y = a ? a.y : z.y + z.h / 2; return [["ล่าง", (100 - y) * 3.46], ["บน", y * 3.46], ["ซ้าย", x * 4.62], ["ขวา", (100 - x) * 4.62]].sort((p, q) => p[1] - q[1])[0][0]; }
 const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
-let view = mem("wallView") === "dots" ? "dots" : "toon", TOON = null, loading = false, broken = "", animal = (m) => m, query = "", names = mem("wallNames") || "bad", apOn = mem("wallAp") !== "0", words = mem("wallWords") !== "0", lively = false, big = null, sel = new Set((mem("wallSel") || "").split("\n").filter(Boolean)), slowN = 0;
+let view = mem("wallView") === "dots" ? "dots" : "toon", TOON = null, loading = false, broken = "", animal = (m) => m, query = "", names = mem("wallNames") || "bad", apOn = mem("wallAp") !== "0", words = mem("wallWords") !== "0", lively = mem("wallMotion") !== "light", big = null, sel = new Set((mem("wallSel") || "").split("\n").filter(Boolean)), slowN = 0;
 const isToon = () => view === "toon" && !broken;
-// lively = the full movement. Never remembered: every visit starts with little movement, so no computer is slowed down by surprise.
+// lively = the full movement: the usual one, until somebody on this computer chooses the light one (remembered). Stepping down by itself is not remembered.
 // big = the map over the whole screen; it keeps what to go back to
 let X = null, D = [], page = 0, cur = 0, hold = false, tick = 0, spotS = "", size = 10;
 const $ = (id) => document.getElementById(id);
@@ -103,8 +103,8 @@ function trOf(r) {
 }
 const wide = () => $("wT2").clientWidth > 540;     // room for one more column
 const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 9, 31, 17] : [32, 20, 13, 35]) : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
-/** height left for the map and the table on this screen (the line that explains the poses stays in sight below) */
-const room = () => { if (big) return Math.max(300, innerHeight - $("wCen").getBoundingClientRect().top - 14); const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 72); };
+/** height left for the map and the table on this screen (the line that explains the poses comes right below) */
+const room = () => { if (big) return Math.max(300, innerHeight - $("wCen").getBoundingClientRect().top - 14); const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 16); };
 function tables() {
   document.body.classList.toggle("wall-zone", !!focus); $("wZoneB").hidden = !focus; if (focus) { $("wZone").style.maxHeight = Math.max(260, room() - 80) + "px"; zoneList(); return; }
   const el = X.el, all = shown(), pin = all.filter((r) => r.pin), rest = all.filter((r) => !r.pin), toon = isToon();
@@ -234,7 +234,7 @@ export function initWall(deps) {
   $("wNames").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; names = b.dataset.n; mem("wallNames", names); if (TOON) TOON.names(names); tools(); });
   $("wApOn").addEventListener("click", () => { apOn = !apOn; mem("wallAp", apOn ? "1" : "0"); if (TOON) TOON.signs(apOn); tools(); });
   $("wWords").addEventListener("click", () => { words = !words; mem("wallWords", words ? "1" : "0"); if (TOON) TOON.words(words); tools(); });
-  $("wMove").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) motion(b.dataset.m === "full"); });
+  $("wMove").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const v = b.dataset.m === "full"; mem("wallMotion", v ? "full" : "light"); if (big) big.lively = v; motion(v); });
   $("wBig").addEventListener("click", () => screen(!big));
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && big) screen(false); });
   new MutationObserver(() => { if (big && !on()) screen(false); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });      // a button of the card went to another page

@@ -471,7 +471,7 @@ try {
   await page.waitForSelector("#wToon .nm[data-s]", { state: "attached", timeout: 20000 });
   await page.waitForFunction(() => document.querySelector('#wToon .nm[data-s="M3"]').style.opacity === "1", null, { timeout: 20000 });
   const tn = await page.evaluate(() => ({ n: document.querySelectorAll("#wToon .nm[data-s]").length, zones: [...document.querySelectorAll("#wToon .zn")].map((e) => e.textContent).join(), aps: [...document.querySelectorAll("#wToon .ap")].map((e) => e.textContent).join(), lost: document.querySelector('#wToon .nm[data-s="M3"]').textContent, dots: getComputedStyle(document.querySelector(".wdots")).display, pin: [...document.querySelectorAll("#wT1 tr[data-s]")].slice(0, 2).map((x) => x.dataset.s).sort().join(), all: document.getElementById("wallApp").textContent }));
-  ok(tn.n === 24 && tn.zones.includes("5,12") && /21AP9\d+/.test(tn.aps) && tn.lost.includes("หลุดที่ประตูรถ") && tn.dots === "none", "cartoon hub: every device, the owner's zones and access points " + JSON.stringify([tn.n, tn.zones, tn.aps, tn.lost]));
+  ok(tn.n === 24 && tn.zones.includes("5,12") && /21AP9\d+/.test(tn.aps) && tn.lost.includes("อาจไปกับรถฝั่งล่าง") && tn.dots === "none", "cartoon hub: every device, the owner's zones and access points " + JSON.stringify([tn.n, tn.zones, tn.aps, tn.lost]));
   ok(tn.pin === "M2,M3" && !/null|undefined|NaN/.test(tn.all), "problems stay pinned beside it");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-toon.png", timeout: 60000 });
   await page.evaluate(() => document.querySelector('#wT1 tr[data-s="M2"]').click());
@@ -483,7 +483,7 @@ try {
   ok(await page.evaluate(() => !!document.querySelector(".wlist #wNow") && !document.querySelector(".wmapb #wNow")), "the detail card sits in the list, never over the hub");
   ok(f1[0] >= 2 && f2[0] === 1 && f3[0] === 0 && f3[2] === false && (await page.isHidden("#wNow")), "search by access point, by serial number, and nothing found " + JSON.stringify([f1, f2, f3]));
   await page.evaluate(() => { document.getElementById("wHelp").open = true; }); await page.waitForSelector("#wPose figure", { timeout: 15000 });
-  ok((await page.$$("#wPose figure")).length === 12, "the sheet explains 12 poses");
+  ok((await page.$$("#wPose figure")).length === 13, "the sheet explains 13 poses");
   if (process.env.SHOT) await page.locator("#wHelp").screenshot({ path: process.env.SHOT + "-toonhelp.png", timeout: 60000 });
   await page.evaluate(() => { document.getElementById("wHelp").open = false; });
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
@@ -501,7 +501,7 @@ try {
   await page.waitForSelector("#wT1 tr[data-s]", { timeout: 10000 });
   const wl = await page.evaluate(() => ({ pin: [...document.querySelectorAll("#wT1 tr[data-s]")].map((x) => x.dataset.s), rest: document.querySelectorAll("#wT2 tr[data-s]").length, sum: document.getElementById("wSum").textContent, t: document.getElementById("wT1").textContent, pick: document.querySelectorAll("#wMap .wd.pick").length, red: document.querySelectorAll("#wMap .wd.bad").length, fib: document.querySelectorAll("#wFib path").length, all: document.getElementById("wallApp").textContent, y: document.documentElement.scrollHeight - innerHeight, pg: document.getElementById("wPg").textContent }));
   ok(wl.pin.slice(0, 2).sort().join() === "M2,M3" && /24\D+22\D+0\D+2/.test(wl.sum) && wl.rest >= 6, "status centre: lost devices pinned on top, totals add up " + JSON.stringify([wl.pin, wl.sum, wl.rest]));
-  ok(wl.t.includes("น่าจะแบตหมด") && wl.t.includes("หลุดที่ประตูรถ") && !!(await page.$('#wT1 tr[data-s="M3"] .wi[aria-label="อาจไปกับรถ"]')), "signs and words say what probably happened");
+  ok(wl.t.includes("น่าจะแบตหมด") && wl.t.includes("อาจไปกับรถฝั่งล่าง") && !!(await page.$('#wT1 tr[data-s="M3"] .wi[aria-label="อาจไปกับรถ"]')), "signs and words say what probably happened");
   ok(wl.red >= 1 && !/null|undefined|NaN/.test(wl.all) && wl.y <= 2, "small map shows the lost one in red, nothing to scroll " + wl.y);
   await page.hover('#wT1 tr[data-s="M3"]');
   ok((await page.$$("#wMap .wd.pick")).length === 1 && (await page.$$("#wFib path")).length === 5, "pointing at a row: its dot blinks and the fibre runs from the map to the row");

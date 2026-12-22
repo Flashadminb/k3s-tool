@@ -1,6 +1,10 @@
 // The status centre (docs/ideas/web-tidy.md): small map + every device in one table, turning by itself, for a screen that
 // stays on. Read only. The data is what monitor.js already loads (GET /api/mon); app.js hands over the names and the map.
 // Two looks (docs/ideas/status-map.md): the cartoon hub (src/toon.js, the usual one, loaded when first needed) and the plain dots.
+// the office is a place to rest or charge: nothing in it counts as lost (same rule as the Tracker page)
+const isOffice = (z) => !!z && !!(z.office || (!("office" in z) && z.n === 11));
+/** the side of the hub (as drawn on the map) nearest to where a device was last seen */
+function sideOf(ap, z) { const a = X.aps().find((p) => p.name === ap), x = a ? a.x : z.x + z.w / 2, y = a ? a.y : z.y + z.h / 2; return [["ล่าง", (100 - y) * 3.46], ["บน", y * 3.46], ["ซ้าย", x * 4.62], ["ขวา", (100 - x) * 4.62]].sort((p, q) => p[1] - q[1])[0][0]; }
 const mem = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
 let view = mem("wallView") === "dots" ? "dots" : "toon", TOON = null, loading = false, broken = "", animal = (m) => m, query = "", names = mem("wallNames") || "bad", saver = mem("wallSaver") === "1", sel = new Set((mem("wallSel") || "").split("\n").filter(Boolean)), slowN = 0;
 const isToon = () => view === "toon" && !broken;
@@ -9,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const on = () => document.body.classList.contains("mode-wall");
 const NS = "http://www.w3.org/2000/svg";
 const svg = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-const SIGN = { appx: ["appx", "bad", "แอปแปลกปลอม"], job: ["down", "info dl", "กำลังลงแอป"], chg: ["bolt", "on", "กำลังชาร์จ"], low: ["low", "pick", "แบตใกล้หมด"], hot: ["hot", "bad", "เครื่องร้อน"], full: ["disk", "pick", "พื้นที่ใกล้เต็ม"], gone: ["nowifi", "bad", "หลุด"], truck: ["truck", "off", "อาจไปกับรถ"] };
+const SIGN = { appx: ["appx", "bad", "แอปแปลกปลอม"], job: ["down", "info dl", "กำลังลงแอป"], chg: ["bolt", "on", "กำลังชาร์จ"], low: ["low", "pick", "แบตใกล้หมด"], hot: ["hot", "bad", "เครื่องร้อน"], full: ["disk", "pick", "พื้นที่ใกล้เต็ม"], del: ["trash", "info", "กำลังลบไฟล์"], gone: ["nowifi", "bad", "หลุด"], truck: ["truck", "off", "อาจไปกับรถ"] };
 const icon = (k) => { const [id, c, t] = SIGN[k], s = svg("svg", { class: "wi " + c, role: "img", "aria-label": t }), h = svg("title", {}); h.textContent = t; s.append(h, svg("use", { href: "#w-" + id })); return s; };
 const STATE = { on: "ต่ออยู่", off: "เพิ่งดับ", bad: "หาย", unk: "ไม่รู้" };
 const PIN_MAX = 8;       // more problems than this turn with the rest (still sorted first), so the table always fits
@@ -17,25 +21,27 @@ const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 
 
 /** one device of /api/mon -> one row: state (colour), signs, one line of words. rank 0 = nothing to look at */
 function rowOf(d, data) {
-  const s = d.st === "unk" ? "unk" : d.up ? "on" : d.st === "lost" ? "bad" : "off", z = X.zoneOf(d.a), i = [], w = [], job = (data.jobs || []).find((j) => j.s === d.s);
+  const z = X.zoneOf(d.a), den = isOffice(z), s = d.st === "unk" ? "unk" : d.up ? "on" : d.st === "lost" && !den ? "bad" : "off", ap = (d.a && X.apOf(d.a)) || "", i = [], w = [], job = (data.jobs || []).find((j) => j.s === d.s);
+  let side = "";
   const low = d.w.includes("low") && !d.c;
   let rank = 0;
   const say = (r, sign, text) => { rank = Math.max(rank, r); if (sign) i.push(sign); if (text) w.push(text); };
   if (s === "bad" || s === "off") {
-    const truck = z && z.door, flat = d.b != null && d.b <= 10 && !d.c;
-    say(s === "bad" ? 5 : 0, "gone", flat ? "น่าจะแบตหมด" : truck ? "หลุดที่ประตูรถ" : s === "bad" ? "หายเกินกำหนด" : "เพิ่งดับ รอดูก่อน");
+    const flat = d.b != null && d.b <= 10 && !d.c, truck = z && !den && !flat && (s === "bad" || z.door); if (truck) side = sideOf(ap, z);
+    say(s === "bad" ? 5 : 0, "gone", flat ? den ? "น่าจะแบตหมด รอชาร์จ" : "น่าจะแบตหมด" : den ? "ปิดอยู่ในออฟฟิศ" : truck ? "อาจไปกับรถฝั่ง" + side : s === "bad" ? "หายเกินกำหนด" : "เพิ่งดับ รอดูก่อน");
     if (flat) i.push("low"); if (truck) i.push("truck");
   }
   if (d.od.length) say(4, "appx", "แอปนอกรายการ " + d.od.length + " แอป");
   if (s === "on") {
     if (d.w.includes("hot")) say(3, "hot", "เครื่องร้อน" + (d.h != null ? " " + d.h + "°" : ""));
-    if (low) say(3, "low", "แบต " + d.b + "% ยังไม่ชาร์จ");
+    if (low) say(3, "low", "แบต " + d.b + (den ? "% ต่อคิวชาร์จ" : "% ยังไม่ชาร์จ"));
     if (job && job.k === "install") say(0, "job", "กำลังลงแอป");
+    if (job && job.k === "del") say(0, "del", "กำลังลบไฟล์");
     if (d.c) say(0, "chg", "กำลังชาร์จ");
     if (d.fl) say(0, "", `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.`);
   }
-  if (d.w.includes("full")) say(0, "full", "พื้นที่ใกล้เต็ม");
-  return { d, s, z, i, rank, ap: (d.a && X.apOf(d.a)) || "", w: w.join(" · ") || (s === "unk" ? "ตัวกลางเงียบ" : "ปกติ"), name: X.nameOf(d) === d.m ? d.m + " · " + d.s.slice(-6) : X.nameOf(d), t: d.t ? dur(data.now - d.t) : "-" };
+  if (d.w.includes("full") && !i.includes("del")) say(0, "full", den ? "พื้นที่ใกล้เต็ม รอลบ" : "พื้นที่ใกล้เต็ม");
+  return { d, s, z, i, rank, den, side, ap, w: w.join(" · ") || (s === "unk" ? "ตัวกลางเงียบ" : den ? "ปกติ พักในออฟฟิศ" : "ปกติ"), name: X.nameOf(d) === d.m ? d.m + " · " + d.s.slice(-6) : X.nameOf(d), t: d.t ? dur(data.now - d.t) : "-" };
 }
 
 /** what the animal of this device does, and its colour group. The most serious thing wins */
@@ -43,11 +49,11 @@ function mood(r) {
   const { d, s, i } = r;
   if (s === "unk") return ["off", "off"];
   if (s === "bad") return [i.includes("low") ? "flat" : i.includes("truck") ? "truck" : "gone", "bad"];
-  if (s === "off") return ["off", "off"];
-  const k = i.includes("appx") ? "app" : i.includes("hot") ? "hot" : i.includes("low") ? "low" : i.includes("job") ? "job" : i.includes("full") ? "full" : d.fl ? "flap" : i.includes("chg") ? "chg" : "ok";
+  if (s === "off") return r.den && i.includes("low") ? ["flat", "am"] : ["off", "off"];
+  const k = i.includes("del") ? "del" : r.den && i.includes("full") ? "full" : i.includes("appx") ? "app" : i.includes("hot") ? "hot" : i.includes("low") ? "low" : i.includes("job") ? "job" : i.includes("full") ? "full" : d.fl ? "flap" : i.includes("chg") ? "chg" : "ok";
   return [k, ["app", "hot", "low", "full", "flap"].includes(k) ? "am" : "ok"];
 }
-const POSES = [["ok", "ปกติ", "เดินเล่นในโซน"], ["run", "ย้ายโซน", "เดินหรือวิ่งไปโซนใหม่"], ["chg", "กำลังชาร์จ", "ออร่าสายฟ้าบนหัว"], ["job", "กำลังลงแอป", "ของขวัญลอยลงมา"], ["flap", "หลุดๆ ติดๆ", "มึน ดาวหมุน"], ["low", "แบตใกล้หมด", "เดินหมดแรง แล้วนั่งพัก"],
+const POSES = [["ok", "ปกติ", "เดินเล่นในโซน"], ["run", "ย้ายโซน", "เดินหรือวิ่งไปโซนใหม่"], ["chg", "กำลังชาร์จ", "ออร่าสายฟ้าบนหัว"], ["job", "กำลังลงแอป", "ของขวัญลอยลงมา"], ["del", "กำลังลบไฟล์", "กระโดดลงถังขยะ"], ["flap", "หลุดๆ ติดๆ", "มึน ดาวหมุน"], ["low", "แบตใกล้หมด", "เดินหมดแรง แล้วนั่งพัก"],
   ["hot", "เครื่องร้อน", "ไฟลุกท่วมตัว"], ["full", "พื้นที่ใกล้เต็ม", "แบกกล่องล้นหัว"], ["app", "แอปแปลก", "เอเลี่ยนเกาะหัว"], ["off", "เพิ่งดับ", "หลับ รอดูก่อน"], ["flat", "น่าจะแบตหมด", "สลบอยู่กับพื้น"], ["gone", "หายเกินกำหนด", "กลายเป็นผี"]];
 const hit = (r) => { if (!query) return true; const m = query.match(/^(?:โซน|zone)\s*(\d+)$/); return m ? !!r.z && r.z.n === +m[1] : [r.name, r.d.s, r.d.m, r.ap, r.z ? "โซน " + r.z.n + " " + (r.z.name || "") : "ไม่รู้โซน", STATE[r.s], r.w].join(" ").toLowerCase().includes(query); };
 const shown = () => D.filter(hit);
@@ -117,7 +123,7 @@ function toonDraw() {
   const h = innerWidth > 1100 ? room() : Math.min(560, $("wToon").clientWidth * .82); $("wToon").style.setProperty("--wh", Math.round(h) + "px"); $("wToon").style.setProperty("--wl", innerWidth > 1100 ? Math.min(0, 10 - Math.round($("wCen").getBoundingClientRect().left)) + "px" : "0px"); hole();
   if (!TOON) { toonLoad(); return; }
   const gone = [...sel].filter((s) => !D.some((r) => r.d.s === s)); if (gone.length) { gone.forEach((s) => sel.delete(s)); TOON.select(sel); }
-  TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap }; }), X.map().zones, X.aps());
+  TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap, den: r.den, side: r.side }; }), X.map().zones.map((z) => ({ ...z, office: isOffice(z) })), X.aps());
   TOON.find(query ? new Set(shown().map((r) => r.d.s)) : null);
 }
 /** a slow computer gets a hint, never a sudden change of look */

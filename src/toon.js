@@ -63,7 +63,7 @@ const FX = { f1: flat("#ffffff", { vertexColors: true, transparent: true, opacit
 function tex(fn, s = 128) { const c = document.createElement("canvas"); c.width = c.height = s; fn(c.getContext("2d"), s); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return new T.SpriteMaterial({ map: t, depthTest: false }); }
 const word = (t, c, f = 100) => tex((g, s) => { g.font = `900 ${f}px Arial`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 18; g.strokeStyle = "#fff"; g.strokeText(t, s / 2, s / 2); g.fillStyle = c; g.fillText(t, s / 2, s / 2); });
 const SP = { q: word("?", "#ff3b4a"), z: word("z", "#5b7bd6", 90), note: tex((g) => { for (const [c, w] of [["#fff", 22], ["#ff7a3d", 9]]) { g.strokeStyle = g.fillStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(62, 92); g.lineTo(62, 24); g.quadraticCurveTo(70, 44, 92, 50); g.stroke(); g.beginPath(); g.ellipse(48, 94, w > 9 ? 23 : 16, w > 9 ? 18 : 12, -.3, 0, 7); g.fill(); } }), bat: tex((g, s) => { g.lineWidth = 9; g.fillStyle = "#fff"; g.strokeStyle = "#e23a3a"; g.beginPath(); g.roundRect(14, 38, 90, 52, 12); g.fill(); g.stroke(); g.fillStyle = "#e23a3a"; g.fillRect(106, 54, 11, 20); g.fillRect(25, 49, 14, 30); }), drop: tex((g) => { g.fillStyle = "#4db8ff"; g.strokeStyle = "#fff"; g.lineWidth = 7; g.beginPath(); g.moveTo(64, 14); g.quadraticCurveTo(108, 74, 64, 108); g.quadraticCurveTo(20, 74, 64, 14); g.fill(); g.stroke(); }), star: tex((g) => { g.fillStyle = "#ffd21f"; g.strokeStyle = "#fff"; g.lineWidth = 8; g.lineJoin = "round"; g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 24 : 54, a = i / 10 * PI * 2 - PI / 2; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.closePath(); g.stroke(); g.fill(); }) };
-const G = { bit: new T.BoxGeometry(.13, .07, .02), ring: new T.RingGeometry(.62, .8, 32).rotateX(-PI / 2), disc: new T.CircleGeometry(.62, 24).rotateX(-PI / 2), halo: new T.TorusGeometry(.62, .035, 8, 32).rotateX(PI / 2), puff: new T.SphereGeometry(.16, 8, 6),
+const G = { bin: join(cyl("#4c8df0", .62, .5, 1.15, [0, .6, 0], null, 20), cyl("#2f62b8", .68, .68, .14, [0, 1.18, 0], null, 20), cyl("#16233f", .55, .55, .04, [0, 1.25, 0], null, 20), ...[-.3, 0, .3].map((x) => box("#dbe8ff", [.09, .7, .06], [x, .6, .56 - Math.abs(x) * .3]))), bit: new T.BoxGeometry(.13, .07, .02), ring: new T.RingGeometry(.62, .8, 32).rotateX(-PI / 2), disc: new T.CircleGeometry(.62, 24).rotateX(-PI / 2), halo: new T.TorusGeometry(.62, .035, 8, 32).rotateX(PI / 2), puff: new T.SphereGeometry(.16, 8, 6),
   boxes: join(box("#d9a05b", [.8, .5, .7], [0, .25, 0]), box("#fff1d6", [.12, .51, .71], [0, .25, 0]), box("#c98a45", [.66, .44, .6], [.06, .72, 0], [0, .3, 0]), box("#e4b06e", [.5, .4, .5], [-.05, 1.14, 0], [0, -.25, 0]), box("#58a7d8", [.13, .41, .51], [-.05, 1.14, 0], [0, -.25, 0])),
   alien: join(ball("#9a5cff", [.3, .25, .27], [0, .24, 0]), ball("#ffffff", [.13, .14, .08], [0, .28, .22]), ball("#1b0b38", [.075, .09, .06], [0, .28, .28]), cyl("#9a5cff", .025, .025, .24, [-.12, .52, 0], [0, 0, .3]), cyl("#9a5cff", .025, .025, .24, [.12, .52, 0], [0, 0, -.3]), ball("#7dff6a", .06, [-.16, .65, 0]), ball("#7dff6a", .06, [.16, .65, 0])),
   gift: join(box("#ff6f91", [.52, .4, .52], [0, 0, 0]), box("#ffffff", [.1, .41, .53], [0, 0, 0]), box("#ffffff", [.53, .41, .1], [0, 0, 0]), col(new T.SphereGeometry(1, 16, 8, 0, PI * 2, 0, PI / 2), "#58c7ff", { s: [.6, .45, .6], p: [0, .75, 0] }), ...[-1, 1].map((s) => cyl("#ffffff", .012, .012, .75, [s * .36, .48, 0], [0, 0, -s * .62]))) };
@@ -86,6 +86,7 @@ function creature(model, kind, coat = 0) {
   if (kind === "truck") o.fx.push(sp("q", .8));
   if (kind === "off") o.fx.push(sp("z", .6), sp("z", .6), sp("z", .6));
   if (kind === "flap") for (let i = 0; i < 4; i++) o.fx.push(sp("star", .34));
+  if (kind === "del") o.fx.push(mk(G.bin, [.85, 0, 0], root));
   if (kind === "full") o.fx.push(mk(G.boxes, [0, 1.0, 0], head));
   if (kind === "app") o.fx.push(mk(G.alien, [0, 1.02, 0], head));
   if (kind === "job") o.fx.push(mk(G.gift, null, root));
@@ -110,6 +111,9 @@ function pose(o, t, v) {
   if (k === "flat") { o.fL.position.set(-.23, 0, .25); o.fR.position.set(.23, .12 + S(q * 5) * .06, .3); o.rig.rotation.set(-.35, 0, PI / 2); o.rig.position.set(.95, .5, 0); o.aL.rotation.set(-.9, 0, -.2); o.aR.rotation.set(-1.2, 0, .5); o.head.rotation.set(-.1, 0, .12); o.fx[0].position.set(0, 1.75 + S(q * 3) * .05, 0); o.fx[0].visible = q % 1 < .7; [1, 2].forEach((i) => o.fx[i].position.set(-.65 + Math.cos(q * 3 + i * PI) * .5, 1.35, S(q * 3 + i * PI) * .25)); o.shadow.scale.set(1.8, 1, 1); }
   if (k === "off") { sit(o, q); o.head.rotation.set(.16, 0, .2 + S(q * 1.5) * .02); o.fx.forEach((z, i) => { const a = (q * .4 + i / 3) % 1; z.position.set(.5 + a * .5 + S(a * 6) * .1, 1.9 + a * 1.1, 0); z.scale.setScalar(.3 + a * .42); }); }
   if (k === "flap") { o.rig.rotation.z = S(q * 3.2) * .16; o.head.rotation.z = S(q * 3.2 + 1) * .2; o.fx.forEach((s2, i) => s2.position.set(Math.cos(q * 3.4 + i * PI / 2) * .75, 2.25 + S(q * 6 + i) * .06, S(q * 3.4 + i * PI / 2) * .5)); }
+  // deleting: it leaps into the bin, the bin shakes, out it comes again until the job is over
+  if (k === "del") { const u = q % 3 / 3, a = Math.min(1, Math.max(0, (u - .2) / .25)), b = Math.min(1, Math.max(0, (u - .78) / .2)), x = a - b, inn = a === 1 && b === 0; o.rig.position.set(-.75 + 1.6 * x, S(x * PI) * 1.5 + (inn ? .1 : x * .5), 0); o.rig.rotation.z = -S(x * PI) * .5; o.rig.scale.setScalar(1 - x * .55); o.rig.visible = !inn; o.aL.rotation.set(0, 0, -2.6); o.aR.rotation.set(0, 0, 2.6); o.shadow.position.x = -.75; o.fx[0].rotation.z = inn ? S(q * 30) * .07 : 0; }
+  if (k === "full" && o.star) { o.rig.position.y = Math.abs(S(q * 3.4)) * .28; }
   if (k === "full") { o.fx[0].rotation.z = S(q * 2.6) * .09; o.aL.rotation.set(0, 0, -2.6); o.aR.rotation.set(0, 0, 2.6); }
   if (k === "app") { o.fx[0].position.y = 1.02 + Math.abs(S(q * 5)) * .14; o.fx[0].rotation.y = S(q * 2) * .6; if (v < .02) o.head.rotation.z = S(q * 9) * .06; }
   if (k === "job") { const a = Math.min(1, q % 3.4 / 2.4); o.fx[0].position.set(S(q * 2) * .16 * (1 - a), 4.2 - a * 1.75, .1); o.fx[0].rotation.z = S(q * 2) * .15 * (1 - a); o.aL.rotation.set(0, 0, -2.7); o.aR.rotation.set(0, 0, 2.7); o.head.rotation.x = -.25; o.bits.forEach((b, i) => { const a = (q * .45 + i / 9) % 1; b.position.set(S(i * 2.4) * 1.1 + S(q * 3 + i) * .08, 3 - a * 2.4, Math.cos(i * 2.4) * .45); b.rotation.set(q * 4 + i, q * 3, i); b.scale.setScalar(a > .9 ? (1 - a) * 10 : 1); }); }
@@ -119,7 +123,10 @@ function pose(o, t, v) {
 
 /* ---------- the hub, built from the owner's zones and access points ---------- */
 const KX = 1.2;     // the floor is this much wider than the drawing: more room for many devices
-const w2 = (x, y) => [(x - 231) * .1 * KX, (y - 173) * .1];
+// the strips of the drawing that hold the office are stretched to a useful size, the rest gives a little: [across, down]
+const strip = (a, len, all, want) => { const more = Math.max(0, want - len); return (v) => ((v < a ? v : v < a + len ? a + (v - a) * (len + more) / len : v + more) / (all + more) - .5) * all * .1; };
+let warp = [strip(0, 1, 462, 0), strip(0, 1, 346, 0)];
+const w2 = (x, y) => [warp[0](x) * KX, warp[1](y)];
 const PASTEL = ["#ffe2a8", "#cfe8c9", "#ffd0bd", "#c6e3f3", "#e3d3f3", "#d2ecdd", "#ffdcc0", "#cddcf7", "#f9d3dc", "#dff0cf", "#e6dcf2", "#f7e3b0", "#cde9e6", "#f4d6c2"];
 const MAT = { x: -28.2, y: 20.4, w: 19, h: 4.6 };     // a small raft in front of the hub: devices whose place is not known
 // the drawing the hub started with; while a zone still has this shape, animals walk along its aisles
@@ -131,23 +138,35 @@ const crate = (x, z, s = 1, c = "#d9a05b") => [box(c, [.95 * s, .75 * s, .85 * s
 const plant = (x, z) => [cyl("#f4f1ea", .34, .26, .55, [x, .42, z]), ball("#59a95b", [.5, .62, .5], [x, 1.15, z]), ball("#79c46e", [.34, .4, .34], [x + .22, 1.45, z + .12])];
 const rack = (x, z, w) => [...[-1, 1].flatMap((s) => [-.35, .35].map((d) => box("#3f7fc0", [.1, 2, .1], [x + s * w / 2, 1.1, z + d]))), ...[.55, 1.3, 2].map((y) => box("#f2a33c", [w, .1, .85], [x, y, z])), ...[.6, 1.35].flatMap((y) => Array.from({ length: Math.floor(w / .85) }, (_, i) => sr() < .82 ? box(["#d9a05b", "#c98a45", "#e4b06e", "#e8c48f"][Math.floor(sr(0, 4))], [.62, sr(.35, .58), .6], [x - w / 2 + .5 + i * .85, y + .26, z]) : null).filter(Boolean))];
 const desk = (x, z) => [box("#f7ead3", [1.5, .1, .8], [x, .95, z]), ...[-1, 1].map((s) => box("#c9b28d", [.1, .8, .7], [x + s * .65, .55, z])), box("#2c3a49", [.75, .5, .06], [x, 1.4, z - .15]), box("#6fe6dc", [.65, .4, .03], [x, 1.4, z - .11]), box("#e9edf1", [.55, .04, .2], [x, 1.02, z + .18])];
-/** the hub itself: a floating slab with low walls. Nothing outside it: the page's own space shows around it */
+/** the hub itself: a floating slab, open on every side. Nothing outside it: the page's own space shows around it */
 function shell() {
   const g = [box("#e3e6f3", [49, .7, 37.6], [0, -.35, 0], null, .3), box("#39406e", [49.6, 1.5, 38.2], [0, -1.35, 0], null, .4), box("#272c52", [46.5, 1.4, 35], [0, -2.6, 0], null, .5)];
   // rocks under the slab, seen below its front edge
   for (let i = 0; i < 26; i++) { const x = -21.5 + i * 1.72; g.push(col(new T.IcosahedronGeometry(1, 0), i % 3 ? "#2b3059" : "#3c4478", { s: [sr(1, 2.1), sr(1, 2.6), sr(1, 1.8)], r: [sr(0, 3), sr(0, 3), 0], p: [x, -3.3 - sr(0, .8), 16.4 + sr(-1, .5)] })); }
-  // back and side walls, cut low so nobody is hidden
-  g.push(box("#f1f2fb", [49, 3.1, .5], [0, 1.4, -18.9], null, .15), box("#7a6cf0", [49.3, .35, .8], [0, 3, -18.9], null, .15), box("#f1f2fb", [.5, 3.1, 37.6], [-24.4, 1.4, 0], null, .15), box("#7a6cf0", [.8, .35, 37.8], [-24.4, 3, 0], null, .15));
-  for (let i = 0; i < 9; i++) g.push(box("#2a3a7c", [3.2, 1.3, .12], [-20.5 + i * 5.1, 1.75, -18.62]), box("#ffffff", [.12, 1.3, .16], [-20.5 + i * 5.1, 1.75, -18.6]));
   return g;
 }
 const rim = () => join(box("#5ff0e2", [49.75, .16, .1], [0, -.95, 19.12], null, .04), box("#5ff0e2", [.1, .16, 38.2], [24.84, -.95, 0], null, .04));
+/** the office is a rest place: a room to vanish into, a floor to sleep on, chargers with a queue, and a stage beside the bin */
+function denOf(z) {
+  const [x0, z0] = w2(z.x, z.y), [x1, z1] = w2(z.x + z.w, z.y + z.h), sx = (x1 - x0) / 12.2, sy = (z1 - z0) / 7.8, at = (u, v) => [x0 + u * sx, z0 + v * sy];
+  // n places side by side between two points: closer together when there are many
+  const line = (u, v, u2, gap) => (i, n) => { const [a, y] = at(u, v), [b] = at(u2, v), s = Math.min(gap, (b - a) / Math.max(1, n - 1)); return [a + s * i, y]; };
+  return { at, k: Math.min(1.3, sx, sy), door: at(2.6, 4.7), roof: at(2.6, 2.2), in: line(1.2, 2.2, 4.2, 1), nap: line(.9, 6.6, 5, 1.35), chg: line(6.3, 2, 11.4, 1.7), low: line(6, 3.9, 11.6, 1.25), look: line(5.9, 5.1, 11.6, 1.4), full: line(6.7, 6.6, 9.2, 1.5), del: line(9.6, 6.6, 11, 1.4), bin: at(10.9, 6.5) };
+}
+function office(z) {
+  const d = denOf(z), k = d.k, [hx, hz] = d.roof, g = [box("#fff7ea", [4.4 * k, 2.3 * k, 3.4 * k], [hx, 1.3 * k, hz], null, .15), box("#7a6cf0", [4.9 * k, .35 * k, 3.9 * k], [hx, 2.6 * k, hz], null, .15), box("#9a8ff8", [3.6 * k, .3 * k, 2.8 * k], [hx, 2.9 * k, hz], null, .12)], f = hz + 1.7 * k;
+  g.push(box("#3a2f63", [1.35 * k, 1.75 * k, .12], [hx, 1.03 * k, f]), box("#ffd98a", [1.1 * k, 1.55 * k, .14], [hx, .95 * k, f + .01]), ...[-1, 1].flatMap((s) => [box("#3a2f63", [.95 * k, .85 * k, .1], [hx + s * 1.45 * k, 1.45 * k, f]), box("#8fd6f2", [.78 * k, .68 * k, .12], [hx + s * 1.45 * k, 1.45 * k, f + .01])]), box("#ff9fb8", [1.5 * k, .05, .8 * k], [hx, .2, f + .6 * k], null, .02));
+  for (let i = 0; i < 4; i++) { const [x, y] = d.nap(i, 4); g.push(box(["#a9d8f5", "#ffd0dc", "#cdebc0", "#ffe3a0"][i], [1.1 * k, .1, 1.5 * k], [x, .22, y], null, .04), box("#ffffff", [.7 * k, .16, .35 * k], [x, .3, y - .5 * k], null, .07)); }
+  for (let i = 0; i < 4; i++) { const [x, y] = d.chg(i, 4), b = y - 1.25 * k; g.push(box("#2c3a64", [1.15 * k, 2 * k, .5 * k], [x, 1.1 * k, b], null, .12), box("#5dff9e", [.8 * k, .5 * k, .06], [x, 1.55 * k, b + .27 * k]), cyl("#4fe3d2", .62 * k, .7 * k, .1, [x, .22, y])); }
+  const [a, y] = d.full(0, 3), [b] = d.full(2, 3); g.push(box("#ff9c5a", [b - a + 1.7 * k, .32, 1.6 * k], [(a + b) / 2, .3, y], null, .1), box("#fff1d6", [b - a + 1.4 * k, .1, 1.3 * k], [(a + b) / 2, .45, y], null, .04));
+  return g;
+}
 /** floor and furniture of one zone. The first drawing's rooms keep their look; any other zone gets shelves or crates */
 function room(z, i) {
-  const [x, y] = w2(z.x + z.w / 2, z.y + z.h / 2), w = z.w * .1 * KX, h = z.h * .1, x0 = x - w / 2, z0 = y - h / 2, n = z.base ? z.n : 0;
+  const [x0, z0] = w2(z.x, z.y), [x1, z1] = w2(z.x + z.w, z.y + z.h), w = x1 - x0, h = z1 - z0, x = x0 + w / 2, y = z0 + h / 2, n = z.base ? z.n : 0;
   const g = [box("#ffffff", [w, .2, h], [x, .05, y], null, .1), box(PASTEL[i % 14], [Math.max(.2, w - .28), .2, Math.max(.2, h - .28)], [x, .075, y], null, .09)], put = (...l) => g.push(...l.flat());
   if (w < 2.4 || h < 2.4) return g;
-  if (z.office) { for (let k = 0; k < Math.min(3, Math.floor(h / 2.4)); k++) put(desk(x - .3, z0 + 1 + k * 2.1)); put(plant(x0 + w - .5, z0 + .7)); }
+  if (z.office) put(office(z));
   else if (n === 10) put(plant(x0 + .55, z0 + .6));
   else if (n === 2) { put(box("#59636e", [w - 2, .35, 1], [x, .75, y - .7], null, .15), box("#39424c", [w - 2.2, .05, .7], [x, .94, y - .7])); for (let k = 0; k < 6; k++) put(box("#aab3bd", [.12, .5, .8], [x0 + 1.8 + k * (w - 3.6) / 5, .38, y - .7])); }
   else if (n === 8) { put(desk(x - 4.2, z0 + 1.7), desk(x - 1.4, z0 + 1.7), desk(x + 1.4, z0 + 1.7), desk(x + 4.2, z0 + 1.7), box("#2c3a49", [7.4, 2.1, .16], [x, 2.05, z0 + .4]), box("#123c4a", [7.1, 1.8, .05], [x, 2.05, z0 + .5]), plant(x0 + .6, z0 + 9), plant(x0 + w - .6, z0 + 9)); for (let k = 0; k < 12; k++) put(box(k % 4 === 1 ? "#ffc93c" : "#5fe6d8", [.32, .3 + sr(0, .95), .04], [x - 3 + k * .54, 1.75, z0 + .54], null, .02)); }
@@ -164,9 +183,9 @@ const SEAT = [[-.6, 1.1], [.6, 1.1], [0, 2.7]];
 const coatOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 6; };
 const modelOf = (m) => { m = String(m || "").toUpperCase(); return /Q9/.test(m) ? "Q9" : /95W/.test(m) ? "95W" : /CT48/.test(m) ? "CT48" : "K3S"; };
 export const animal = (m) => NAME[modelOf(m)];
-const TALL = { ok: 2.5, chg: 3.6, hot: 3.5, low: 3.1, full: 3.9, app: 3, gone: 3.8, flat: 2.4, off: 2.4, job: 4.4, flap: 2.8, truck: 3.4 };
+const TALL = { ok: 2.5, chg: 3.6, hot: 3.5, low: 3.1, full: 3.9, app: 3, gone: 3.8, flat: 2.4, off: 2.4, job: 4.4, del: 3, flap: 2.8, truck: 3.4 };
 const GEMS = Object.fromEntries(Object.entries({ ok: "#3dff57", am: "#ffc21a", bad: "#ff4256", off: "#b9c8dc" }).map(([k, c]) => [k, flat(c, { vertexColors: true, transparent: true, opacity: .93, depthTest: false })]));
-const STAYS = ["gone", "flat", "off", "chg", "job", "truck"];
+const STAYS = ["gone", "flat", "off", "chg", "job", "truck", "del"];
 
 /** the living map inside `box`. cb: on() = is it on screen, pick(serial), none() = empty place clicked, speed(pictures a second).
  *  Throws when the browser cannot draw 3D: wall.js then keeps the plain dots. */
@@ -183,23 +202,28 @@ export function start(host, cb) {
   const land = new T.Mesh(join(shell()), stat); const edge = new T.Mesh(rim(), flat("#ffffff", { vertexColors: true })); land.scale.x = edge.scale.x = KX; land.castShadow = land.receiveShadow = true; scene.add(land, edge);
   const mat = new T.Mesh(join(box("#d9dcf0", [MAT.w, .5, MAT.h], [MAT.x + MAT.w / 2, -.77, MAT.y + MAT.h / 2], null, .2), box("#39406e", [MAT.w - 1, 1, MAT.h - 1], [MAT.x + MAT.w / 2, -1.4, MAT.y + MAT.h / 2], null, .4), box("#c3b8f5", [MAT.w - .6, .06, MAT.h - .6], [MAT.x + MAT.w / 2, -.51, MAT.y + MAT.h / 2], null, .02)), stat); mat.receiveShadow = true; mat.visible = false; scene.add(mat);
   const matEl = tag("zn", "ไม่รู้โซน");
-  const tg = truckG(), trucks = [-4, 5, 14.2, 23.5].map((x) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, 19.4); m.visible = false; m.userData = { x, load: [] }; scene.add(m); return m; });
+  // a device that got lost sits in the truck on the side of the hub where it was last seen
+  const tg = truckG(), trucks = [...[-6, 4, 14, 23.5].map((x) => ["ล่าง", x, 19.4, 0]), ...[-22, -11, 0, 11, 22].map((x) => ["บน", x, -19.4, PI]), ...[-12, 0, 12].flatMap((z) => [["ซ้าย", -29.8, z, -PI / 2], ["ขวา", 29.8, z, PI / 2]])].map(([side, x, z, r]) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, z); m.rotation.y = r; m.visible = false; m.userData = { side, x, z, r, load: [] }; scene.add(m); return m; });
+  const bin = new T.Mesh(G.bin, stat); bin.scale.setScalar(1.25); bin.visible = false; scene.add(bin);
+  const denEl = tag("den"), pods = tag("den s", "ที่ชาร์จ"), wait = tag("den s", "รอลบ"); let den = null;
   const belt = Array.from({ length: 5 }, (_, i) => { const m = new T.Mesh(join(crate(0, 0, .62, ["#d9a05b", "#e4b06e", "#c98a45"][i % 3])), stat); scene.add(m); return m; });
 
   function build(zones, aps) {
     const k = JSON.stringify([zones, aps]); if (k === key) return; key = k; seed = 7;
+    const of = zones.find((z) => z.office && z.w > 0 && z.h > 0); warp = of ? [strip(of.x * 4.62, of.w * 4.62, 462, 160), strip(of.y * 3.46, of.h * 3.46, 346, 105)] : [strip(0, 1, 462, 0), strip(0, 1, 346, 0)];
     Z.forEach((z) => z.el.remove()); AP.forEach((a) => a.el.remove()); if (hub) { scene.remove(hub); hub.geometry.dispose(); }
     Z = zones.map((z) => { const o = { n: z.n, name: z.name, door: z.door, office: z.office, x: z.x * 4.62, y: z.y * 3.46, w: z.w * 4.62, h: z.h * 3.46 }, b = BASE[z.n - 1]; o.base = !!b && Math.abs(b[0] - o.x) + Math.abs(b[1] - o.y) + Math.abs(b[2] - o.w) + Math.abs(b[3] - o.h) < 6; o.el = tag("zn", String(z.n)); return o; });
     const old = AP; AP = new Map();
     for (const a of aps) {
-      const z = Z.find((x) => x.n === a.zone); if (!z) continue; const n = aps.filter((x) => x.zone === a.zone).length, tall = z.h > z.w * 1.2, [x, y] = w2(a.x * 4.62, a.y * 3.46);
-      AP.set(a.name, { name: a.name, z, p: [x, a.own ? y : y - Math.min(z.h * .1 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, z.w * .05 * KX / (tall ? 1 : n) - .8), hh: Math.max(.4, z.h * .05 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
+      const z = Z.find((x) => x.n === a.zone); if (!z) continue; const n = aps.filter((x) => x.zone === a.zone).length, tall = z.h > z.w * 1.2, [x, y] = w2(a.x * 4.62, a.y * 3.46), H0 = w2(0, z.y + z.h)[1] - w2(0, z.y)[1];
+      AP.set(a.name, { name: a.name, z, p: [x, a.own ? y : y - Math.min(H0 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, (w2(z.x + z.w, 0)[0] - w2(z.x, 0)[0]) / 2 / (tall ? 1 : n) - .8), hh: Math.max(.4, H0 / 2 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
     }
+    const oz = Z.find((z) => z.office); den = oz ? denOf(oz) : null; if (den) bin.position.set(den.bin[0], .17, den.bin[1]);
     const parts = [...Z.flatMap(room), ...[...AP.values()].flatMap((a) => pole(a.p))];
     if (parts.length) { hub = new T.Mesh(join(parts), stat); hub.castShadow = hub.receiveShadow = true; scene.add(hub); } else hub = null;
     const b = Z.find((z) => z.base && z.n === 2); belt.forEach((m) => (m.visible = !!b));
     ren.shadowMap.needsUpdate = true;
-    for (const d of D.values()) { d.path = []; d.trip = false; d.ap = AP.get(d.apn) || null; d.pos = spot(d.ap, d); }
+    for (const d of D.values()) { d.slot = null; d.path = []; d.trip = false; d.ap = AP.get(d.apn) || null; d.pos = spot(d.ap, d); }
     if (old.size && !AP.size) first = true;
   }
   const mid = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
@@ -229,7 +253,7 @@ export function start(host, cb) {
     Q = q0;
     for (const r of rows) {
       seen.add(r.s); let k = r.k; const a = AP.get(r.ap) || null; let d = D.get(r.s);
-      if (k === "truck") { const t = trucks.filter((x) => x.userData.load.length < 3).sort((x, y) => Math.abs(x.userData.x - (a ? a.p[0] : 0)) - Math.abs(y.userData.x - (a ? a.p[0] : 0)))[0]; if (t) t.userData.load.push(r.s); else k = "gone"; }
+      if (k === "truck") { const p = a ? a.p : [0, 0], far = (x) => Math.hypot(x.userData.x - p[0], x.userData.z - p[1]), t = trucks.filter((x) => x.userData.side === r.side && x.userData.load.length < 3).sort((x, y) => far(x) - far(y))[0]; if (t) t.userData.load.push(r.s); else k = "gone"; }
       if (!d) { d = { path: [], wait: rnd(0, 4), v: 0, dir: 0, ap: a, apn: r.ap, el: tag("nm") }; d.el.append(document.createElement("b"), document.createElement("i")); d.el.dataset.s = r.s; d.el.onclick = () => cb.pick(r.s); d.pos = spot(a); D.set(r.s, d); }
       else if (d.apn !== r.ap) {
         // moved: a far move within one report is a run, a near one a walk (an estimate: only the access point is known)
@@ -239,20 +263,29 @@ export function start(host, cb) {
       const look = [k, r.m, size, q0].join(); d.r = r; if (d.look !== look) { d.look = look; d.k = k; dress(d, size); }
       d.el.className = "nm " + r.g; d.el.firstChild.textContent = r.name; d.el.lastChild.textContent = d.trip ? (d.sp > 2.6 ? "กำลังวิ่งไปโซน " : "กำลังเดินไปโซน ") + a.z.n : r.w;
     }
-    Q = 1;
+    Q = 1; homes(rows, size);
     for (const [s, d] of D) if (!seen.has(s)) { scene.remove(d.c.root); d.el.remove(); D.delete(s); }
-    if (first) for (let i = 0, l = [...D.values()]; i < 40; i++) for (const d of l) for (const e of l) if (d !== e && d.ap === e.ap && Math.hypot(d.pos[0] - e.pos[0], d.pos[1] - e.pos[1]) < 1.15 * size) d.pos = spot(d.ap, d);
+    if (first) for (let i = 0, l = [...D.values()]; i < 40; i++) for (const d of l) for (const e of l) if (d !== e && !d.slot && d.ap === e.ap && Math.hypot(d.pos[0] - e.pos[0], d.pos[1] - e.pos[1]) < 1.15 * size) d.pos = spot(d.ap, d);
     first = false; if (moves.length) tell(moves.length > 2 ? `${moves[0]} และอีก ${moves.length - 1} เครื่อง` : moves.join(" · "));
     AP.forEach((a) => { const n = rows.filter((r) => r.ap === a.name).length; if (a.n !== n) { a.n = n; a.el.textContent = a.name; if (n) { const b = document.createElement("b"); b.textContent = n; a.el.append(b); } a.el.className = n ? "ap" : "ap no"; } });
     mat.visible = rows.some((r) => !AP.has(r.ap)); run();
   }
+  /** who goes where in the office: fine ones into the room, low battery in the queue, nearly full ones on the stage */
+  function homes(rows, size) {
+    const l = { in: [], nap: [], chg: [], low: [], look: [], full: [], del: [] };
+    for (const r of rows) { const d = D.get(r.s); if (!den || !r.den) { d.slot = null; d.spot = ""; continue; } const g = { ok: "in", job: "look", off: "nap", gone: "nap", flat: "low", hot: "look", app: "look", flap: "look" }[d.k] || d.k; l[g === "nap" && l.nap.length > 3 ? "in" : g].push(d); }
+    for (const k in l) l[k].forEach((d, i) => { const was = d.slot, from = d.spot; d.spot = k; d.slot = den[k](i, l[k].length); d.c.star = k === "full"; const goal = k === "in" ? den.door : d.slot; if (d.path.length && d.trip) d.path[d.path.length - 1] = goal; else if (!was || first || still || ["off", "flat", "gone", "del"].includes(d.k)) { d.pos = d.slot; d.path = []; } else if (from === "in" && k !== "in") { d.pos = den.door; d.path = [goal]; } });
+    const quiet = l.in.filter((d) => d.k !== "ok").length; denEl.textContent = `ห้องพัก · ปกติ ${l.in.length - quiet}` + (quiet ? ` · ดับ ${quiet}` : ""); bin.visible = !!den && !l.del.length;
+  }
   function step(d, t, dt) {
-    const floor = d.ap ? .18 : -.5;
-    if (d.k === "truck") { const tr = trucks.find((x) => x.userData.load.includes(d.r.s)), n = tr ? tr.userData.load.indexOf(d.r.s) : 0; if (tr) d.pos = [tr.position.x + SEAT[n][0], tr.position.z + SEAT[n][1]]; d.c.root.position.set(d.pos[0], tr ? tr.position.y + .5 : .15, d.pos[1]); d.c.root.scale.setScalar(d.sz * .8); d.c.root.rotation.y = 0; d.c.shadow.visible = false; pose(d.c, t, 0); return; }
+    const floor = d.ap ? d.spot === "full" && !d.path.length ? .48 : .18 : -.5;
+    if (d.slot && !d.path.length && d.k !== "truck") { const goal = d.slot, there = Math.hypot(goal[0] - d.pos[0], goal[1] - d.pos[1]) < .05; if (d.spot === "in") { if (!there) { if (Math.hypot(den.door[0] - d.pos[0], den.door[1] - d.pos[1]) > .1) d.path = [den.door]; else d.pos = goal; } } else if (!there) d.path = [goal]; }
+    d.inside = !!d.slot && d.spot === "in" && !d.path.length; d.c.root.visible = !d.inside;
+    if (d.k === "truck") { const tr = trucks.find((x) => x.userData.load.includes(d.r.s)), n = tr ? tr.userData.load.indexOf(d.r.s) : 0; if (tr) { const [a, b] = SEAT[n], c = Math.cos(tr.rotation.y), s = Math.sin(tr.rotation.y); d.pos = [tr.position.x + a * c + b * s, tr.position.z - a * s + b * c]; } d.c.root.position.set(d.pos[0], tr ? tr.position.y + .5 : .15, d.pos[1]); d.c.root.scale.setScalar(d.sz * .8); d.c.root.rotation.y = 0; d.c.shadow.visible = false; pose(d.c, t, 0); return; }
     const turn = (a, k) => { d.dir += Math.atan2(Math.sin(a - d.dir), Math.cos(a - d.dir)) * Math.min(1, dt * k); };
     if (d.path.length) { const g = d.path[0], dx = g[0] - d.pos[0], dy = g[1] - d.pos[1], l = Math.hypot(dx, dy), v = d.trip ? d.sp : d.k === "low" ? .3 : .85; d.v = v; if (l < v * dt + .02) { d.pos = g; d.path.shift(); if (!d.path.length) { if (d.trip) d.el.lastChild.textContent = d.r.w; d.trip = false; d.wait = rnd(1.5, 6); d.v = 0; } } else { d.pos = [d.pos[0] + dx / l * v * dt, d.pos[1] + dy / l * v * dt]; turn(Math.atan2(dx, dy), 9); } }
-    else { d.v = 0; turn(0, 4); if (!STAYS.includes(d.k) && !still && (d.wait -= dt) < 0) d.path = [spot(d.ap, d)]; }
-    d.c.root.position.set(d.pos[0], floor, d.pos[1]); d.c.root.rotation.y = d.dir; pose(d.c, t, d.v);
+    else { d.v = 0; turn(0, 4); if (!d.slot && !STAYS.includes(d.k) && !still && (d.wait -= dt) < 0) d.path = [spot(d.ap, d)]; }
+    d.c.root.position.set(d.pos[0], floor, d.pos[1]); d.c.root.rotation.y = d.dir; d.c.root.scale.setScalar(d.sz * (d.spot === "full" ? 1.2 : 1)); if (!d.inside) pose(d.c, t, d.v);
   }
 
   /* camera, labels, clicks */
@@ -261,24 +294,26 @@ export function start(host, cb) {
   const place = () => { cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] += view.ox; cam.projectionMatrix.elements[9] += view.oy; const far = view.far / view.s, dir = v3.set(-.05, view.up, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
   /** distance, shift and tilt that make the hub (with the raft or trucks when they are there) fill the picture both ways */
   function fit() {
-    const pts = [[-24.8, 3.3, -19.2], [24.8, 4.3, -19.2], [-24.8, 3.3, 19], [-24.8, -3.6, 19], [24.8, -3.6, 19], [24.8, 0, -19.2]].map(([x, ...p]) => [x * KX, ...p]); if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { if (x.userData.load.length) pts.push([x.userData.x, -.8, 27.6]); });
+    const pts = [[-24.8, 3, -18.9], [24.8, 3, -18.9], [-24.8, 1, 19], [-24.8, -3.6, 19], [24.8, -3.6, 19], [24.8, 0, -19.2]].map(([x, ...p]) => [x * KX, ...p]); if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { const u = x.userData; if (u.load.length) pts.push([u.x + Math.sin(u.r) * 8, u.side === "ล่าง" ? -.8 : 2, u.z + Math.cos(u.r) * 8]); });
     const keep = { ...view }; Object.assign(view, { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0, up: 1 }); let a, b, c, d;
     for (let i = 0; i < 14; i++) { place(); a = c = 9; b = d = -9; for (const p of pts) { v3.set(...p).project(cam); a = Math.min(a, v3.x); b = Math.max(b, v3.x); c = Math.min(c, v3.y); d = Math.max(d, v3.y); } const fw = (b - a) / 1.97, fh = (d - c) / (2 - 36 / H); view.far *= Math.max(fw, fh); if (i < 11) view.up = Math.min(1.9, Math.max(.7, view.up * (fw / fh) ** .8)); }
     const r = { x: 0, z: 0, s: 1, far: view.far, ox: (a + b) / 2, oy: (c + d) / 2, up: view.up }; Object.assign(view, keep); return r;
   }
+  const tall = (d) => d.inside ? 3 * den.k : TALL[d.k] * d.sz * (d.spot === "full" ? 1.2 : 1);
   const scr = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; };
   function labels() {
     const nar = W < 640, used = [];
     const free = (x, y, w, h) => !used.some((u) => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2);
     // must: a marked device moves its name a little aside instead of losing it
-    const put = (e, x, y, on, w, h, must) => { if (must) y = Math.max(y, h + 6); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > 14 && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
+    const put = (e, x, y, on, w, h, must) => { if (must) y = Math.max(y, h + 6); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > h + 2 && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
     for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + .75, .2, y - .15), true); }
     put(matEl, ...scr(MAT.x + 2.4, -.4, MAT.y + MAT.h - .2), mat.visible);
+    if (den) { const at = (e, p, h, w) => put(e, ...scr(p[0], h, p[1]), !nar || view.s > 1.4, w, 22); at(denEl, den.roof, 3.2 * den.k, 150); at(pods, den.chg(1.5, 4), 2.6 * den.k, 0); at(wait, [den.full(1, 3)[0], den.full(1, 3)[1] + 1], .1, 0); }
     const l = [...D.values()], top = (d) => (sel.has(d.r.s) ? 4 : 0) + (d.r.s === hover ? 3 : 0) + (d.r.s === hot ? 8 : 0) + (d.r.g === "bad" ? 1 : 0);
     for (const d of l.sort((a, b) => top(b) - top(a))) {
-      const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + TALL[d.k] * d.sz, p.z), mine = sel.has(s) || s === hover || s === hot;
-      d.el.classList.toggle("sel", sel.has(s) || s === hot); const up = d.gem || 0; d.sx = x; d.sy = scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
-      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || show === "all" || (show === "bad" && d.r.g !== "ok")) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine);
+      const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + tall(d), p.z), mine = sel.has(s) || s === hover || s === hot;
+      d.el.classList.toggle("sel", sel.has(s) || s === hot); const up = d.gem || 0; d.sx = x; d.sy = d.inside ? -999 : scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
+      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine);
     }
     for (const a of AP.values()) put(a.el, ...scr(a.p[0], 3.35, a.p[1]), !nar || view.s > 1.4, 26 + a.name.length * 7, 18);
   }
@@ -310,16 +345,16 @@ export function start(host, cb) {
     requestAnimationFrame(frame); if (document.hidden) { from = ms; seenN = 0; last = ms; return; } if (ms - last < (saver ? 98 : 30)) return; speed(ms);
     const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000, w = cv.clientWidth, h = cv.clientHeight; last = ms; if (!w || !h) return;
     if (w !== W || h !== H) { W = w; H = h; ren.setPixelRatio(pr); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fresh = true; }
-    trucks.forEach((x, i) => { x.visible = x.userData.load.length > 0; x.position.z = 19.4 + (still ? 0 : .7 - .7 * Math.cos(t * .5 + i)); x.position.y = -.35 + (still ? 0 : Math.sin(t * .9 + i) * .16); });
+    trucks.forEach((x, i) => { x.visible = x.userData.load.length > 0; const u = x.userData, o = still ? 0 : .7 - .7 * Math.cos(t * .5 + i); x.position.set(u.x + Math.sin(u.r) * o, -.35 + (still ? 0 : Math.sin(t * .9 + i) * .16), u.z + Math.cos(u.r) * o); });
     for (const d of D.values()) step(d, t, dt);
     if (belt[0].visible) belt.forEach((b, i) => { const [x, y] = w2(46 + ((t * .06 + i / 5) % 1) * 118, 82.5); b.position.set(x, .82, y); });
     const one = sel.size === 1 && D.get([...sel][0]); const all = fit(); Object.assign(aim, all, one ? { x: one.pos[0], z: one.pos[1] - .3, s: Math.max(1.6, Math.min(2.6, 2.4 * all.far / 100)), ox: 0, oy: 0 } : {}); if (fresh) { fresh = false; Object.assign(view, aim); } for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
     const mark = [...D.values()].filter((d) => sel.has(d.r.s) || (found && found.has(d.r.s)) || d.r.s === hover || d.r.s === hot); while (rings.length < mark.length) { const r = ring0.clone(); rings.push(r); const g = new T.Mesh(GEM, GEMS.ok); g.renderOrder = 6; gems.push(g); scene.add(r, g); }
-    rings.forEach((r, i) => { const d = mark[i]; r.visible = !!d; if (d) { r.position.set(d.pos[0], d.c.root.position.y + .16, d.pos[1]); r.scale.setScalar(d.sz * (1.15 + Math.sin(t * 5) * .08)); } });
+    rings.forEach((r, i) => { const d = mark[i]; r.visible = !!d && !d.inside; if (d) { r.position.set(d.pos[0], d.c.root.position.y + .16, d.pos[1]); r.scale.setScalar(d.sz * (1.15 + Math.sin(t * 5) * .08)); } });
     // the diamond keeps a readable size on the screen however far the camera is, and drops in when the turn comes to this device
     for (const d of D.values()) d.gem = 0;
     gems.forEach((g, i) => {
-      const d = mark[i]; g.visible = !!d; if (!d) return; const now = d.r.s === hot || d.r.s === hover, p = d.c.root.position, y = p.y + TALL[d.k] * d.sz + .1, unit = H / (2 * Math.tan(PI / 18) * cam.position.distanceTo(v3.set(p.x, y, p.z)));
+      const d = mark[i]; g.visible = !!d; if (!d) return; const now = d.r.s === hot || d.r.s === hover, p = d.c.root.position, y = p.y + tall(d) + .1, unit = H / (2 * Math.tan(PI / 18) * cam.position.distanceTo(v3.set(p.x, y, p.z)));
       if (now && !d.was) d.at = t; d.was = now; const a = still ? 1 : Math.min(1, (t - (d.at ?? -9)) / .35), px = now ? 46 : 28, k = px / unit, bob = still ? 0 : (1 - a) * (1 - a) * 1.6 + (now ? Math.abs(Math.sin(t * 3.2)) * .16 * k : 0);
       g.material = GEMS[d.r.g] || GEMS.ok; g.scale.setScalar(k); g.position.set(p.x, y + bob, p.z); g.rotation.y = still ? 0 : t * 2.2; d.gem = px + 8;
     });

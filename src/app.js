@@ -1292,9 +1292,16 @@ function renderOther(nDev) {
 /* ---------- Live progress while deleting: shared by every device being cleaned at the same time ---------- */
 const prog = { jobs: new Map(), start: 0 };
 function progStart() { if (!prog.jobs.size) prog.start = Date.now(); }
-function progEnd(serial) { prog.jobs.delete(serial); if (!prog.jobs.size) busyMsg("", "prog"); }
+// the status centre shows a device whose files are being deleted. It looks only every 30 s, so a short job stays up a moment longer
+const delTold = new Map();
+function tellDel(serial, on) {
+  if (on) { if (delTold.get(serial) === 0 || !wifiReady(serial)) return; if (delTold.has(serial)) clearTimeout(delTold.get(serial)); else tellJob([serial], "del"); delTold.set(serial, 0); }
+  else if (delTold.get(serial) === 0) delTold.set(serial, setTimeout(() => { delTold.delete(serial); tellJob([serial], ""); }, 40000));
+}
+function progEnd(serial) { tellDel(serial, false); prog.jobs.delete(serial); if (!prog.jobs.size) busyMsg("", "prog"); }
 function progUpdate(serial, done, total, what) {
   if (!prog.jobs.size && !prog.start) prog.start = Date.now();
+  if (!prog.jobs.has(serial)) tellDel(serial, true);
   prog.jobs.set(serial, { done, total, what, start: (prog.jobs.get(serial) || {}).start || Date.now() });
   let D = 0, T = 0, R = 0;
   for (const j of prog.jobs.values()) { D += j.done; T += j.total; const s = (Date.now() - j.start) / 1000; if (s >= 1) R += j.done / s; }

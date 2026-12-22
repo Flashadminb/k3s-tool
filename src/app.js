@@ -5,6 +5,7 @@ import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet }
 import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
+import { findNames, wayTo, round } from "./wffind.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
@@ -4413,7 +4414,9 @@ function wifiDraw(force) {
     parts.push(mkNode(k, ic, t, sub + " · " + byKind(k) + " เครื่อง"));
   });
   if (!act.length) parts.push(mkNode("pc", "pc", "เชื่อมต่อแล้ว", "ตัวกลาง · " + conn.length + " เครื่อง"));
-  tg.replaceChildren(...parts);
+  $("wfNodes").replaceChildren(...parts);
+  // the search box lives in the middle; on a narrow screen without a middle it stands above the cards
+  const fb = $("wfFindB"); if (L.mid) { if (fb.parentNode !== tg) tg.prepend(fb); } else if (fb.parentNode !== stg) grid.before(fb); fb.hidden = !conn.length;
   if (L.mid) wfPlaceNodes(L);
   // popup with everything about one device (and its tools)
   const pd = conn.find((d) => d.serial === wifi.pop), pop = $("wfDetail");
@@ -4591,16 +4594,41 @@ function wfCard(d) {
       el("button", { text: "💤 ปล่อยจอ", title: "คืนค่าเดิม", onclick: () => wifiAwake([d.serial], false) }),
       r && r.awake ? el("span", { class: "sub", text: "ค้างจออยู่" }) : null));
 }
-/** the glowing lines: every device row -> the middle target; moving dots on devices that are working */
+/** the search box in the middle: what matches lights up, everything else steps back. Returns serial -> "hit" / "near", or null when nothing is typed */
+function wfFindMark() {
+  const q = $("wfFind").value.trim(), tiles = [...document.querySelectorAll("#wfList .wfdev:not(.off)")], stage = $("wfStage"), note = $("wfFindN");
+  stage.classList.toggle("finding", !!q); $("wfFindX").hidden = !q;
+  const m = findNames(tiles.map((t) => { const d = devices.get(t.dataset.serial); return { s: t.dataset.serial, n: st.nameOf(t.dataset.serial) || (d && d.info.model) || "" }; }), q);
+  for (const t of document.querySelectorAll("#wfList .wfdev")) { t.classList.toggle("hit", m.get(t.dataset.serial) === "hit"); t.classList.toggle("near", m.get(t.dataset.serial) === "near"); }
+  note.replaceChildren(); if (!q) return null;
+  const n = (k) => [...m.values()].filter((v) => v === k).length;
+  if (m.size) note.append(...[["hit", "ตรง", n("hit")], ["near", "ใกล้เคียง", n("near")]].filter((x) => x[2]).map(([c, t, v]) => el("span", { class: c, text: t + " " + v + " เครื่อง" })));
+  else {
+    // not connected now: say so instead of "not found" when the hub knows it
+    const all = wifiAllRows().filter((x) => x.r), o = findNames(all.map((x) => ({ s: x.r.serial, n: x.name })), q), x = all.find((y) => o.get(y.r.serial) === "hit") || all.find((y) => o.has(y.r.serial));
+    note.append(el("span", { class: "no", text: x ? x.name + " ตอนนี้ไม่ได้ต่อ" : "ไม่พบชื่อนี้" })); if (x) note.append(el("button", { text: "ดูในเครื่องทั้งหมด ›", onclick: () => wfGo(x.r.serial) }));
+  }
+  return m;
+}
+/** the glowing lines: every device row -> the middle target; moving dots on devices that are working. While searching: only to what was found */
 function wifiLines() {
   const svg = $("wfNet"), stage = $("wfStage");
   if (!svg || !stage || !document.body.classList.contains("mode-wifi")) return;
-  svg.replaceChildren();
+  svg.replaceChildren(); const found = wfFindMark();
   const tg = $("wfTarget");
   svg.setAttribute("height", String(stage.scrollHeight)); svg.setAttribute("width", String(stage.scrollWidth));
   if (tg.hidden || getComputedStyle(tg).display === "none") return;
   const sr = stage.getBoundingClientRect(), NS = "http://www.w3.org/2000/svg";
   const off = (r) => ({ l: r.left - sr.left + stage.scrollLeft, r: r.right - sr.left + stage.scrollLeft, t: r.top - sr.top + stage.scrollTop, b: r.bottom - sr.top + stage.scrollTop });
+  if (found) {
+    const box = off($("wfFindI").getBoundingClientRect()), mid = off(tg.getBoundingClientRect()), rows = [...document.querySelectorAll("#wfList .wfdev.near, #wfList .wfdev.hit")].sort((a, b) => a.classList.contains("hit") - b.classList.contains("hit"));
+    for (const r of rows) {
+      const hit = r.classList.contains("hit"), p = document.createElementNS(NS, "path"), dp = round(wayTo({ ...box, L: mid.l, R: mid.r }, off(r.getBoundingClientRect()), 8));
+      p.setAttribute("d", dp); p.setAttribute("class", "fl find " + (hit ? "hit" : "near")); p.dataset.s = r.dataset.serial; svg.append(p);
+      if (hit && !matchMedia("(prefers-reduced-motion:reduce)").matches) { const c = document.createElementNS(NS, "circle"), m = document.createElementNS(NS, "animateMotion"); c.setAttribute("r", "4.5"); c.setAttribute("fill", "#fff"); for (const [k, v] of [["dur", "1.2s"], ["repeatCount", "indefinite"], ["path", dp]]) m.setAttribute(k, v); c.append(m); svg.append(c); }
+    }
+    return;
+  }
   const rows = [...document.querySelectorAll("#wfList .wfdev:not(.off)")];
   rows.forEach((r, i) => {
     const k = ["del", "lock", "unlock", "work"].find((x) => r.classList.contains(x)) || "";
@@ -4742,6 +4770,13 @@ function trkInit() {
     b.classList.toggle("on"); $("tMap").classList.toggle(o === "dots" ? "nodots" : "nonames", !b.classList.contains("on"));
   }));
   document.querySelectorAll("#tFilt button").forEach((b) => b.addEventListener("click", () => { trkUi.filt = b.dataset.f; trkRender(); }));
+  if ($("wfFind")) {
+    $("wfFind").addEventListener("input", wifiLines); $("wfFindX").addEventListener("click", () => { $("wfFind").value = ""; wifiLines(); $("wfFind").focus(); });
+    $("wfFind").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { $("wfFind").value = ""; wifiLines(); }
+      if (e.key === "Enter") { const t = document.querySelector("#wfList .wfdev.hit") || document.querySelector("#wfList .wfdev.near"); if (t) t.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    });
+  }
   if ($("wfQ")) $("wfQ").addEventListener("input", () => { wifi.q = $("wfQ").value; wifiAllDraw(); });
   $("tListQ").addEventListener("input", () => { trkUi.listQ = $("tListQ").value; trkRender(); });
   if ($("tRegQ")) $("tRegQ").addEventListener("input", () => { trkUi.listQ = $("tRegQ").value; trkRegDraw(); });

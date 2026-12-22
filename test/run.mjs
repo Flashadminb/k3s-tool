@@ -797,6 +797,19 @@ ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#w
   const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
 }
 ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing selected: the bottom bar and the popup stay hidden");
+{
+  // search on this page: a line to what was found and to nothing else
+  const { findNames, wayTo } = await import("../src/wffind.js"), L = [["a1", "AREA01"], ["a2", "AREA10"], ["a3", "Area 20"], ["n1", "NW"], ["n2", "์NW08"], ["s221", "OUT 6W 03"]].map(([s, n]) => ({ s, n })), f = (q) => [...findNames(L, q)].map((x) => x.join(":")).join();
+  ok(f("area1") === "a1:hit,a2:near" && f("nw") === "n1:hit,n2:near" && f("nw 08") === "n2:hit" && f("aera20") === "a3:near" && f("area13") === "" && f("221") === "s221:near" && f("") === "", "search: the very name, a part of it, a typing slip, never another number");
+  const box = { l: 500, r: 992, t: 300, b: 346 }, cards = []; for (let r = 0; r < 7; r++) for (let c = 0; c < 6; c++) if (!((c === 2 || c === 3) && r > 0 && r < 6)) cards.push({ l: c * 250, r: c * 250 + 242, t: r * 92, b: r * 92 + 84 });
+  const cross = cards.some((k) => { const w = wayTo(box, k, 8); return cards.some((o) => o !== k && w.some((p, i) => i && Math.min(p[0], w[i - 1][0]) < o.r - 1 && Math.max(p[0], w[i - 1][0]) > o.l + 1 && Math.min(p[1], w[i - 1][1]) < o.b - 1 && Math.max(p[1], w[i - 1][1]) > o.t + 1)); });
+  ok(!cross, "the line to any card runs in the gaps and never over another card");
+  await page.fill("#wfFind", "SERIAL001"); const one = await page.evaluate(() => [[...document.querySelectorAll("#wfNet path")].map((p) => p.dataset.s).join(), document.querySelectorAll("#wfList .hit, #wfList .near").length, document.getElementById("wfFindN").textContent, getComputedStyle(document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL002"]')).opacity]);
+  ok(one[0] === "WIFISERIAL001" && one[1] === 1 && one[2].includes("1 เครื่อง") && +one[3] < .5, "one line, only to the device that was searched for " + JSON.stringify(one));
+  await page.evaluate(() => window.dispatchEvent(new Event("resize"))); ok((await page.$$("#wfNet path.find")).length === 1 && await page.evaluate(() => document.activeElement.id === "wfFind"), "a redraw keeps the search and the cursor");
+  await page.fill("#wfFind", "ไม่มีแน่"); ok((await page.$$("#wfNet path")).length === 0 && (await page.textContent("#wfFindN")).includes("ไม่พบ"), "nothing found: no line at all");
+  await page.click("#wfFindX"); ok((await page.$$("#wfNet path")).length >= 2 && !(await page.$(".wfstage.finding")), "clearing it brings every line back");
+}
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.waitForSelector("#wfDetail .wfcard");
 const card = await page.textContent("#wfDetail");

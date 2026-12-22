@@ -911,6 +911,7 @@ await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); aw
 const stopped0 = await page.evaluate(() => { window.__hub = { mon: true, key: false }; window.__wopen = {}; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" }; return window.__stopped || 0; });
 await page.evaluate(() => [...document.querySelectorAll('.satw[data-serial="TESTSERIAL001"] .sat-tag.warn')].find((b) => b.textContent.includes("ยังไม่ได้ต่อ")).click());
 await page.waitForFunction(() => /ถอดสายได้/.test((document.querySelector("#wfAdd .wfam") || {}).textContent || ""), null, { timeout: 25000 });
+ok(!(await page.textContent("#wfAdd")).includes("null"), "no stray \"null\" text while adding");
 ok((await page.evaluate(() => window.__wport)) >= 1 && (await page.evaluate(() => window.__hub.given)) >= 1, "add: opens the port, tries it for real, then says the cable may be pulled; the bridge got the key");
 await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]', { timeout: 15000 });
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");

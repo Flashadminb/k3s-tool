@@ -97,6 +97,16 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   ok(x.two === "K3SREAL01" && x.still === "K3SREAL01", "two connections to one device at the same time do not disturb each other");
   ok(x.deny === "NEEDS_ALLOW" && A.log.asked + B.log.asked === 0, "a device without the shared key: NEEDS_ALLOW, and nothing pops up on it (" + x.deny + ")");
   ok(!!x.gone && x.gone !== "NEEDS_ALLOW", "a device that is away gives an error soon (" + x.gone + ")");
+  // a command cut off by a breaking link must end soon, not hang for ever
+  const Q = fakeAdbd({ trust: [mine.publicKey], silent: /^tcpip:|cut-off/, shell: (c) => c.includes("ro.serialno") ? "K3SREAL02\n" : c.includes("addr show wlan0") ? "inet 10.0.0.9/24\n" : "" }), pq = await listen(Q.srv);
+  const z = await page.evaluate(async (a) => {
+    const lim = (p) => Promise.race([p.then((r) => r, (e) => e.message), new Promise((r) => setTimeout(() => r("HUNG"), 4000))]);
+    const cut = await lim((await adb.openDirect(a)).sh("cut-off")); const steps = [];
+    return { cut, port: await lim(adb.enableWifiPort(await adb.openDirect(a), 5555, (t) => steps.push(t))), steps: steps.length };
+  }, "127.0.0.1:" + pq);
+  ok(z.cut === "UNPLUGGED", "a command on a link that breaks fails at once (" + z.cut + ")");
+  ok(z.port && z.port.restarted === true && z.port.ip === "10.0.0.9" && z.steps === 1, "opening the wireless port: a cut-off answer is not a failure and does not hang " + JSON.stringify(z.port));
+  Q.srv.close();
   await page.addScriptTag({ content: await code(p4) });
   const y = await page.evaluate(async (a) => { try { await adb.openDirect(a); return "opened"; } catch (e) { return e.message; } }, "127.0.0.1:" + pa);
   ok(y !== "opened", "the real bridge refuses addresses that are not a device port in the hub's network (" + y + ")");

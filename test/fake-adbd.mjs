@@ -28,6 +28,8 @@ export function fakeAdbd(opts) {
         } else if (cmd === "AUTH" && a0 === 3) log.asked++;      // the device would show "Allow" now
         else if (cmd === "OPEN") {
           const c = body.toString().replace(/\0$/, ""), me = id++; log.cmds.push(c);
+          // no answer at all, then the link breaks: what a device does while it restarts its adb
+          if (opts.silent && opts.silent.test(c)) { setTimeout(() => s.destroy(), 300); continue; }
           if (!/^(shell|exec):/.test(c)) { send("CLSE", 0, a0); continue; }
           send("OKAY", me, a0); const out = Buffer.from(opts.shell(c.slice(c.indexOf(":") + 1)));
           for (let i = 0; i < out.length; i += 4096) send("WRTE", me, a0, out.subarray(i, i + 4096));

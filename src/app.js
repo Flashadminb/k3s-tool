@@ -507,7 +507,8 @@ async function addDevice(d) {
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : { usbAt: Date.now() })); } catch (e) {}
   if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
-  if (d.via !== "wifi") { d.wifiPort = await adb.wifiPortOpen(d).catch(() => null); if (wifi.add.on) wifiAddStep(d); }
+  let adding = null;
+  if (d.via !== "wifi") { d.wifiPort = await adb.wifiPortOpen(d).catch(() => null); if (wifi.add.on) adding = wifiAddStep(d); }
   if (d.usbIds) {
     const ids = st.load("usbIds", []), key = d.usbIds.vid + ":" + d.usbIds.pid;
     if (!ids.includes(key)) st.save("usbIds", [...ids, key]);
@@ -528,6 +529,8 @@ async function addDevice(d) {
   // First visit opens the guide; once a device is connected, jump to the main delete tab
   if (document.querySelector(".tabs .on").dataset.tab === "guide") showTab($("tab-home") ? "home" : "data");
   renderAll();
+  // being added to the wireless system: that goes first, not at the same time as reading details and counting files
+  if (adding) { await Promise.race([adding, d.disconnected, sleep(12000)]); if (d.closed) return d; }
   // Quick facts (battery, screen, Flash Kit) and the slower file counts load side by side
   await Promise.all([
     (async () => {
@@ -4089,8 +4092,8 @@ function wifiAddDraw() {
   const A = wifi.add; box.hidden = !A.on; $("wfAddBtn").classList.toggle("on", A.on);
   if (!A.on) return;
   const nm = A.s ? st.nameOf(A.s) || "เครื่อง " + A.s.slice(-6) : "";
-  const S = [["เสียบสาย", nm ? nm + " เสียบแล้ว" : "เครื่องใหม่: กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง"], ["ระบบกำลังจำ", "อย่าเพิ่งถอดสาย ราว 10 วินาที"], ["ถอดสายได้", "แล้วเสียบเครื่องถัดไปต่อได้เลย"]];
-  box.replaceChildren(el("div", { class: "wfah" }, el("b", { text: "เพิ่มเครื่องเข้าระบบไร้สาย" }), el("span", { style: "flex:1" }), el("button", { class: "go", text: "เลือกเครื่อง", onclick: () => actions.connect() }), el("button", { text: "ปิด", onclick: () => wifiAddMode(false) })),
+  const S = [["เสียบสาย", nm ? nm + " เสียบแล้ว" : "เครื่องใหม่: กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง"], ["ระบบกำลังจำ", A.step === 2 && !A.bad && A.sub ? A.sub : "อย่าเพิ่งถอดสาย"], ["ถอดสายได้", "แล้วเสียบเครื่องถัดไปต่อได้เลย"]];
+  trkFill(box, el("div", { class: "wfah" }, el("b", { text: "เพิ่มเครื่องเข้าระบบไร้สาย" }), el("span", { style: "flex:1" }), el("button", { class: "go", text: "เลือกเครื่อง", onclick: () => actions.connect() }), el("button", { text: "ปิด", onclick: () => wifiAddMode(false) })),
     el("ol", { class: "wfas" }, ...S.map(([t, s], i) => el("li", { class: i + 1 < A.step || (A.step === 3 && !A.bad) ? "ok" : i + 1 === A.step ? (A.bad ? "bad" : "now") : "" }, el("b", { text: i + 1 + " " + t }), el("span", { text: s })))),
     A.msg ? el("div", { class: "wfam" + (A.bad ? " bad" : ""), text: (nm ? nm + ": " : "") + A.msg }) : null,
     A.done.length ? el("div", { class: "wfam", text: "เพิ่มแล้วรอบนี้ " + A.done.length + " เครื่อง: " + A.done.map((s) => st.nameOf(s) || s.slice(-6)).join(", ") }) : null);
@@ -4102,7 +4105,9 @@ async function wifiAddStep(d) {
   try {
     if (d.hubKey === false) return wifiAddSay(s, 2, "เครื่องนี้รู้จักแค่กุญแจของคอมนี้ คอมอื่นจะต่อไม่ได้ · ให้เจ้าของกด แชร์กุญแจ ADB (ตั้งค่า > บัญชีของฉัน) แล้วเสียบใหม่", true);
     wifiAddSay(s, 2, "");
-    const r = await adb.enableWifiPort(d);
+    const sub = (t) => { A.sub = t; wifiAddDraw(); };
+    sub("กำลังเช็ก Wi-Fi ที่เครื่อง");
+    const r = await adb.enableWifiPort(d, 5555, sub);
     if (!r.ip) return wifiAddSay(s, 2, "เครื่องยังไม่ได้ต่อ Wi-Fi ของฮับ · ต่อ Wi-Fi ที่เครื่องก่อน แล้วเสียบใหม่", true);
     if (r.restarted) d.rebooting = true;   // the USB link drops for a moment on purpose: no "dropped" warning
     d.wifiPort = true;
@@ -4111,7 +4116,8 @@ async function wifiAddStep(d) {
       let err = null;
       for (let i = 0; i < 5; i++) {
         await sleep(i ? 2000 : r.restarted ? 1500 : 0);
-        try { const t = await adb.openDirect(addr), same = t.serial === s; await t.close(); err = same ? null : new Error("OTHER"); break; } catch (e) { err = e; if (e.message === "NEEDS_ALLOW") break; }
+        sub(`ลองต่อผ่าน Wi-Fi ครั้งที่ ${i + 1} จาก 5 · อย่าเพิ่งถอดสาย`);
+        try { const t = await adb.openDirect(addr, 5000 + i * 1500), same = t.serial === s; await t.close(); err = same ? null : new Error("OTHER"); break; } catch (e) { err = e; if (e.message === "NEEDS_ALLOW") break; }
       }
       if (err) return wifiAddSay(s, 2, err.message === "NEEDS_ALLOW" ? "เครื่องยังไม่ได้อนุญาตกุญแจกลาง · ถอดสาย กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง" : "ลองต่อผ่าน Wi-Fi ไม่ได้ · คอมกับเครื่องต้องอยู่ Wi-Fi ฮับวงเดียวกัน", true);
     }

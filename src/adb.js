@@ -51,14 +51,25 @@ export class Device {
     this.closed = false;
     this.stopped = false;   // set by stop(): every further command of the current job fails at once
     this._procs = new Set();
-    this.disconnected = adb.disconnected.then(() => { this.closed = true; });
+    this._waits = new Set();
+    // a link that breaks (cable, Wi-Fi, the device restarting its adb) ends in an error here, not in a clean end: both mean gone
+    this.disconnected = adb.disconnected.then(() => {}, () => {}).then(() => { this.closed = true; for (const f of this._waits) f(); this._waits.clear(); });
+  }
+  /** a command sent into a link that is just breaking never gets an answer: fail as soon as the link is gone instead of waiting for ever */
+  _alive(work) {
+    return new Promise((ok, bad) => {
+      const gone = () => bad(new Error("UNPLUGGED"));
+      if (this.closed) return gone();
+      this._waits.add(gone);
+      work.then(ok, bad).finally(() => this._waits.delete(gone));
+    });
   }
 
   /** Run a shell command. Returns { out, err, code } */
   async sh(cmd) {
     if (this.closed) throw new Error("UNPLUGGED");
     if (this.stopped) throw new Error("STOPPED");
-    try { return await this._sh(cmd); }
+    try { return await this._alive(this._sh(cmd)); }
     catch (e) { if (this.stopped) throw new Error("STOPPED"); if (this.closed || /disconnect|closed|transfer|NetworkError|NotFoundError/i.test(String(e && (e.name + " " + e.message)))) throw new Error("UNPLUGGED"); throw e; }
   }
   async _sh(cmd) {
@@ -88,7 +99,7 @@ export class Device {
     const p = this.adb.subprocess.shellProtocol;
     if (!p) { const r = await this.sh(cmd); r.out.split("\n").forEach((l) => l && onLine(l)); return r; }
     try {
-      const proc = await p.spawn(cmd);
+      const proc = await this._alive(p.spawn(cmd));
       this._procs.add(proc);
       proc.exited.finally(() => this._procs.delete(proc)).catch(() => {});
       const errText = proc.stderr.pipeThrough(new TextDecoderStream()).pipeThrough(new ConcatStringStream());
@@ -267,8 +278,8 @@ export function bridgeHello(give) {
 }
 /** One device over Wi-Fi, straight to its fixed port (the bridge only passes the bytes on), signed with the hub's shared key
  *  like the cable: allowed once = works on every computer somebody is logged in on. Never pops up "Allow" on the device. */
-export async function openDirect(addr) {
-  const c = await wsConnector(BRIDGE_URL + "/dev?a=" + encodeURIComponent(addr), 9000).connect();
+export async function openDirect(addr, ms = 12000) {
+  const c = await wsConnector(BRIDGE_URL + "/dev?a=" + encodeURIComponent(addr), Math.min(9000, ms)).connect();
   const out = new AdbPacketSerializeStream();
   out.readable.pipeTo(c.writable).catch(() => {});
   let rounds = 0;
@@ -276,7 +287,7 @@ export async function openDirect(addr) {
     if (++rounds > 1) throw new Error("NEEDS_ALLOW");
     if (sharedKeys.length) for (const b of sharedKeys) yield { buffer: b, name: "IDATA-TOOLS-HUB" }; else yield* webStore.iterateKeys();
   } };
-  let tm; const late = new Promise((r, bad) => { tm = setTimeout(() => bad(new Error("TIMEOUT")), 12000); }); late.catch(() => {});
+  let tm; const late = new Promise((r, bad) => { tm = setTimeout(() => bad(new Error("TIMEOUT")), ms); }); late.catch(() => {});
   try {
     const transport = await Promise.race([
       AdbDaemonTransport.authenticate({ serial: addr, connection: { readable: c.readable.pipeThrough(new StructDeserializeStream(AdbPacket)), writable: out.writable }, credentialStore: keys }),
@@ -332,7 +343,7 @@ export async function stopServer() { try { await server().killServer(); } catch 
 
 /** Fixed Wi-Fi port for a device plugged by USB (adb tcpip): the Wi-Fi page can then reconnect without pairing codes or reading a new port.
  *  Returns { ip, port, restarted }; restarted = adbd was restarted, so the USB link drops for a moment and comes back. The setting lasts until the device reboots. */
-export async function enableWifiPort(dev, port = 5555) {
+export async function enableWifiPort(dev, port = 5555, say = () => {}) {
   let ip = "";
   try { const r = await dev.sh("ip -f inet addr show wlan0"); const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(r.out); if (m) ip = m[1]; } catch (e) { /* no wlan0 */ }
   if (!ip) return { ip: "", port, restarted: false };
@@ -340,7 +351,12 @@ export async function enableWifiPort(dev, port = 5555) {
   try { cur = await dev.adb.tcpip.getListenAddresses(); } catch (e) { /* older adbd */ }
   const have = cur.servicePort || cur.persistPort || 0;
   if (have) return { ip, port: have, restarted: false };
-  await dev.adb.tcpip.setPort(port);
+  say("กำลังเปิดโหมดไร้สายที่เครื่อง (สายหลุดแวบเดียวเป็นปกติ)");
+  // the device restarts its adb at once, so its answer may be cut off or never come: the try over Wi-Fi afterwards tells for sure
+  let tm;
+  try { await Promise.race([dev._alive(dev.adb.tcpip.setPort(port)), new Promise((r) => { tm = setTimeout(r, 5000); })]); }
+  catch (e) { if (e.message && e.message !== "UNPLUGGED" && !dev.closed) throw e; }
+  finally { clearTimeout(tm); }
   return { ip, port, restarted: true };
 }
 

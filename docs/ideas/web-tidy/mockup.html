@@ -1,0 +1,100 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>จัดระเบียบเว็บ iData (ม็อกอัป)</title>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#050b16;--pn:#0a1424;--pn2:#0e1b2f;--ln:#1b3048;--t:#e9f3fb;--m:#9db4c9;--on:#35e0d0;--off:#7f90a3;--bad:#ff5c6c;--pick:#ffd23f;--info:#6fb4ff;--usb:#c9a4ff;font-family:"Anuphan","Leelawadee UI","Noto Sans Thai",Inter,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-size:15px;line-height:1.45;overflow-x:hidden}
+button{font:inherit;color:inherit;cursor:pointer}.num{font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:24px;height:68px;padding:0 28px;border-bottom:1px solid var(--ln)}
+.brand{font-weight:700;font-size:18px;white-space:nowrap}
+nav{display:flex;gap:4px;padding:4px;border:1px solid var(--ln);border-radius:12px}nav button{border:0;background:none;padding:9px 18px;border-radius:9px;font-weight:600;color:var(--m);display:flex;gap:8px;align-items:center;white-space:nowrap}
+nav button.on{background:#12324a;color:#fff}nav button.on svg{color:var(--on)}nav button[data-p=usb].on{background:#2c2148}nav button[data-p=usb].on svg{color:var(--usb)}
+.right{margin-left:auto;display:flex;gap:10px;align-items:center;color:var(--m);white-space:nowrap}.mock{background:var(--pick);color:#1b1500;font-weight:700;border-radius:8px;padding:4px 10px;font-size:13px}
+main{display:none;padding:20px 28px}main.on{display:block}h1{font-size:22px;margin:0}h2{font-size:17px;margin:0}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:18px}.sub{color:var(--m)}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.b{border:1px solid #2a4a68;background:var(--pn2);border-radius:10px;padding:9px 16px;font-weight:600}.b.p{background:#0f6d72;border-color:#1ba79f}
+.on-c{color:var(--on)}.off-c{color:var(--off)}.bad-c{color:var(--bad)}.pick-c{color:var(--pick)}.info-c{color:var(--info)}
+.new{background:var(--on);color:#032522;font-weight:800;font-size:12px;border-radius:6px;padding:1px 7px;letter-spacing:.04em}
+/* status centre */
+.sum{display:flex;align-items:center;gap:28px;margin-bottom:16px}.sum .big{font-size:34px;font-weight:700;line-height:1}.sum>div{white-space:nowrap}.bar{flex:1;display:flex;gap:4px;height:10px}.bar i{border-radius:5px;display:block}
+.cen{display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:20px;position:relative}
+#fib{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}#fib path{fill:none}
+.map{position:relative;background:#071020;border:1px solid var(--ln);border-radius:12px;height:430px;overflow:hidden}.z{position:absolute;border:1px solid #24415c;background:rgba(40,90,130,.1);border-radius:8px;padding:5px 8px;font-weight:600;font-size:13px;color:#a9c3d8}.z.door{border-style:dashed}
+.d{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--on)}.d.off{background:var(--off)}.d.bad{background:var(--bad);box-shadow:0 0 0 4px rgba(255,92,108,.22)}.d.pick{background:var(--pick);width:15px;height:15px;margin:-7.5px;z-index:2;animation:bl .9s infinite}
+@keyframes bl{0%,100%{box-shadow:0 0 0 0 rgba(255,210,63,.75)}60%{box-shadow:0 0 0 11px rgba(255,210,63,0)}}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;color:var(--m);font-size:14px}.key span{display:flex;gap:7px;align-items:center}.key b{width:10px;height:10px;border-radius:50%;display:block}
+table{width:100%;border-collapse:collapse;table-layout:fixed}th{text-align:left;color:var(--m);font-weight:500;font-size:13.5px;padding:0 10px 8px}td{padding:0 10px;height:43px;border-top:1px solid #142539;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr.hot td{background:rgba(255,210,63,.1)}td:first-child{font-weight:700}td small{color:var(--m);font-weight:400;font-size:13px;margin-left:6px}.st{display:inline-flex;gap:8px;align-items:center}.st::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.ic{display:flex;gap:9px}.bt{display:inline-flex;gap:8px;align-items:center}.bt .c{width:26px;height:13px;border:1.5px solid var(--m);border-radius:4px;padding:1.5px;display:block}.bt .c i{display:block;height:100%;border-radius:1.5px;background:var(--on)}
+.cap{display:flex;align-items:center;gap:12px;margin:0 0 10px}.cap .sub{margin-left:auto}.rot{height:3px;background:#13263a;border-radius:2px;margin:12px 0 0;overflow:hidden}.rot i{display:block;height:100%;background:var(--on);animation:ro 8s linear infinite;transform-origin:left}@keyframes ro{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.dl{animation:dl 1.2s infinite}@keyframes dl{50%{transform:translateY(3px)}}
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{display:flex;flex-direction:column;gap:8px}.row{display:flex;gap:10px;align-items:center}.row .r{margin-left:auto}.warn{display:flex;gap:10px;align-items:center;border-top:1px solid var(--ln);padding-top:10px;color:var(--pick)}.warn .b{margin-left:auto;padding:5px 12px;color:var(--t)}
+.step{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:16px 0 4px}.step div{padding:14px 16px;border-top:3px solid var(--ln);color:var(--m)}.step div.ok{border-color:var(--on)}.step div.now{border-color:var(--pick);color:var(--t);background:rgba(255,210,63,.07)}.step b{display:block;color:var(--t);font-size:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px}.two .map{height:620px}.li{display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid #142539}.li .r{margin-left:auto;color:var(--m)}
+@media(max-width:1000px){header{flex-wrap:wrap;height:auto;padding:12px 16px;gap:10px}nav{order:3;width:100%;overflow-x:auto}nav button{padding:9px 12px}.brand+*{}.right span:not(.mock){display:none}main{padding:14px 16px}.cen,.two,.grid{grid-template-columns:minmax(0,1fr)}#fib{display:none}.sum{flex-wrap:wrap;gap:14px 22px}.bar{flex-basis:100%;order:9}.map,.two .map{height:360px}.step{grid-template-columns:1fr 1fr}.tw{overflow-x:auto}.tw table{min-width:760px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="usb" viewBox="0 0 24 24"><path d="M12 21V5M9 7l3-3 3 3M12 16l-5-3v-3M12 13l5-3V7"/><circle cx="7" cy="9" r="1.4"/><circle cx="12" cy="21" r="1.4"/></symbol>
+<symbol id="wifi" viewBox="0 0 24 24"><path d="M3 9.5a13 13 0 0 1 18 0M6.3 13a8.3 8.3 0 0 1 11.4 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0"/><circle cx="12" cy="19.4" r=".6"/></symbol>
+<symbol id="nowifi" viewBox="0 0 24 24"><path d="M3 9.5a13 13 0 0 1 18 0M6.3 13a8.3 8.3 0 0 1 11.4 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0M4 3l16 18"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.2A7 7 0 0 0 5 9.8C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.800" r="2.400"/></symbol>
+<symbol id="wall" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M7 9h3M7 12.500h3M13 9h4M13 12.500h4"/></symbol>
+<symbol id="appx" viewBox="0 0 24 24"><rect x="3" y="3" width="13" height="13" rx="3"/><path d="M14.500 14.500l6.500 6.500M21 14.500L14.500 21"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v11M7.500 10l4.500 4.500L16.500 10M4 20h16"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2L5 13.500h6L10 22l9-12h-6z"/></symbol>
+<symbol id="low" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10.500v3M5.500 10.500v3"/></symbol>
+<symbol id="hot" viewBox="0 0 24 24"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM17.500 6H21M17.500 10H20"/></symbol>
+<symbol id="disk" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/></symbol>
+<symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="6.500" cy="18" r="1.800"/><circle cx="17.500" cy="18" r="1.800"/></symbol>
+</defs></svg>
+<header><div class="brand">IDATA TOOLS</div><nav>
+<button data-p="usb"><svg class="i"><use href="#usb"/></svg>เสียบสาย</button><button data-p="wifi"><svg class="i"><use href="#wifi"/></svg>ไร้สาย</button><button data-p="map"><svg class="i"><use href="#pin"/></svg>Tracker</button><button data-p="wall"><svg class="i"><use href="#wall"/></svg>ศูนย์สถานะ</button></nav>
+<div class="right"><span>ตัวกลางส่งข้อมูลล่าสุด 14:32</span><span class="mock">ม็อกอัป ข้อมูลสมมติ</span></div></header>
+
+<main id="usb"><div class="row" style="margin-bottom:16px"><h1>เสียบสาย</h1><span class="sub">อนุญาตครั้งเดียว ใช้ได้ทุกคอม เหมือนเดิมทุกอย่าง</span><button class="b p r">+ เพิ่มเครื่อง</button></div><div class="grid" id="uc"></div>
+<div class="pn" style="margin-top:16px"><h2>หน้านี้จะไม่ยุ่งกับ Wi-Fi แล้ว</h2><div class="sub">เสียบสายแล้วไม่สลับโหมดเอง สายไม่หลุดแว้บ มีแค่ป้ายบอกว่าเครื่องไหนยังไม่ได้ต่อระบบไร้สาย</div></div></main>
+
+<main id="wifi"><div class="pn"><div class="row"><h1>เพิ่มเครื่องเข้าระบบไร้สาย</h1><button class="b r">ปิดโหมดเพิ่มเครื่อง</button></div>
+<div class="step"><div class="ok"><b>1 เปิดโหมดเพิ่มเครื่อง</b>ทำแล้ว</div><div class="ok"><b>2 เสียบสาย กด Allow</b>IN FD 12 อนุญาตแล้ว</div><div class="now"><b>3 ระบบกำลังจำเครื่อง</b>อย่าเพิ่งถอดสาย ราว 5 วินาที</div><div><b>4 ถอดสายได้</b>แล้วเสียบเครื่องถัดไปต่อได้เลย</div></div></div>
+<div class="row" style="margin:20px 0 14px"><h2>เครื่องไร้สาย 118 เครื่อง</h2><span class="sub">เครื่องใหม่อยู่บนสุด ป้าย NEW หายเองใน 24 ชั่วโมง</span><button class="b r">ใหม่ 3</button><button class="b">ทั้งหมด</button></div><div class="grid" id="wc"></div></main>
+
+<main id="map"><div class="two"><div><div class="row" style="margin-bottom:12px"><h1>แผนที่ฮับ</h1><span class="sub">ขึ้นเอง ไม่ต้องกดค้นหา อัปเดตทุก 1 นาที</span></div><div class="map" id="m2"></div><div class="key"><span><b style="background:var(--on)"></b>ต่ออยู่</span><span><b style="background:var(--off)"></b>เพิ่งดับ ยังไม่เกินกำหนด</span><span><b style="background:var(--bad)"></b>หายเกินกำหนด</span><span><b style="background:var(--pick)"></b>กะพริบ = เครื่องที่ค้นหาหรือจิ้ม</span></div></div>
+<div class="pn"><h2>ส่งมาจากหน้าไร้สาย</h2><div class="sub" style="margin-bottom:10px">2 เครื่องที่เลือกไว้กำลังกะพริบบนแผนที่</div><div class="li"><b class="pick-c">AREA 22</b><span class="r">โซน 4 · AP 6</span></div><div class="li"><b class="pick-c">PACK 03</b><span class="r">โซน 7 · AP 9</span></div>
+<h2 style="margin:26px 0 8px">ต้องดู</h2><div class="li"><b class="bad-c">DOOR 05</b><span>หาย 47 นาที</span><span class="r">โซน 9</span></div><div class="li"><b class="bad-c">SORT 14</b><span>หาย 12 นาที</span><span class="r">โซน 3</span></div><div class="li"><b class="off-c">SORT 02</b><span>ดับ 2 นาที</span><span class="r">โซน 1</span></div></div></div></main>
+
+<main id="wall"><div class="sum"><div><span class="big num">118</span> เครื่อง</div><div class="on-c"><span class="big num">110</span> ต่ออยู่</div><div class="off-c"><span class="big num">6</span> เพิ่งดับ</div><div class="bad-c"><span class="big num">2</span> หายเกินกำหนด</div><div class="bar"><i style="flex:110;background:var(--on)"></i><i style="flex:6;background:var(--off)"></i><i style="flex:2;background:var(--bad)"></i></div></div>
+<div class="cen" id="cen"><svg id="fib"></svg><div class="pn"><div class="cap"><h2>แผนที่</h2><span class="sub" id="who"></span></div><div class="map" id="m1"></div>
+<div class="key" style="display:grid;grid-template-columns:repeat(3,auto);margin-top:16px" id="leg"></div></div>
+<div class="pn"><div class="cap"><h2 class="bad-c">ต้องดู</h2><span class="sub">ค้างไว้บนสุดเสมอ ไม่หมุน</span></div><div class="tw"><table id="t1"></table></div>
+<div class="cap" style="margin-top:20px"><h2>ทุกเครื่อง</h2><span class="sub num" id="pg"></span></div><div class="tw"><table id="t2"></table></div><div class="rot"><i></i></div></div></div></main>
+<script>
+const $=i=>document.getElementById(i),ic=(n,c="",t="")=>`<svg class="i ${c}" role="img" aria-label="${t}"><title>${t}</title><use href="#${n}"/></svg>`;
+const Z=[[2,3,36,20,"1"],[41,3,16,30,"2"],[60,3,37,24,"3"],[2,27,36,17,"4"],[41,37,16,24,"5"],[60,31,37,22,"6"],[2,48,36,26,"7"],[41,65,16,30,"8"],[60,57,37,18,"9"],[2,78,36,17,"10",1],[60,79,37,16,"11",1]];
+let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647,N=["SORT","PACK","AREA","DOOR","IN FD"],M=["K3S","Q9","95W","CT48"];
+const I={appx:["appx","bad-c","แอปแปลกปลอม"],down:["down","info-c dl","กำลังลงแอป"],chg:["bolt","on-c","กำลังชาร์จ"],low:["low","pick-c","แบตใกล้หมด"],hot:["hot","bad-c","เครื่องร้อน"],full:["disk","pick-c","พื้นที่ใกล้เต็ม"],gone:["nowifi","bad-c","หลุด"],truck:["truck","off-c","อาจไปกับรถ"]};
+const mk=(n,s,b,z,i,w,t,m)=>({n,s,b,z,i,w,t,m:m||"K3S"});
+const need=[mk("DOOR 05","bad",22,9,["gone","truck"],"หลุดที่ประตูรถ","47 นาที"),mk("SORT 14","bad",6,3,["gone","low"],"น่าจะแบตหมด","12 นาที","Q9"),mk("AREA 09","on",71,6,["appx"],"พบแอปนอกรายการ 1 แอป","3 นาที"),mk("PACK 11","on",9,7,["low"],"แบต 9% ยังไม่ชาร์จ","5 นาที","95W")];
+const al=[];for(let k=0;k<114;k++){const z=1+Math.floor(rnd()*11),b=20+Math.floor(rnd()*79),r=rnd(),q=k%5;let i=[],w="ปกติ",s="on",t=1+Math.floor(rnd()*50)+" นาที";if(k%19==4){s="off";i=["gone"];w="เพิ่งดับ รอดูอีก 3 นาที";t="2 นาที"}else if(r<.2){i=["chg"];w="เริ่มชาร์จ"}else if(r<.28){i=["down"];w="กำลังลงแอปจากเว็บ"}else if(r<.33){i=["full"];w="พื้นที่เหลือ 8%"}else if(r<.36){i=["hot"];w="46 องศา"}else if(r<.6)w="ย้ายจากโซน "+(1+Math.floor(rnd()*11));al.push(mk(N[q]+" "+String(1+Math.floor(k/5)+20).padStart(2,"0"),s,b,z,i,w,t,M[k%4]))}
+const A=[...need,...al];for(const d of A){const z=Z[d.z-1];d.x=z[0]+3+rnd()*(z[2]-6);d.y=z[1]+z[3]*.42+rnd()*(z[3]*.45)}
+const map=(e,p)=>e.innerHTML=Z.map(z=>`<div class="z ${z[5]?"door":""}" style="left:${z[0]}%;top:${z[1]}%;width:${z[2]}%;height:${z[3]}%">${z[4]}${z[5]?" ประตูรถ":""}</div>`).join("")+A.map((d,k)=>`<i class="d ${p.includes(k)?"pick":d.s}" style="left:${d.x}%;top:${d.y}%" title="${d.n}"></i>`).join("");
+const L={on:"ต่ออยู่",off:"เพิ่งดับ",bad:"หาย"},col='<colgroup><col style="width:21%"><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:11%"><col><col style="width:11%"></colgroup>';
+const tr=d=>`<tr data-k="${A.indexOf(d)}"><td>${d.n}<small>${d.m}</small></td><td><span class="st ${d.s}-c">${L[d.s]}</span></td><td><span class="bt num"><span class="c"><i style="width:${d.b}%;${d.b<15?"background:var(--bad)":""}"></i></span>${d.b}%</span></td><td>โซน ${d.z}</td><td><span class="ic">${d.i.map(x=>ic(...I[x])).join("")}</span></td><td>${d.w}</td><td class="num sub">${d.t}</td></tr>`;
+const hd="<tr><th>เครื่อง<th>สถานะ<th>แบต<th>ที่อยู่<th>สัญลักษณ์<th>เกิดอะไรขึ้น<th>นานแค่ไหน</tr>";
+let page=0,cur=0;const P=10,pages=Math.ceil(al.length/P);
+function draw(){$("t1").innerHTML=col+hd+need.map(tr).join("");$("t2").innerHTML=col+al.slice(page*P,page*P+P).map(tr).join("");$("pg").textContent=`หน้า ${page+1} จาก ${pages} หมุนเองทุก 8 วินาที เอาเมาส์วางเพื่อหยุด`}
+function spot(){const rows=[...document.querySelectorAll("#wall tr[data-k]")];const r=rows[cur%rows.length],k=+r.dataset.k;rows.forEach(x=>x.classList.toggle("hot",x===r));map($("m1"),[k]);$("who").textContent=A[k].n+" อยู่โซน "+A[k].z;
+const c=$("cen").getBoundingClientRect(),a=$("m1").querySelector(".pick").getBoundingClientRect(),b=r.getBoundingClientRect(),x1=a.left+a.width/2-c.left,y1=a.top+a.height/2-c.top,x2=b.left-c.left,y2=b.top+b.height/2-c.top,m=c.width?$("m1").getBoundingClientRect().right-c.left+18:0;
+const f=o=>`M${x1} ${y1}C${m} ${y1+o},${m-10} ${y2+o},${x2} ${y2}`;$("fib").innerHTML=[-26,-13,13,26].map(o=>`<path d="${f(o)}" stroke="#35e0d0" stroke-opacity=".28" stroke-width="1"/>`).join("")+`<path d="${f(0)}" stroke="#ffd23f" stroke-width="2"/><circle r="4" fill="#fff"><animateMotion dur="1.1s" repeatCount="indefinite" path="${f(0)}"/></circle>`}
+let hold=false;$("wall").onmouseover=e=>hold=!!e.target.closest("table");
+setInterval(()=>{if(hold||!$("wall").classList.contains("on"))return;cur++;if(cur%4==0){page=(page+1)%pages;draw()}spot()},2000);
+$("leg").innerHTML=Object.values(I).map(x=>`<span>${ic(...x)}${x[2]}</span>`).join("");
+const card=(n,m,b,o)=>`<div class="pn card"><div class="row"><b style="font-size:17px">${n}</b>${o.new?'<span class="new">NEW</span>':""}<span class="st r ${o.s||"on"}-c">${L[o.s||"on"]}</span></div><div class="row sub">${m}<span class="r num">แบต ${b}%</span></div>${o.x||""}</div>`;
+const w=`<div class="warn">${ic("nowifi")}ยังไม่ได้ต่อระบบไร้สาย<button class="b">ไปเพิ่ม</button></div>`,g=`<div class="row on-c" style="border-top:1px solid var(--ln);padding-top:14px">${ic("wifi")}อยู่ในระบบไร้สายแล้ว</div>`;
+$("uc").innerHTML=card("AREA 22","K3S · 0142",76,{x:g})+card("IN FD 12","Q9 · 0171",84,{x:w})+card("PACK 03","95W · 0088",51,{x:g});
+$("wc").innerHTML=card("IN FD 12","Q9 · เพิ่มเมื่อกี้",84,{new:1})+card("SORT 31","K3S · เพิ่ม 20 นาทีที่แล้ว",66,{new:1})+card("DOOR 08","CT48 · เพิ่ม 3 ชั่วโมงที่แล้ว",92,{new:1})+card("AREA 22","K3S · โซน 4",76,{})+card("PACK 03","95W · โซน 7",51,{})+card("SORT 02","K3S · โซน 1",40,{s:"off"});
+map($("m2"),[4,7].map(z=>A.findIndex(d=>d.z===z&&d.s==="on"&&!need.includes(d))));
+function go(p){document.querySelectorAll("main").forEach(x=>x.classList.toggle("on",x.id===p));document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.p===p));if(p==="wall"){draw();spot()}}
+document.querySelectorAll("nav button").forEach(x=>x.onclick=()=>{location.hash=x.dataset.p;go(x.dataset.p)});go(location.hash.slice(1)||"wall");addEventListener("resize",()=>$("wall").classList.contains("on")&&spot());
+</script></html>

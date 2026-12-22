@@ -4072,15 +4072,16 @@ function wifiNext() {
   while (todo.length && wifi.calls < lanes) wifiOpen(...todo.shift());
 }
 /** why a device did not come over Wi-Fi: into the log once per reason, so a photo of the log tells what is wrong */
-function wifiWhy(s, e) {
-  const m = String(e && e.message), w = m === "NEEDS_ALLOW" ? "" : m === "NO_BRIDGE" ? "คอมนี้ไปไม่ถึงเครื่อง (Wi-Fi ที่เครื่องหลับ/หลุด หรือพอร์ตไร้สายปิดไปแล้ว)" : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่เครื่องไม่ตอบ (อาจมีคอมอื่นใช้อยู่ รุ่น 95W ต่อได้ทีละคอม)" : m;
+function wifiWhy(s, e, ms) {
+  // "refused" comes back at once: the device is on the network but its port is closed. No answer takes seconds: it is not on the network
+  const m = String(e && e.message), w = m === "NEEDS_ALLOW" ? "" : m === "NO_BRIDGE" ? (ms < 1500 ? "เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด · เสียบสายเพิ่มใหม่ที่ ＋ เพิ่มเครื่อง" : "คอมนี้ไปไม่ถึงเครื่อง (Wi-Fi ที่เครื่องหลับ/หลุด หรือ IP เปลี่ยน)") : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่เครื่องไม่ตอบ (อาจมีคอมอื่นใช้อยู่ รุ่น 95W ต่อได้ทีละคอม)" : m;
   if (!w || wifi.why.get(s) === w) return;
   wifi.why.set(s, w); log((st.nameOf(s) || s.slice(-6)) + ": ต่อไร้สายยังไม่ได้ · " + w + " · จะลองใหม่ให้เอง");
 }
 /** one device, on its own and never without a limit: a device that hangs half-way must not keep the others from coming back */
 async function wifiOpen(s, a) {
   wifi.going.add(s); wifi.tried.set(a, Date.now());
-  let d = null, over = false;
+  let d = null, over = false; const t0 = Date.now();
   const limit = sleep(OPEN_MS).then(() => { throw new Error("TIMEOUT"); }); limit.catch(() => {});
   try {
     const open = adb.openDirect(a); open.then((x) => { if (over) x.close(); }, () => {});
@@ -4095,7 +4096,7 @@ async function wifiOpen(s, a) {
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
   } catch (e) {
     if (!d) wifi.fails.set(s, (wifi.fails.get(s) || 0) + 1);
-    wifiWhy(s, e);
+    wifiWhy(s, e, Date.now() - t0);
     if (d && devices.get(d.serial) !== d) { Promise.resolve(d.close()).catch(() => {}); }
     if (e.message !== "NEEDS_ALLOW") wifi.miss.set(s, Date.now());
     else { wifi.miss.clear(); if (!wifi.denied.has(s)) wfSay((st.nameOf(s) || s.slice(-6)) + ": ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่ปุ่ม ＋ เพิ่มเครื่อง 1 ครั้ง", true); wifi.denied.add(s); }
@@ -4125,6 +4126,11 @@ async function wifiAddStep(d) {
     wifiAddSay(s, 2, "");
     const sub = (t) => { A.sub = t; wifiAddDraw(); };
     sub("กำลังเช็ก Wi-Fi ที่เครื่อง");
+    // older Android (95W) lets Wi-Fi sleep with the screen off once the cable is out: 2 = never (what the Tracker install sets too)
+    try {
+      const was = (await d.sh("settings get global wifi_sleep_policy")).out.trim();
+      if (was !== "2") { await d.sh("settings put global wifi_sleep_policy 2"); const is = (await d.sh("settings get global wifi_sleep_policy")).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
+    } catch (e) { if (d.closed) throw e; }
     const r = await adb.enableWifiPort(d, 5555, sub);
     if (!r.ip) return wifiAddSay(s, 2, "เครื่องยังไม่ได้ต่อ Wi-Fi ของฮับ · ต่อ Wi-Fi ที่เครื่องก่อน แล้วเสียบใหม่", true);
     if (r.restarted) d.rebooting = true;   // the USB link drops for a moment on purpose: no "dropped" warning

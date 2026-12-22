@@ -912,6 +912,7 @@ await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); aw
 const stopped0 = await page.evaluate(() => { window.__hub = { mon: true, key: false }; window.__wopen = {}; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" }; return window.__stopped || 0; });
 await page.evaluate(() => [...document.querySelectorAll('.satw[data-serial="TESTSERIAL001"] .sat-tag.warn')].find((b) => b.textContent.includes("ยังไม่ได้ต่อ")).click());
 await page.waitForFunction(() => /ถอดสายได้/.test((document.querySelector("#wfAdd .wfam") || {}).textContent || ""), null, { timeout: 25000 });
+ok(/ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ/.test(await page.textContent("#log")), "adding: Wi-Fi is told not to sleep, and the log says what it was");
 ok(!(await page.textContent("#wfAdd")).includes("null"), "no stray \"null\" text while adding");
 ok((await page.evaluate(() => window.__wport)) >= 1 && (await page.evaluate(() => window.__hub.given)) >= 1, "add: opens the port, tries it for real, then says the cable may be pulled; the bridge got the key");
 await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]', { timeout: 15000 });
@@ -943,7 +944,7 @@ ok(await page.isHidden("#wfOldBridge") && !(await page.evaluate(() => window.__c
 await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; }); await page.waitForTimeout(6500);
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
-ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · คอมนี้ไปไม่ถึงเครื่อง/.test(document.querySelector("#log").textContent), null, { timeout: 8000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");
+ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 8000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);

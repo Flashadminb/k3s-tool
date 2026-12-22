@@ -56,7 +56,7 @@ function pages() { const l = shown().filter((r) => !r.pin); return Math.max(1, M
 function trOf(r) {
   const el = X.el, b = r.d.b;
   if (isToon()) {
-    const [, g] = mood(r), tr = el("tr", { onclick: () => pick(r.d.s), title: "กดเพื่อซูมไปหา" }, el("td", {}, r.name, el("small", { text: r.name.startsWith(r.d.m || "-") ? r.d.s.slice(-6) : r.d.m || "" })), el("td", {}, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", el("small", { text: r.ap || "-" })), el("td", { class: "wtx " + g, text: r.w, title: r.w }));
+    const [, g] = mood(r), tr = el("tr", { onclick: () => pick(r.d.s), title: "กดเพื่อซูมไปหา" }, el("td", {}, r.name, el("small", { text: r.name.startsWith(r.d.m || "-") ? r.d.s.slice(-6) : r.d.m || "" })), el("td", {}, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", el("small", { text: r.ap || "-" })), el("td", { class: b != null && b < 15 ? "bad" : "", text: b == null ? "-" : b + "%" }), el("td", { class: "wtx " + g, text: r.w, title: r.w }), wide() ? el("td", { class: "mu", text: r.t }) : "");
     tr.dataset.s = r.d.s; tr.classList.toggle("sel", sel.has(r.d.s)); return tr;
   }
   const tr = el("tr", { onclick: () => X.open(r.d.s), title: "กดเพื่อดูบนแผนที่" }, el("td", {}, r.name, el("small", { text: r.d.m && r.name.startsWith(r.d.m) ? "" : r.d.m })), el("td", {}, el("span", { class: "wls " + r.s, text: STATE[r.s] })),
@@ -64,15 +64,19 @@ function trOf(r) {
     el("td", { text: r.z ? "โซน " + r.z.n : "-" }), el("td", {}, el("span", { class: "wic" }, ...r.i.map(icon))), el("td", { text: r.w, title: r.w }), el("td", { class: "mu", text: r.t }));
   tr.dataset.s = r.d.s; return tr;
 }
-const cols = () => X.el("colgroup", {}, ...(isToon() ? [33, 24, 43] : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
+const wide = () => $("wT2").clientWidth > 540;     // room for one more column
+const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 10, 33, 14] : [29, 21, 15, 35]) : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
+/** height left for the map and the table on this screen (the line that explains the poses stays in sight below) */
+const room = () => { const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 72); };
 function tables() {
   const el = X.el, all = shown(), pin = all.filter((r) => r.pin), rest = all.filter((r) => !r.pin), toon = isToon();
   // as many rows as the screen holds, so a screen on the wall never needs scrolling
-  size = Math.max(6, Math.min(16, Math.floor((innerHeight - (toon ? 372 + ($("wNow").hidden ? 0 : $("wNow").offsetHeight + 12) : 456) - pin.length * 43) / 43)));
+  size = toon ? Math.max(6, Math.min(30, Math.floor((room() - 26 - 46 - (pin.length ? 30 + 28 + pin.length * 41.5 : 28)) / 41.5))) : Math.max(6, Math.min(16, Math.floor((innerHeight - 456 - pin.length * 43) / 43)));
   page %= pages();
   $("wNeed").hidden = !pin.length;
-  $("wT1").replaceChildren(cols(), toon ? "" : el("tr", {}, ...["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"].map((t) => el("th", { text: t }))), ...pin.map(trOf));
-  $("wT2").replaceChildren(cols(), ...rest.slice(page * size, page * size + size).map(trOf));
+  const head = el("tr", {}, ...(toon ? ["เครื่อง", "โซน / AP", "แบต", "เกิดอะไรขึ้น", ...(wide() ? ["ข้อมูลเมื่อ"] : [])] : ["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"]).map((t) => el("th", { text: t })));
+  $("wT1").replaceChildren(cols(), pin.length || !toon ? head : "", ...pin.map(trOf));
+  $("wT2").replaceChildren(cols(), toon && !pin.length ? head : "", ...rest.slice(page * size, page * size + size).map(trOf));
   $("wAll").textContent = query ? "ค้นเจอ" : "ทุกเครื่อง"; $("wNone").hidden = !!all.length;
   $("wPg").textContent = toon ? (pages() > 1 ? `หน้า ${page + 1}/${pages()} ›` : all.length + " เครื่อง") : pages() > 1 ? `หน้า ${page + 1} จาก ${pages()} · หมุนเองทุก 8 วินาที เอาเมาส์วางเพื่อหยุด` : rest.length + " เครื่อง";
 }
@@ -90,6 +94,16 @@ function map() {
   }
 }
 /* ---------- the cartoon hub ---------- */
+/** the black hole under the hub: painted once, then only turned by the browser */
+function hole() {
+  const box = $("wHole"), c = box.querySelector("canvas"), m = $("wToon").getBoundingClientRect(), w = Math.round(Math.max(m.width, m.height * 1.5) * 1.95);
+  Object.assign(box.firstElementChild.style, { width: w + "px", height: w + "px", left: m.left + m.width / 2 + "px", top: m.top + scrollY + m.height * .5 + "px" }); box.classList.toggle("rest", saver);
+  if (c.width > 400) return; c.width = c.height = 1400;
+  const g = c.getContext("2d"), R = 700, a0 = g.createRadialGradient(R, R, R * .4, R, R, R); [[0, "rgba(255,214,150,.0)"], [.08, "rgba(255,180,110,.34)"], [.25, "rgba(200,86,170,.26)"], [.55, "rgba(104,70,220,.22)"], [1, "rgba(40,60,190,0)"]].forEach(([k, v]) => a0.addColorStop(k, v)); g.fillStyle = a0; g.fillRect(0, 0, 1400, 1400);
+  g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+  for (let i = 0; i < 2600; i++) { const u = Math.random() ** 1.7, r = R * (.43 + u * .55), a = Math.random() * 7, l = .15 + Math.random() * .9, hue = u < .12 ? 42 : u < .4 ? 335 - Math.random() * 25 : 265 - Math.random() * 45; g.strokeStyle = `hsla(${hue},95%,${u < .12 ? 78 : 68}%,${(.05 + Math.random() * .2) * (1 - u) + .01})`; g.lineWidth = .6 + Math.random() * 2.6; g.beginPath(); g.arc(R, R, r, a, a + l); g.stroke(); }
+  g.globalCompositeOperation = "source-over"; const k = g.createRadialGradient(R, R, R * .3, R, R, R * .455); k.addColorStop(0, "#02030a"); k.addColorStop(.72, "#02030a"); k.addColorStop(.86, "rgba(255,226,180,.7)"); k.addColorStop(1, "rgba(255,190,120,0)"); g.fillStyle = k; g.beginPath(); g.arc(R, R, R * .455, 0, 7); g.fill();
+}
 async function toonLoad() {
   if (TOON || loading) return; loading = true;
   try {
@@ -100,6 +114,7 @@ async function toonLoad() {
   loading = false; draw();
 }
 function toonDraw() {
+  const h = innerWidth > 1100 ? room() : Math.min(560, $("wToon").clientWidth * .82); $("wToon").style.setProperty("--wh", Math.round(h) + "px"); hole();
   if (!TOON) { toonLoad(); return; }
   const gone = [...sel].filter((s) => !D.some((r) => r.d.s === s)); if (gone.length) { gone.forEach((s) => sel.delete(s)); TOON.select(sel); }
   TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap }; }), X.map().zones, X.aps());
@@ -174,7 +189,7 @@ export function initWall(deps) {
   $("wCen").addEventListener("mouseleave", () => { hold = false; });
   $("wView").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) look(b.dataset.v); });
   $("wNames").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; names = b.dataset.n; mem("wallNames", names); if (TOON) TOON.names(names); tools(); });
-  $("wSaver").addEventListener("click", () => { saver = !saver; mem("wallSaver", saver ? "1" : "0"); slowN = 0; $("wSlow").hidden = true; if (TOON) TOON.saver(saver); tools(); });
+  $("wSaver").addEventListener("click", () => { saver = !saver; mem("wallSaver", saver ? "1" : "0"); slowN = 0; $("wSlow").hidden = true; if (TOON) TOON.saver(saver); $("wHole").classList.toggle("rest", saver); tools(); });
   $("wClr").addEventListener("click", () => { sel.clear(); picked(); });
   $("wQ").addEventListener("input", () => { query = $("wQ").value.trim().toLowerCase(); page = 0; draw(); });
   $("wPg").addEventListener("click", () => { if (pages() > 1) { page = (page + 1) % pages(); tick = 1; tables(); spot(); } });

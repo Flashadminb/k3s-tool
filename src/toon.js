@@ -118,7 +118,7 @@ function pose(o, t, v) {
 /* ---------- the hub, built from the owner's zones and access points ---------- */
 const w2 = (x, y) => [(x - 231) * .1, (y - 173) * .1];
 const PASTEL = ["#ffe2a8", "#cfe8c9", "#ffd0bd", "#c6e3f3", "#e3d3f3", "#d2ecdd", "#ffdcc0", "#cddcf7", "#f9d3dc", "#dff0cf", "#e6dcf2", "#f7e3b0", "#cde9e6", "#f4d6c2"];
-const MAT = { x: 25.8, y: 1, w: 8.2, h: 12 };        // the lawn beside the hub: devices whose place is not known
+const MAT = { x: -23.5, y: 20.4, w: 19, h: 4.6 };     // a small raft in front of the hub: devices whose place is not known
 // the drawing the hub started with; while a zone still has this shape, animals walk along its aisles
 const BASE = [[2, 1, 173, 63], [36, 69, 138, 41], [180, 7, 68, 80], [253, 0, 157, 64], [416, 2, 42, 88], [253, 69, 157, 39], [12, 122, 162, 96], [251, 120, 128, 98], [382, 110, 76, 135], [5, 227, 30, 26], [5, 259, 37, 78], [46, 263, 126, 75], [176, 262, 74, 80], [255, 262, 200, 80]];
 const OUT = { 1: [[177, 45], [177, 92], [214, 97]], 2: [[177, 92], [214, 97]], 3: [[214, 91]], 4: [[250, 60], [250, 92], [214, 97]], 5: [[413, 60], [413, 106], [381, 109], [381, 250]], 6: [[250, 90], [214, 97]], 7: [[177, 170], [214, 170]], 8: [[248, 170], [214, 170]], 9: [[381, 170], [381, 250]], 10: [[38, 245], [38, 250]], 11: [[38, 290], [38, 250]], 12: [[100, 262], [100, 250]], 13: [[212, 262], [212, 250]], 14: [[320, 262], [320, 250]] };
@@ -128,17 +128,17 @@ const crate = (x, z, s = 1, c = "#d9a05b") => [box(c, [.95 * s, .75 * s, .85 * s
 const plant = (x, z) => [cyl("#f4f1ea", .34, .26, .55, [x, .42, z]), ball("#59a95b", [.5, .62, .5], [x, 1.15, z]), ball("#79c46e", [.34, .4, .34], [x + .22, 1.45, z + .12])];
 const rack = (x, z, w) => [...[-1, 1].flatMap((s) => [-.35, .35].map((d) => box("#3f7fc0", [.1, 2, .1], [x + s * w / 2, 1.1, z + d]))), ...[.55, 1.3, 2].map((y) => box("#f2a33c", [w, .1, .85], [x, y, z])), ...[.6, 1.35].flatMap((y) => Array.from({ length: Math.floor(w / .85) }, (_, i) => sr() < .82 ? box(["#d9a05b", "#c98a45", "#e4b06e", "#e8c48f"][Math.floor(sr(0, 4))], [.62, sr(.35, .58), .6], [x - w / 2 + .5 + i * .85, y + .26, z]) : null).filter(Boolean))];
 const desk = (x, z) => [box("#f7ead3", [1.5, .1, .8], [x, .95, z]), ...[-1, 1].map((s) => box("#c9b28d", [.1, .8, .7], [x + s * .65, .55, z])), box("#2c3a49", [.75, .5, .06], [x, 1.4, z - .15]), box("#6fe6dc", [.65, .4, .03], [x, 1.4, z - .11]), box("#e9edf1", [.55, .04, .2], [x, 1.02, z + .18])];
-const tree = (x, z, s = 1) => [cyl("#8a5b3a", .3 * s, .42 * s, 2 * s, [x, .3 * s, z]), ball("#5fae52", [1.7 * s, 1.6 * s, 1.7 * s], [x, 2.5 * s, z]), ball("#7cc665", [1.2 * s, 1.1 * s, 1.2 * s], [x + .7 * s, 3.3 * s, z + .4 * s]), ball("#6cba5a", [1 * s, .9 * s, 1 * s], [x - .9 * s, 3 * s, z + .5 * s])];
-function outside() {
-  const g = [box("#a9d487", [150, 1, 120], [0, -1.15, 0], null, .1), box("#efe3cd", [49, .7, 37.6], [0, -.35, 0], null, .3), box("#8a929c", [49, .3, 9], [0, -.62, 23.2], null, .1)];
-  for (let i = -5; i < 6; i++) g.push(box("#ffffff", [2, .02, .25], [i * 4.4, -.46, 25.3]));
+/** the hub itself: a floating slab with low walls. Nothing outside it: the page's own space shows around it */
+function shell() {
+  const g = [box("#e3e6f3", [49, .7, 37.6], [0, -.35, 0], null, .3), box("#39406e", [49.6, 1.5, 38.2], [0, -1.35, 0], null, .4), box("#272c52", [46.5, 1.4, 35], [0, -2.6, 0], null, .5)];
+  // rocks under the slab, seen below its front edge
+  for (let i = 0; i < 26; i++) { const x = -21.5 + i * 1.72; g.push(col(new T.IcosahedronGeometry(1, 0), i % 3 ? "#2b3059" : "#3c4478", { s: [sr(1, 2.1), sr(1, 2.6), sr(1, 1.8)], r: [sr(0, 3), sr(0, 3), 0], p: [x, -3.3 - sr(0, .8), 16.4 + sr(-1, .5)] })); }
   // back and side walls, cut low so nobody is hidden
-  g.push(box("#fff8ea", [49, 3.1, .5], [0, 1.4, -18.9], null, .15), box("#e58f5b", [49.3, .35, .8], [0, 3, -18.9], null, .15), box("#fff8ea", [.5, 3.1, 37.6], [-24.4, 1.4, 0], null, .15), box("#e58f5b", [.8, .35, 37.8], [-24.4, 3, 0], null, .15));
-  for (let i = 0; i < 9; i++) g.push(box("#9fdcf5", [3.2, 1.3, .12], [-20.5 + i * 5.1, 1.75, -18.62]), box("#ffffff", [.12, 1.3, .16], [-20.5 + i * 5.1, 1.75, -18.6]));
-  for (const [x, z, s] of [[-30, -14, 1.5], [-29, -3, 1.1], [-31, 7, 1.4], [-28.5, 17, 1], [30, -15, 1.4], [28.5, -7, 1], [38.5, 4, 1.4], [30, 18.5, 1], [-19, -24, 1.4], [-8, -25, 1.1], [4, -24, 1.5], [15, -25, 1.1], [25, -24, 1.4], [-37, 1, 1.6], [38, -6, 1.5]]) g.push(...tree(x, z, s));
-  for (let i = 0; i < 90; i++) { const side = i % 3, x = side ? (side === 1 ? sr(-38, -26) : sr(26, 38)) : sr(-30, 30), z = side ? sr(-18, 20) : sr(-27, -21); g.push(ball(["#ffffff", "#ffd23f", "#ff9ec4"][i % 3], [.2, .1, .2], [x, -.45, z]), ball("#ffb02e", [.08, .08, .08], [x, -.37, z])); }
+  g.push(box("#f1f2fb", [49, 3.1, .5], [0, 1.4, -18.9], null, .15), box("#7a6cf0", [49.3, .35, .8], [0, 3, -18.9], null, .15), box("#f1f2fb", [.5, 3.1, 37.6], [-24.4, 1.4, 0], null, .15), box("#7a6cf0", [.8, .35, 37.8], [-24.4, 3, 0], null, .15));
+  for (let i = 0; i < 9; i++) g.push(box("#2a3a7c", [3.2, 1.3, .12], [-20.5 + i * 5.1, 1.75, -18.62]), box("#ffffff", [.12, 1.3, .16], [-20.5 + i * 5.1, 1.75, -18.6]));
   return g;
 }
+const rim = () => join(box("#5ff0e2", [49.75, .16, .1], [0, -.95, 19.12], null, .04), box("#5ff0e2", [.1, .16, 38.2], [24.84, -.95, 0], null, .04));
 /** floor and furniture of one zone. The first drawing's rooms keep their look; any other zone gets shelves or crates */
 function room(z, i) {
   const [x, y] = w2(z.x + z.w / 2, z.y + z.h / 2), w = z.w * .1, h = z.h * .1, x0 = x - w / 2, z0 = y - h / 2, n = z.base ? z.n : 0;
@@ -169,17 +169,17 @@ const STAYS = ["gone", "flat", "off", "chg", "job", "truck"];
 export function start(host, cb) {
   const cv = document.createElement("canvas"), over = document.createElement("div"), say = document.createElement("div");
   cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "แผนที่ฮับ แต่ละเครื่องเป็นตัวการ์ตูนในโซนของตัวเอง"); over.className = "wover"; say.className = "tsay"; say.setAttribute("role", "status");
-  const ren = new T.WebGLRenderer({ canvas: cv, antialias: true });
+  const ren = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   host.replaceChildren(cv, over, say);
   ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
-  const scene = new T.Scene(); scene.background = new T.Color("#a9d487");
+  const scene = new T.Scene(); ren.setClearColor(0, 0);
   const sun = lights(scene); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, far: 100 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .04; sun.shadow.radius = 5;
   const still = matchMedia("(prefers-reduced-motion:reduce)").matches, tag = (c, t) => { const e = document.createElement("div"); e.className = c; e.textContent = t || ""; e.style.opacity = 0; over.append(e); return e; };
   let Z = [], AP = new Map(), hub = null, key = "", D = new Map(), first = true;
-  const land = new T.Mesh(join(outside()), stat); land.castShadow = land.receiveShadow = true; scene.add(land);
-  const mat = new T.Mesh(join(box("#fff6df", [MAT.w, .12, MAT.h], [MAT.x + MAT.w / 2, -.58, MAT.y + MAT.h / 2], null, .05), ...[0, 1, 2, 3].map((i) => box("#ffb9a3", [MAT.w - .5, .13, 1], [MAT.x + MAT.w / 2, -.575, MAT.y + 1.6 + i * 3], null, .05))), stat); mat.receiveShadow = true; mat.visible = false; scene.add(mat);
+  const land = new T.Mesh(join(shell()), stat); land.castShadow = land.receiveShadow = true; scene.add(land, new T.Mesh(rim(), flat("#ffffff", { vertexColors: true })));
+  const mat = new T.Mesh(join(box("#d9dcf0", [MAT.w, .5, MAT.h], [MAT.x + MAT.w / 2, -.77, MAT.y + MAT.h / 2], null, .2), box("#39406e", [MAT.w - 1, 1, MAT.h - 1], [MAT.x + MAT.w / 2, -1.4, MAT.y + MAT.h / 2], null, .4), box("#c3b8f5", [MAT.w - .6, .06, MAT.h - .6], [MAT.x + MAT.w / 2, -.51, MAT.y + MAT.h / 2], null, .02)), stat); mat.receiveShadow = true; mat.visible = false; scene.add(mat);
   const matEl = tag("zn", "ไม่รู้โซน");
-  const tg = truckG(), trucks = [-15, -2.3, 8.5, 15].map((x) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, 18.7); m.userData = { x, load: [] }; scene.add(m); return m; });
+  const tg = truckG(), trucks = [-3.5, 4.2, 11.9, 19.6].map((x) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, 19.4); m.visible = false; m.userData = { x, load: [] }; scene.add(m); return m; });
   const belt = Array.from({ length: 5 }, (_, i) => { const m = new T.Mesh(join(crate(0, 0, .62, ["#d9a05b", "#e4b06e", "#c98a45"][i % 3])), stat); scene.add(m); return m; });
 
   function build(zones, aps) {
@@ -200,7 +200,7 @@ export function start(host, cb) {
   }
   const mid = (v, a, b) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
   function spot(a) {
-    if (!a) return [MAT.x + rnd(1, MAT.w - 1), MAT.y + rnd(1.4, MAT.h - .8)];
+    if (!a) return [MAT.x + rnd(1, MAT.w - 1), MAT.y + rnd(1.5, MAT.h - .7)];
     const [x0, y0] = w2(a.z.x, a.z.y), [x1, y1] = w2(a.z.x + a.z.w, a.z.y + a.z.h); return [mid(a.p[0] + rnd(-1, 1) * a.hw, x0 + .7, x1 - .7), mid(a.p[1] + .7 + Math.random() * a.hh * 1.6, y0 + 1.5, y1 - .6)];
   }
   function way(a, b, to) {
@@ -238,7 +238,7 @@ export function start(host, cb) {
   }
   function step(d, t, dt) {
     const floor = d.ap ? .18 : -.5;
-    if (d.k === "truck") { const tr = trucks.find((x) => x.userData.load.includes(d.r.s)), n = tr ? tr.userData.load.indexOf(d.r.s) : 0; if (tr) d.pos = [tr.position.x + SEAT[n][0], tr.position.z + SEAT[n][1]]; d.c.root.position.set(d.pos[0], .15, d.pos[1]); d.c.root.scale.setScalar(d.sz * .8); d.c.root.rotation.y = 0; d.c.shadow.visible = false; pose(d.c, t, 0); return; }
+    if (d.k === "truck") { const tr = trucks.find((x) => x.userData.load.includes(d.r.s)), n = tr ? tr.userData.load.indexOf(d.r.s) : 0; if (tr) d.pos = [tr.position.x + SEAT[n][0], tr.position.z + SEAT[n][1]]; d.c.root.position.set(d.pos[0], tr ? tr.position.y + .5 : .15, d.pos[1]); d.c.root.scale.setScalar(d.sz * .8); d.c.root.rotation.y = 0; d.c.shadow.visible = false; pose(d.c, t, 0); return; }
     const turn = (a, k) => { d.dir += Math.atan2(Math.sin(a - d.dir), Math.cos(a - d.dir)) * Math.min(1, dt * k); };
     if (d.path.length) { const g = d.path[0], dx = g[0] - d.pos[0], dy = g[1] - d.pos[1], l = Math.hypot(dx, dy), v = d.trip ? d.sp : d.k === "low" ? .3 : .85; d.v = v; if (l < v * dt + .02) { d.pos = g; d.path.shift(); if (!d.path.length) { if (d.trip) d.el.lastChild.textContent = d.r.w; d.trip = false; d.wait = rnd(1.5, 6); d.v = 0; } } else { d.pos = [d.pos[0] + dx / l * v * dt, d.pos[1] + dy / l * v * dt]; turn(Math.atan2(dx, dy), 9); } }
     else { d.v = 0; turn(0, 4); if (!STAYS.includes(d.k) && !still && (d.wait -= dt) < 0) d.path = [spot(d.ap)]; }
@@ -246,15 +246,22 @@ export function start(host, cb) {
   }
 
   /* camera, labels, clicks */
-  const cam = new T.PerspectiveCamera(20, 1, 1, 400), view = { x: 0, z: 2.4, s: .97 }, aim = { ...view }, v3 = new T.Vector3(), rings = [], ring0 = new T.Mesh(G.ring, FX.pick); ring0.renderOrder = 3;
-  let W = 1, H = 1, sel = new Set(), hot = "", hover = "", found = null, show = "bad", saver = false;
-  const place = () => { const far = (W / H > 1.75 ? 101 : 101 * 1.75 / (W / H)) / view.s, dir = v3.set(-.13, .9, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
+  const cam = new T.PerspectiveCamera(20, 1, 1, 400), view = { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0 }, aim = { ...view }, v3 = new T.Vector3(), rings = [], ring0 = new T.Mesh(G.ring, FX.pick); ring0.renderOrder = 3;
+  let W = 1, H = 1, sel = new Set(), hot = "", hover = "", found = null, show = "bad", saver = false, fresh = true;
+  const place = () => { cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] += view.ox; cam.projectionMatrix.elements[9] += view.oy; const far = view.far / view.s, dir = v3.set(-.11, .82, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
+  /** distance and shift that make the hub (with the raft or trucks when they are there) just fill the picture */
+  function fit() {
+    const pts = [[-24.8, 3.3, -19.2], [24.8, 4.3, -19.2], [-24.8, 3.3, 19], [-24.8, -3.6, 19], [24.8, -3.6, 19], [24.8, 0, -19.2]]; if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { if (x.userData.load.length) pts.push([x.userData.x, -.8, 27.6]); });
+    const keep = { ...view }; Object.assign(view, { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0 }); let a, b, c, d;
+    for (let i = 0; i < 5; i++) { place(); a = c = 9; b = d = -9; for (const p of pts) { v3.set(...p).project(cam); a = Math.min(a, v3.x); b = Math.max(b, v3.x); c = Math.min(c, v3.y); d = Math.max(d, v3.y); } view.far *= Math.max((b - a) / 1.96, (d - c) / (2 - 60 / H)); }
+    const r = { x: 0, z: 0, s: 1, far: view.far, ox: (a + b) / 2, oy: (c + d) / 2 }; Object.assign(view, keep); return r;
+  }
   const scr = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H]; };
   function labels() {
     const nar = W < 640, used = [];
     const put = (e, x, y, on, w, h) => { let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { ok = !used.some((u) => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2); if (ok) used.push([x, y, w, h]); } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
     for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + .75, .2, y - .15), true); }
-    put(matEl, ...scr(MAT.x + MAT.w / 2, -.4, MAT.y + .9), mat.visible);
+    put(matEl, ...scr(MAT.x + 2.4, -.4, MAT.y + MAT.h - .2), mat.visible);
     const l = [...D.values()], top = (d) => (sel.has(d.r.s) ? 4 : 0) + (d.r.s === hover ? 3 : 0) + (d.r.s === hot ? 2 : 0) + (d.r.g === "bad" ? 1 : 0);
     for (const d of l.sort((a, b) => top(b) - top(a))) {
       const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + TALL[d.k] * d.sz, p.z), mine = sel.has(s) || s === hover || s === hot;
@@ -290,11 +297,11 @@ export function start(host, cb) {
     if (!cb.on()) { live = false; return; }
     requestAnimationFrame(frame); if (document.hidden) { from = ms; seenN = 0; last = ms; return; } if (ms - last < (saver ? 98 : 30)) return; speed(ms);
     const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000, w = cv.clientWidth, h = cv.clientHeight; last = ms; if (!w || !h) return;
-    if (w !== W || h !== H) { W = w; H = h; ren.setPixelRatio(pr); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    trucks.forEach((x, i) => { x.position.z = 18.7 + (x.userData.load.length && !still ? 1.6 - 1.6 * Math.cos(t * .5 + i) : 0); });
+    if (w !== W || h !== H) { W = w; H = h; ren.setPixelRatio(pr); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fresh = true; }
+    trucks.forEach((x, i) => { x.visible = x.userData.load.length > 0; x.position.z = 19.4 + (still ? 0 : .7 - .7 * Math.cos(t * .5 + i)); x.position.y = -.35 + (still ? 0 : Math.sin(t * .9 + i) * .16); });
     for (const d of D.values()) step(d, t, dt);
     if (belt[0].visible) belt.forEach((b, i) => { const [x, y] = w2(46 + ((t * .06 + i / 5) % 1) * 118, 82.5); b.position.set(x, .82, y); });
-    const one = sel.size === 1 && D.get([...sel][0]); Object.assign(aim, one ? { x: one.pos[0], z: one.pos[1] - .3, s: 2.3 } : { x: mat.visible ? 2.6 : 0, z: 2.4, s: mat.visible ? .9 : .97 }); for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
+    const one = sel.size === 1 && D.get([...sel][0]); const all = fit(); Object.assign(aim, all, one ? { x: one.pos[0], z: one.pos[1] - .3, s: Math.max(1.6, Math.min(2.6, 2.4 * all.far / 100)), ox: 0, oy: 0 } : {}); if (fresh) { fresh = false; Object.assign(view, aim); } for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
     const mark = [...D.values()].filter((d) => sel.has(d.r.s) || (found && found.has(d.r.s)) || d.r.s === hover || d.r.s === hot); while (rings.length < mark.length) { const r = ring0.clone(); rings.push(r); scene.add(r); }
     rings.forEach((r, i) => { const d = mark[i]; r.visible = !!d; if (d) { r.position.set(d.pos[0], d.c.root.position.y + .16, d.pos[1]); r.scale.setScalar(d.sz * (1.15 + Math.sin(t * 5) * .08)); } });
     ren.render(scene, cam); labels(); if (sheet) sheet(t);

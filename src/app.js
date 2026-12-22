@@ -3,6 +3,7 @@ import * as st from "./store.js";
 import * as mon from "./monitor.js";
 import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
+import { placeByZone } from "./wfzone.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
@@ -4235,7 +4236,21 @@ function wifiGate() {
   box.replaceChildren(...top, el("div", { class: "wfelse" }, el("p", { text: k === "net" ? "งานอื่นทำได้จากเครือข่ายไหนก็ได้" : "งานอื่นไม่ต้องใช้โปรแกรมนี้" }), el("div", { class: "wrow" },
     ...(auth.me.role === "local" ? [] : [el("button", { text: "ดูตำแหน่งเครื่อง (Tracker)", onclick: () => goMode("trk") }), el("button", { text: "ศูนย์สถานะ", onclick: () => goMode("wall") })]), el("button", { text: "ทำงานแบบเสียบสาย", onclick: () => goMode("tools") }))));
 }
-let wfSig = "";
+let wfSig = "", wfZoneAt = 0, wfZoneBy = new Map();
+/** serial -> zone number, from the newest place known (Tracker, the bridge, a read through this computer). While choosing
+ *  devices nothing is read again, so the cards do not move under the mouse */
+function wfZones() {
+  if (Date.now() - wfZoneAt > 3000 && !(wifi.selMode && wfZoneAt)) { wfZoneAt = Date.now(); wfZoneBy = new Map(trkAll().map((x) => [x.serial, (trkZoneOf(x) || {}).n])); }
+  return wfZoneBy;
+}
+/** the hub drawing behind the cards: faint zones with their names */
+function wfZoneBg(L) {
+  const bg = $("wfZones");
+  bg.hidden = !L.mid; if (!L.mid) return;
+  bg.style.height = L.H + "px"; bg.style.width = $("wfList").clientWidth + "px";
+  bg.replaceChildren(...trkMapNow().zones.map((z) => el("div", { class: "wfz" + (trkOffice(z) ? " of" : ""), style: `left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%` },
+    el("b", { text: "โซน " + z.n }), z.name || trkOffice(z) ? el("small", { text: z.name || "ออฟฟิศ" }) : null)));
+}
 function wifiDraw(force) {
   if (!$("wfList")) return;
   const pill = $("wfBridge");
@@ -4248,8 +4263,8 @@ function wifiDraw(force) {
   const conn = wifiDevs().sort((a, b) => wifi.isNew.has(b.serial) - wifi.isNew.has(a.serial)), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
   const others = wifi.list.filter((y) => !have.has(y.serial));
-  const stg = $("wfStage");
-  const sig = JSON.stringify([wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const stg = $("wfStage"), zoneBy = wfZones(), zOf = (d) => trkZ(zoneBy.get(d.serial));
+  const sig = JSON.stringify([trkMapNow().zones, conn.map((d) => zoneBy.get(d.serial)), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw(); else $("wfLostN").textContent = wifiAllRows().filter((x) => x.k === "lost").length || "";
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -4267,8 +4282,8 @@ function wifiDraw(force) {
     const line = s0 && k ? [s0.title, s0.big != null ? s0.big : "", s0.unit || ""].filter((v) => v !== "").join(" ") : "";
     return el("div", { class: "wfdev" + (wifi.sel.has(d.serial) ? " sel" : "") + (wifi.pop === d.serial ? " pop" : "") + (k ? " " + k : ""), "data-serial": d.serial, title: wfAddr(d) + (wifi.selMode ? " · กดเพื่อเลือก/เอาออก" : " · กดเพื่อดูรายละเอียด"),
       onclick: () => wfTileClick(d.serial) },
-      el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null),
-      el("div", { class: "mt", text: [d.info.model, d.serial.slice(-6), b && b.level !== "" ? "🔋" + b.level + "%" : ""].filter(Boolean).join(" · ") }),
+      el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null, zOf(d) ? el("em", { class: "wfzn", text: "ซ." + zOf(d).n, title: zoneName(zOf(d)) }) : null),
+      el("div", { class: "mt", text: [zOf(d) ? "โซน " + zOf(d).n : "", d.info.model, d.serial.slice(-6), b && b.level !== "" ? "🔋" + b.level + "%" : ""].filter(Boolean).join(" · ") }),
       line ? el("div", { class: "st", text: line }) : null,
       wfBadges(d),
       k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null,
@@ -4286,7 +4301,8 @@ function wifiDraw(force) {
   const L = wfLayout(tiles.length);
   grid.dataset.z = L.th <= 58 ? "s" : "m";
   grid.style.gridTemplateColumns = `repeat(${L.cols}, minmax(0, 1fr))`; grid.style.gridAutoRows = L.th + "px";
-  if (tiles.length) { grid.replaceChildren(...tiles); wfPlace(tiles, L); } else grid.replaceChildren(el("div", { class: "wnote", style: "grid-column:1/-1", text: wifi.up ? "ยังไม่มีเครื่องไร้สาย · กด ＋ เพิ่มเครื่อง แล้วเสียบสาย" : "รอตัวกลาง" }));
+  L.H = Math.max(L.rows * (L.th + 8) - 8, stg.clientHeight - 32); wfZoneBg(L);
+  if (tiles.length) { grid.replaceChildren(...tiles); wfPlace(tiles, L, tiles.map((_, i) => (conn[i] ? zOf(conn[i]) : null))); } else grid.replaceChildren(el("div", { class: "wnote", style: "grid-column:1/-1", text: wifi.up ? "ยังไม่มีเครื่องไร้สาย · กด ＋ เพิ่มเครื่อง แล้วเสียบสาย" : "รอตัวกลาง" }));
   $("wfSum").textContent = conn.length + " เครื่อง"; $("wfSum").hidden = !conn.length;
   // middle: one node per kind of work; the ones in use light up and the lines run to them
   const tg = $("wfTarget");
@@ -4348,14 +4364,14 @@ function wfLayout(n) {
   if (pick.mid) pick.rows = Math.max(pick.vis, Math.ceil((n + pick.cw * pick.ch) / pick.cols));
   return pick;
 }
-function wfPlace(tiles, L) {
+function wfPlace(tiles, L, want) {
   const c0 = L.mid ? Math.floor((L.cols - L.cw) / 2) + 1 : 0, r0 = L.mid ? Math.floor((Math.min(L.rows, L.vis) - L.ch) / 2) + 1 : 0;
   L.c0 = c0; L.r0 = r0;
   const cells = [];
   for (let r = 1; r <= L.rows; r++) for (let c = 1; c <= L.cols; c++) if (!(L.mid && c >= c0 && c < c0 + L.cw && r >= r0 && r < r0 + L.ch)) cells.push([r, c]);
-  // few devices: keep them close to the middle (nearest cells first), then put the chosen cells back in reading order
-  const cx = c0 + (L.cw - 1) / 2, cy = r0 + (L.ch - 1) / 2;
-  const use = (cells.length > tiles.length && L.mid ? cells.map((x) => [x, Math.hypot((x[1] - cx) * 2.6, x[0] - cy)]).sort((p, q) => p[1] - q[1]).slice(0, tiles.length).map((p) => p[0]).sort((p, q) => p[0] - q[0] || p[1] - q[1]) : cells);
+  // in the middle layout every card goes to its own zone of the drawing behind it; the ones without a known zone stay near the middle
+  const W = $("wfList").clientWidth;
+  const use = L.mid ? placeByZone(cells, want, { tw: (W - (L.cols - 1) * L.gap) / L.cols, th: L.th, gap: L.gap, W, H: L.H }) : cells;
   tiles.forEach((t, i) => { const [r, c] = use[i] || cells[cells.length - 1]; t.style.gridRow = String(r); t.style.gridColumn = String(c); });
 }
 function wfPlaceNodes(L) {

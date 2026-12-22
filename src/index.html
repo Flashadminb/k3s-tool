@@ -795,6 +795,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .tapc{position:absolute;transform:translate(-50%,-50%);z-index:4;pointer-events:none}
 .tapc .tdot{position:absolute!important;left:50%;top:50%;pointer-events:auto}
 .wfstage{display:block!important;height:calc(100vh - 215px);min-height:440px;overflow:auto;padding:16px}
+.wfzones{position:absolute;left:16px;top:16px;pointer-events:none}
+.wfz{position:absolute;padding:6px 10px;border:1px solid rgba(150,205,255,.16);border-radius:12px;background:rgba(120,180,255,.045);color:rgba(200,228,255,.34);overflow:hidden;line-height:1.15}
+.wfz b{display:block;font-size:22px;white-space:nowrap}.wfz small{display:block;font-size:13px}.wfz.of{background:rgba(80,220,170,.06);border-color:rgba(110,230,185,.2)}
+.wfzn{display:none;flex:none;font-style:normal;font-size:11px;color:var(--cy)}.wfgrid[data-z="s"] .wfzn{display:inline}
 .wfgrid{position:relative;z-index:1;display:grid;gap:8px;grid-template-columns:repeat(6,1fr);grid-auto-rows:70px}
 .wfmid{position:absolute;z-index:2;display:flex;flex-direction:column;gap:7px;justify-content:center}
 .wfnode{flex:1 1 0;max-height:68px;min-height:0;display:flex;align-items:center;gap:10px;padding:4px 12px;border:1px solid var(--wl);border-radius:16px;background:rgba(6,12,26,.92);opacity:1;color:var(--mu);transition:.2s}
@@ -1472,6 +1476,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <div class="wnote" style="margin-top:8px">"Wi-Fi หลุด" = เครื่องที่เคยต่อผ่าน Wi-Fi บนคอมนี้ แต่ตอนนี้ไม่ได้ต่อ (รีสตาร์ต / Wi-Fi หลุด / Wireless debugging ปิดเอง) · ต้องไปเปิดสวิตช์ที่เครื่องใหม่</div>
     </div>
     <div class="wfstage" id="wfStage">
+      <div class="wfzones" id="wfZones" aria-hidden="true" hidden></div>
       <svg class="wfnet" id="wfNet" aria-hidden="true"></svg>
       <div class="wfgrid" id="wfList"></div>
       <div class="wfmid" id="wfTarget"></div>

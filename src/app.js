@@ -4045,7 +4045,7 @@ function trkRegDraw() {
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
-const wifi = { calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { ask: new Set(), whyS: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4085,9 +4085,18 @@ function wifiNext() {
   while (todo.length && wifi.calls < lanes) wifiOpen(...todo.shift());
 }
 /** why a device did not come over Wi-Fi: into the log once per reason, so a photo of the log tells what is wrong */
+/** the button "ลองต่อเลย" on a lost device: next in line, now, and the answer is said out loud */
+function wifiTry(s) {
+  wifi.soon.set(s, Date.now() + 60000); wifi.fails.delete(s); wifi.why.delete(s); wifi.whyS.delete(s); wifi.denied.delete(s); wifi.tried.delete(wifi.addrs.get(s)); wifi.ask.add(s);
+  wfSay("กำลังลองต่อ " + (st.nameOf(s) || s.slice(-6)) + " ... (ไม่เกิน 20 วินาที)");
+  wifiNext(); wifiAllDraw();
+}
 function wifiWhy(s, e, ms) {
   // "refused" comes back at once: the device is on the network but its port is closed. No answer takes seconds: it is not on the network
   const m = String(e && e.message), w = m === "NEEDS_ALLOW" ? "" : m === "NO_BRIDGE" ? (ms < 1500 ? "เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด · เสียบสายเพิ่มใหม่ที่ ＋ เพิ่มเครื่อง" : "คอมนี้ไปไม่ถึงเครื่อง (Wi-Fi ที่เครื่องหลับ/หลุด หรือ IP เปลี่ยน)") : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่เครื่องไม่ตอบ (อาจมีคอมอื่นใช้อยู่ รุ่น 95W ต่อได้ทีละคอม)" : m;
+  const nm = st.nameOf(s) || s.slice(-6), asked = wifi.ask.delete(s);
+  if (w) wifi.whyS.set(s, m === "NO_BRIDGE" ? (ms < 1500 ? "พอร์ตปิด · เสียบสายเพิ่มใหม่" : "ไปไม่ถึงเครื่อง · เช็ก Wi-Fi") : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่ไม่ตอบ" : m);
+  if (w && asked) { wifi.why.set(s, w); return wfSay(nm + ": ยังต่อไม่ได้ · " + w, true); }
   if (!w || wifi.why.get(s) === w) return;
   wifi.why.set(s, w); log((st.nameOf(s) || s.slice(-6)) + ": ต่อไร้สายยังไม่ได้ · " + w + " · จะลองใหม่ให้เอง");
 }
@@ -4105,7 +4114,7 @@ async function wifiOpen(s, a) {
     // on the list = connected; reading its details and counting files goes on by itself
     const add = addDevice(d); add.catch(() => {});
     await Promise.race([add, limit, (async () => { while (!over && !devices.has(d.serial)) await sleep(200); })()]);
-    wifi.why.delete(s); wifi.soon.delete(s);
+    wifi.why.delete(s); wifi.whyS.delete(s); wifi.ask.delete(s); wifi.soon.delete(s);
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
   } catch (e) {
     if (!d) wifi.fails.set(s, (wifi.fails.get(s) || 0) + 1);
@@ -4437,6 +4446,7 @@ function wfStateOf(r) {
   const d = devices.get(r.serial);
   if (d && !d.closed) return d.via === "wifi" ? ["wifi", "Wi-Fi ต่ออยู่"] : ["usb", wifi.addrs.has(r.serial) ? "เสียบสายอยู่ · อยู่ในระบบไร้สาย" : "USB ต่ออยู่"];
   if (wifi.released.has(r.serial)) return ["off", "พักโหมด Wi-Fi (ใช้สาย USB)"];
+  if (wifi.ask.has(r.serial)) return ["found", "กำลังลองต่อ ..."];
   const l = wifi.lost.get(r.serial);
   if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
   // added with the cable a moment ago, not reached over the air yet: that is not "dropped"
@@ -4471,11 +4481,11 @@ function wifiAllDraw() {
   $("wfTb").replaceChildren(...(shown.length ? shown.map((x) => el("tr", { class: x.k + (wifi.selMode && x.r && wifi.sel.has(x.r.serial) ? " sel" : ""), onclick: () => { if (wifi.selMode && canSel(x)) { if (wifi.sel.has(x.r.serial)) wifi.sel.delete(x.r.serial); else wifi.sel.add(x.r.serial); wifiDraw(true); wifiAllDraw(); } } },
     wifi.selMode ? el("td", { class: "wfck", text: !canSel(x) ? "—" : wifi.sel.has(x.r.serial) ? "☑" : "☐", title: canSel(x) ? "เลือก/เอาออก" : "เลือกไม่ได้ (ไม่ได้ต่อ Wi-Fi อยู่)" }) : null,
     el("td", {}, el("b", { text: x.name }), el("div", { class: "sub", text: x.r ? [x.r.model, x.r.serial].filter(Boolean).join(" · ") : "" })),
-    el("td", {}, el("span", { class: "wst " + x.k, text: x.t })),
+    el("td", {}, el("span", { class: "wst " + x.k, text: x.t }), (x.k === "lost" || x.k === "found") && x.r && wifi.whyS.has(x.r.serial) ? el("div", { class: "sub", text: wifi.whyS.get(x.r.serial) }) : null),
     el("td", { text: x.addr || "-" }),
     el("td", { text: x.seen ? fmtTime(x.seen) : "-" }),
     el("td", {}, x.r && x.r.apBssid ? el("div", { class: "wfwh" }, el("span", { text: wfWhere(x.r) }), el("button", { class: "wfpin", text: "📍", title: "ดูบนแผนที่ Tracker", onclick: () => wifiLocate([x.r.serial]) })) : el("span", { class: "sub", text: "ยังไม่รู้ตำแหน่ง" })),
-    el("td", {}, x.net && x.net.state === "device" ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.net.serial) }) : x.r ? monBtn(x.r.serial) : null))) :
+    el("td", {}, x.net && x.net.state === "device" ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.net.serial) }) : null, (x.k === "lost" || x.k === "found") && x.r && !wifi.ask.has(x.r.serial) && wifi.direct && wifi.addrs.has(x.r.serial) ? el("button", { class: "wftry", text: "🔄 ลองต่อเลย", onclick: (e) => { e.stopPropagation(); wifiTry(x.r.serial); } }) : null, x.r && !(x.net && x.net.state === "device") ? monBtn(x.r.serial) : null))) :
     [el("tr", {}, el("td", { colspan: "7", class: "wnote", text: all2.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน" }))]));
 }
 function wifiView(v) {
@@ -4753,7 +4763,7 @@ const actions = {
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },
-  wifiRefresh: () => { cloudAt = 0; wifi.tried.clear(); wifiLoad(true); },
+  wifiRefresh: () => { cloudAt = 0; wifi.tried.clear(); wifi.fails.clear(); wifi.why.clear(); wifiLoad(true); },
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
   wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
   wifiWhere: () => wifiLocate(wifi.sel.size ? [...wifi.sel] : wifiDevs().map((d) => d.serial)),

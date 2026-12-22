@@ -932,6 +932,8 @@ await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools
 await page.waitForTimeout(700);
 ok((await page.evaluate(() => window.__stopped || 0)) === stopped0, "leaving the page: nothing to let go, adb is not touched");
 ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"]')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')), "cable page: the device works as before and the notice is gone");
+// "search" makes the page look at once instead of at its next 6 s round (pressed again in case a round was just running)
+const look = async () => { for (let i = 0; i < 3; i++) { await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("ค้นหาเครื่อง")).click()); await page.waitForTimeout(500); } };
 // one device that hangs while connecting must not keep another from coming back
 await page.evaluate(() => {
   window.__hub.fast = true; window.__direct["10.0.0.21:5555"] = "HANG"; window.__direct["10.0.0.23:5555"] = "WIFISERIAL002";
@@ -946,15 +948,22 @@ await page.evaluate(() => {
 });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)', { timeout: 15000 }).catch(() => null)), "a device that hangs while connecting does not keep the others away");
 // the program does not answer in time (busy line): nothing changes, and it is not called the old one
-await page.evaluate(() => { window.__hub0 = window.__hub; window.__hub = "late"; }); await page.waitForTimeout(7500);
+await page.evaluate(() => { window.__hub0 = window.__hub; window.__hub = "late"; }); await look();
 ok(await page.isHidden("#wfOldBridge"), "a late answer from the program is not taken for the old program");
 // the program is closed or fails to answer: this computer had the new one, so adb must not start calling the devices (they would ask "Allow")
-await page.evaluate(() => { window.__hub = null; window.__connected = ""; }); await page.waitForTimeout(7000);
+await page.evaluate(() => { window.__hub = null; window.__connected = ""; }); await look();
 ok(await page.isHidden("#wfOldBridge") && !(await page.evaluate(() => window.__connected)), "the new program stops answering: never back to adb");
-await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; }); await page.waitForTimeout(6500);
+await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; }); await look();
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
 ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 8000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");
+// the list says why, and "try now" answers at once
+await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); });
+await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /พอร์ตปิด/.test(r.textContent) && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
+await page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); r && r.querySelector(".wftry") && r.querySelector(".wftry").click(); });
+ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
+if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-try.png" });
+await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);

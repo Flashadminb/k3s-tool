@@ -362,11 +362,12 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     try {
       const r = await fetch(url + "/api/mon/report", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
       const j = await r.json().catch(() => ({}));
+      // devices added on any computer: their addresses come back with the answer (to a computer standing by as well)
+      for (const [a, s] of Array.isArray(j.addrs) ? j.addrs.slice(0, 1000) : []) if (addrOk(a) && !mem.addrs[a]) mem.addrs[a] = [String(s), Date.now()];
+      if (r.status === 409) return once("⏸ คอมสำรอง: มีคอมอื่นเก็บประวัติอยู่ · ถ้าคอมนั้นปิด เครื่องนี้จะเก็บต่อให้เอง");
       if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
       for (const [s, n] of cut) devs.get(s).tr.splice(0, n);
       for (const [s, t] of lists) if ((j.took || []).includes(s)) devs.get(s).pkSent = t;
-      // devices added on any computer: their addresses come back with the answer
-      for (const [a, s] of Array.isArray(j.addrs) ? j.addrs.slice(0, 1000) : []) if (addrOk(a) && !mem.addrs[a]) mem.addrs[a] = [String(s), Date.now()];
       if (!readMs && j.read >= 15 && j.read <= 120 && j.read * 1000 !== every) { every = j.read * 1000; clearInterval(tRead); tRead = setInterval(readAll, every); }
       once("📡 ส่งประวัติแล้ว · ต่ออยู่ " + [...devs.values()].filter((d) => d.up).length + " จาก " + devs.size + " เครื่อง");
     } catch (e) { once("ส่งประวัติไม่สำเร็จ: " + e.message + " (จะลองใหม่เอง)"); }

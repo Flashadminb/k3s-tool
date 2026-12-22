@@ -4045,7 +4045,7 @@ function trkRegDraw() {
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
-const wifi = { ask: new Set(), whyS: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { again: new Set(), ask: new Set(), whyS: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4109,7 +4109,7 @@ async function wifiOpen(s, a) {
     const open = adb.openDirect(a); open.then((x) => { if (over) x.close(); }, () => {});
     wifi.calls++;
     try { d = await Promise.race([open, limit]); } finally { wifi.calls--; }
-    wifi.fails.delete(s); setTimeout(wifiNext, 0);      // the line is free: the next device
+    wifi.fails.delete(s); wifi.again.delete(s); setTimeout(wifiNext, 0);      // the line is free: the next device
     wifi.denied.delete(s); wifi.miss.clear(); st.updateRegistry(d.serial, { wifiAddr: a, wifiAddrAt: Date.now() });
     // on the list = connected; reading its details and counting files goes on by itself
     const add = addDevice(d); add.catch(() => {});
@@ -4118,6 +4118,8 @@ async function wifiOpen(s, a) {
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
   } catch (e) {
     if (!d) wifi.fails.set(s, (wifi.fails.get(s) || 0) + 1);
+    // it took the call but said nothing: probably still in a session that broke off. The bridge clears that with the next call, so call again now, once
+    if (!d && wifi.clear && /TIMEOUT|UNPLUGGED/.test(e.message) && !wifi.again.has(s)) { wifi.again.add(s); wifi.tried.delete(a); } else wifi.again.delete(s);
     wifiWhy(s, e, Date.now() - t0);
     if (d && devices.get(d.serial) !== d) { Promise.resolve(d.close()).catch(() => {}); }
     if (e.message !== "NEEDS_ALLOW") wifi.miss.set(s, Date.now());
@@ -4198,7 +4200,7 @@ async function wifiLoad(autoConnect) {
   try {
     const h = await bridgeSync();
     // undefined = no answer in time: nothing has changed, and it is certainly no reason to call it the old bridge
-    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); 
+    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); 
       // this computer has had the new program: never go back to adb, which signs with this computer's own key and makes every device ask "Allow"
       wifi.up = wifi.direct || (!st.load("bridgeV2", false) && await adb.bridgeUp());
       if (wifi.direct) { st.save("bridgeV2", true); adbLeftover(); }
@@ -4316,7 +4318,7 @@ function wifiDraw(force) {
   pill.className = "wpill " + (wifi.up === null ? "wn" : wifi.up ? "ok" : "bd");
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfSetup").hidden = !wifi.setupOpen;
-  $("wfUpd").hidden = !(wifi.up && wifi.direct && !wifi.fast);
+  $("wfUpd").hidden = !(wifi.up && wifi.direct && !wifi.clear);
   $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
   wifiGate();
   $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";

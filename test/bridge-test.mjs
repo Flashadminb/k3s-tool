@@ -6,7 +6,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { build } from "esbuild";
 import { fakeAdbd } from "./fake-adbd.mjs";
-import { startBridge, newHub } from "../tools/adb-bridge.mjs";
+import { startBridge, newHub, dialDev } from "../tools/adb-bridge.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 let fails = 0;
@@ -119,6 +119,14 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   ok(w.v === 2 && w.fast === true && w.again === 2 && w.hello < 1500 && w.open < 1500, "4 devices that are away do not hold up the hello (" + Math.round(w.hello) + " ms) nor another device (" + Math.round(w.open) + " ms)");
   ok(w.dead.every((x) => x === "NO_BRIDGE"), "and each is reported as not reached " + JSON.stringify(w.dead));
   slow.close();
+  // a device that takes the call but stays silent is called again from the port of the session it may still believe in
+  {
+    let from = [], mute = false; const one = net.createServer((s) => { from.push(s.remotePort); s.on("error", () => {}); s.on("data", () => {}); if (!mute) s.write("HI"); }), at = "127.0.0.1:" + await listen(one);
+    const nap = (ms) => new Promise((r) => setTimeout(r, ms)), talk = async () => { const t = await dialDev(at); t.on("data", () => {}); await nap(120); t.resetAndDestroy(); await nap(80); };
+    await talk(); await talk(); mute = true; await talk(); mute = false; await talk(); await talk();
+    ok(from[0] !== from[1] && ![from[0], from[1]].includes(from[2]) && from[3] === from[0] && from[4] === from[1] && !from.slice(0, 5).includes(from[5]), "a silent device: the old sessions are cleared from their own ports, then calls are normal again " + JSON.stringify(from.map((x) => from.indexOf(x))));
+    one.close();
+  }
   // the page goes away without a goodbye, or while the bridge is still dialling: the device must not stay taken
   {
     let held = 0; const one = net.createServer((s) => { held++; s.on("error", () => {}); s.on("data", () => {}); s.on("close", () => held--); }), po = await listen(one);

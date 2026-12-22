@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -121,12 +121,37 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
 }
 
 /* ---------- straight to a device: the adb protocol itself, signed with the hub's shared key ---------- */
-function dialDev(addr, ms = 6000) {
+// When the Wi-Fi drops in the middle of a session, the device can miss our goodbye and go on believing it is in that session.
+// A 95W then takes calls but answers nobody, until USB debugging is switched off and on. Calling again from the same local port
+// makes both systems notice the dead session and drop it (RFC 793, half-open connections), so nobody has to touch the device
+const past = new Map();      // address -> { ports: local ports of sessions that ended, mute: the last call got no answer at all }
+export async function dialDev(addr, ms = 6000) {
+  const p = past.get(addr);
+  if (p && p.mute) for (const port of [...p.ports]) {
+    try {
+      const t = await dialFrom(addr, Math.min(ms, 4000), port); p.ports.delete(port);
+      if (!p.ports.size) { p.mute = false; return t; }
+      t.destroy();
+    } catch (e) { if (e.code !== "EADDRINUSE") p.ports.delete(port); }      // in use: Windows still holds the port, next time
+  }
+  return dialFrom(addr, ms);
+}
+function dialFrom(addr, ms, localPort) {
   return new Promise((ok, bad) => {
-    const [host, port] = addr.split(":"), t = net.connect(+port, host);
+    const [host, port] = addr.split(":"), t = net.connect({ port: +port, host, localPort });
     const no = (e) => { clearTimeout(tm); t.destroy(); bad(e); }, tm = setTimeout(() => no(new Error("TIMEOUT")), ms);
     t.once("error", no);
-    t.once("connect", () => { clearTimeout(tm); t.off("error", no); t.on("error", () => {}); t.setNoDelay(true); t.setKeepAlive(true, 20000); ok(t); });
+    t.once("connect", () => {
+      clearTimeout(tm); t.off("error", no); t.on("error", () => {}); t.setNoDelay(true); t.setKeepAlive(true, 20000);
+      const mine = t.localPort;
+      t.once("close", () => {
+        if (!past.has(addr)) past.set(addr, { ports: new Set(), mute: false });
+        const p = past.get(addr);
+        if (!t.bytesRead) { p.mute = true; return; }
+        p.mute = false; p.ports.delete(mine); p.ports.add(mine); if (p.ports.size > 3) p.ports.delete([...p.ports][0]);
+      });
+      ok(t);
+    });
   });
 }
 function keyOf(k) { try { return crypto.createPrivateKey({ key: Buffer.from(String(k), "base64url"), format: "der", type: "pkcs8" }); } catch (e) { return null; } }

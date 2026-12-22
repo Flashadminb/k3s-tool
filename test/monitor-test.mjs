@@ -7,9 +7,21 @@ import crypto from "node:crypto";
 import { startMonitor, parseRead, newHub } from "../tools/adb-bridge.mjs";
 import { fakeAdbd } from "./fake-adbd.mjs";
 import { diagnose, CAUSES } from "../src/diag.js";
+import { readWhy, whyText, WHY_CMD } from "../src/dropwhy.js";
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
+/* why a device dropped, from its own log (invented lines in Android's format) */
+{
+  const pw = (sl, wk) => `mWakefulness=Awake\nmLastWakeTime=900000 (${wk} ms ago)\nmLastSleepTime=800000 (${sl} ms ago)`, con = "12-22 14:00:00.000 I/wpa_supplicant( 900): wlan0: CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed";
+  const cut = "12-22 15:14:10.100 I/wpa_supplicant( 900): wlan0: CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=3 locally_generated=1", first = "12-22 13:00:00.000 D/x( 1): y";
+  const say = (o) => ["12-22 15:16:00", o.up || "90000.1 1.0", o.pw || pw(300000, 5000), o.first || first, o.ev || "", o.ev2 || ""].join("\n@@\n"), at = 60000;
+  const a = readWhy(say({ ev: con + "\n" + cut }), at), b = readWhy(say({ ev: con, pw: pw(300000, 200000) }), at), c = readWhy(say({ ev: con, first: "12-22 15:15:30.000 D/x( 1): y" }), at), d = readWhy(say({ up: "30.5 1.0", ev: cut }), at);
+  ok(a.k === "wifi" && a.n === 1 && a.own && a.reason === "3" && a.screen === "off" && /หลุดจริง 1 ครั้ง · เครื่องตัดเอง \(รหัส 3\) · ตอนนั้นจอดับ/.test(whyText(a)), "the device's own log: its Wi-Fi broke off, by itself, screen off");
+  ok(b.k === "path" && b.screen === "on" && c.k === "none" && d.k === "boot", "Wi-Fi stayed up = the way in between; a log too short says so; a restart is a restart " + [b.k, b.screen, c.k, d.k]);
+  ok(readWhy(say({ ev: con + "\n" + cut.replace("15:14", "15:01") }), at).k === "path" && readWhy(say({ ev2: "rec[3]: time=12-22 15:15:20.000 what=NETWORK_DISCONNECTION_EVENT" }), at).k === "wifi" && readWhy("", at).k === "none", "an older break does not count; the other place it is written counts; nothing readable = unknown");
+  ok(!/settings put|svc |pm |setprop|rm /.test(WHY_CMD), "asking why only reads");
+}
 const until = async (f, ms = 8000) => { const e = Date.now() + ms; while (Date.now() < e) { if (f()) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
 
 /* ---------- 1) rules ---------- */

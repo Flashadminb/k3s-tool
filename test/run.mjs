@@ -964,6 +964,13 @@ await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some
 await page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); r && r.querySelector(".wftry") && r.querySelector(".wftry").click(); });
 ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-try.png" });
+// taken out of the list (asks first), and put back
+const rowOf = (t, b) => page.waitForFunction(([t, b]) => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); return !!r && r.textContent.includes(t) && r.textContent.includes(b); }, [t, b], { timeout: 6000 }).then(() => true, () => false);
+const outBtn = () => page.evaluate(() => [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")).querySelector(".wfout").click());
+await outBtn(); await page.waitForSelector("#dlg:not([hidden])", { timeout: 5000 }); const outAsk = await page.textContent("#dlgText"); await page.click("#dlgOk");
+ok(/ประวัติไม่ถูกลบ/.test(outAsk) && await rowOf("เอาออกแล้ว", "เอากลับ"), "a lost device can be taken out of the wireless list, after asking");
+if (process.env.SHOT_OUT) await page.screenshot({ path: process.env.SHOT_OUT });
+await outBtn(); ok(await rowOf("กำลังต่อไร้สาย", "เอาออก"), "and put back with one press");
 await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");

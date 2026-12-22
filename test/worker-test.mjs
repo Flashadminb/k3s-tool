@@ -311,6 +311,16 @@ try {
     ok(ow && ow.up === 0 && ow.nm === "Area 02" && ow.e === "ref" && ["lost", "flap"].includes(ow.st), "a wireless device this watcher never reached is listed as gone, with the reason");
     ok((await req("/api/mon?serial=OLDWIFI1", { method: "DELETE", cookie: owner })).status === 200, "the owner drops it");
     await send(all4().slice(0, 3)); ok(!(await one("OLDWIFI1")), "and it does not come back by itself");
+    // taken out of the wireless list only: not watched, history kept, an old address cannot bring it back, adding it again does
+    const oldAt = Date.now() - 60000, w1 = { serial: "OUTW1", name: "Out 1", model: "K3S", wifiAddr: "10.0.0.8:5555" }, inW = [...all4().slice(0, 3), { ...all4()[0], s: "OUTW1", ip: "10.0.0.8:5555" }];
+    await post("/api/devices", { ...w1, wifiAddrAt: oldAt }, nokC); await send(inW); const had = (await req("/api/mon/hist?serial=OUTW1", { cookie: owner })).j.l.length;
+    ok((await req("/api/mon?keep=1&serial=OUTW1", { method: "DELETE", cookie: nokC })).status === 403 && (await req("/api/mon?keep=1&serial=NOPE1", { method: "DELETE", cookie: owner })).status === 404 && !!(await one("OUTW1")), "only the owner takes a device out of the wireless list");
+    ok((await req("/api/mon?keep=1&serial=OUTW1", { method: "DELETE", cookie: owner })).status === 200, "the owner takes it out, connected or not");
+    await post("/api/devices", { ...w1, wifiAddrAt: oldAt }, nokC); await send(inW);
+    ok(!(await one("OUTW1")) && !(await req("/api/devices", { cookie: owner })).j.find((x) => x.serial === "OUTW1").wifi_addr, "the watcher and another computer's old address do not bring it back");
+    ok(had > 0 && (await req("/api/mon/hist?serial=OUTW1", { cookie: owner })).j.l.length === had, "its history is still there");
+    await post("/api/devices", { ...w1, wifiAddrAt: Date.now() + 1000 }, nokC); await send(all4().slice(0, 3)); await send(inW);
+    ok(!!(await one("OUTW1")), "added again: watched again"); await send(all4().slice(0, 3)); await req("/api/mon?serial=OUTW1", { method: "DELETE", cookie: owner });
     // 150 devices at once, as in the hub
     r = await send([...all4().slice(0, 3), ...Array.from({ length: 147 }, (_, i) => dev("BULK" + i))]);
     ok(r.status === 200 && (await mon()).devs.length === 150, "150 devices in one report");

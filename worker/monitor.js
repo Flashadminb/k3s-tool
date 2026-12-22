@@ -197,6 +197,9 @@ export async function monReport(req, env, body, json, now = Date.now()) {
   if (st.by && id !== st.by && now - (st.at || 0) < OTHER_MS && !(pc === main && st.pc !== main && Array.isArray(body.d) && body.d.some((x) => x && x.up)))
     return json({ error: "มีตัวกลางอีกเครื่องส่งข้อมูลอยู่", addrs: await wifiAddrs(env) }, 409);
   st.by = id; st.pc = pc;
+  // taken out of the wireless list by the owner: not watched, until it is added again (its address is back, see below)
+  const off = st.off || {}, keepIn = (l, f) => (Array.isArray(l) ? l.filter((x) => x && !off[f(x)]) : l);
+  if (Object.keys(off).length) body = { ...body, d: keepIn(body.d, (x) => x.s), x: keepIn(body.x, (x) => x[0]) };
   const evs = applyReport(st, body, cfg, now);
   let used = 1;
   // app lists: only the ones that changed are sent, a few per report
@@ -246,6 +249,7 @@ export async function monReport(req, env, body, json, now = Date.now()) {
   // in the wireless system, but this watcher has never reached it: it would be missing from every list, so it is named as gone
   const wd = await wifiDevs(env), far = new Map((Array.isArray(body.x) ? body.x : []).slice(0, 500).filter(Array.isArray));
   st.miss = wd.filter((r) => !st.d[r.s]).slice(0, 300).map((r) => { const e = far.get(r.s); return { s: r.s, n: r.n || "", m: r.m || "", t: r.t || now, e: ["ref", "key", "off"].includes(e) ? e : "" }; });
+  for (const r of wd) if (off[r.s]) delete off[r.s];
   await env.DB.batch([...q, put(env, "state", st)]);
   // devices added to the wireless system on any computer
   return json({ ok: true, read: cfg.read, took, addrs: wd.map((r) => [r.a, r.s]) });
@@ -348,6 +352,14 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
   if (p === "/api/mon" && m === "DELETE") {
     // a device that is no longer used: only one that is not connected (a connected one would come straight back)
     const s = url.searchParams.get("serial") || "", { st } = await loadAll(env);
+    if (url.searchParams.get("keep")) {      // only out of the wireless list: its history stays, adding it again brings it back
+      if (!(await env.DB.prepare("SELECT 1 x FROM devices WHERE serial=?").bind(s).first())) return bad("ไม่พบเครื่อง", 404);
+      delete st.d[s]; st.miss = (st.miss || []).filter((x) => x.s !== s); st.off = { ...(st.off || {}), [s]: now };
+      // wifi_at = now: a computer that still has the old address cannot put it back
+      await env.DB.batch([env.DB.prepare("UPDATE devices SET wifi_addr=NULL, wifi_at=? WHERE serial=?").bind(now, s), put(env, "state", st)]);
+      await logAct("เอาออกจากระบบไร้สาย · " + s);
+      return json({ ok: true });
+    }
     if (!st.d[s] && !(st.miss || []).some((x) => x.s === s)) return bad("ไม่พบเครื่อง", 404);
     if (st.d[s] && st.d[s].up) return bad("เครื่องนี้ยังต่ออยู่ ลบออกไม่ได้");
     const S = supaOf(env);

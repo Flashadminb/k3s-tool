@@ -188,6 +188,7 @@ async function drops() {
       list("น่าจะเพราะอะไร", Object.entries(g.by).map(([k, n]) => row(n, CAUSES[k][0], CAUSES[k][1]))),
       list("เครื่องที่หลุดบ่อย", g.devs.slice(0, 10).map((d) => row(d.n, nm(d.s), "ส่วนใหญ่: " + CAUSES[d.top][0]))),
       list("AP ที่หลุดบ่อย", g.aps.slice(0, 8).map(([a, n]) => row(n, apName(a)))),
+      list("เครื่องบอกเอง (เฉพาะที่คอมนี้เห็น)", Object.entries(X.dropNotes().reduce((a, x) => ((a[x.why] = (a[x.why] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]).map(([t, n]) => row(n, t))),
       el("div", { class: "mrow" }, el("button", { id: "monDiagFile", text: "⬇ โหลดไฟล์อาการ (ส่งให้ Claude วิเคราะห์)", onclick: () => X.download(diagFile(g, nm), "idata-drops-" + new Date(r.now).toLocaleDateString("sv") + ".csv", "text/csv") })),
       el("div", { class: "tnote", text: "ในไฟล์มีชื่อเครื่อง เลขเครื่อง และ AP · ไม่มีรหัสผ่านหรือกุญแจ" }));
   } catch (e) { fill(box, el("div", { class: "tnote", text: "โหลดไม่ได้: " + e.message })); }
@@ -197,7 +198,9 @@ async function drops() {
 function diagFile(g, nm) {
   const q = (v) => { const t = String(v ?? ""); return '"' + (typeof v !== "number" && /^[=+\-@\t\r]/.test(t) ? "'" : "") + t.replace(/"/g, '""') + '"'; };
   return "\ufeff" + [["time", "device", "serial", "gone_min", "back", "cause", "ap_before", "ap_after", "rssi", "battery", "charging", "app", "link", "reach"],
-    ...g.drops.map((d) => [new Date(d.at).toLocaleString("sv"), nm(d.s), d.s, Math.round(d.ms / 6000) / 10, d.back ? 1 : 0, d.why, d.a ? apName(d.a) : "", d.a2 ? apName(d.a2) : "", d.r, d.b, d.c, d.g, d.y, d.e])].map((r) => r.map(q).join(",")).join("\r\n");
+    ...g.drops.map((d) => [new Date(d.at).toLocaleString("sv"), nm(d.s), d.s, Math.round(d.ms / 6000) / 10, d.back ? 1 : 0, d.why, d.a ? apName(d.a) : "", d.a2 ? apName(d.a2) : "", d.r, d.b, d.c, d.g, d.y, d.e]),
+    [], ["back_at", "device", "serial", "gone_min", "device_says", "screen", "wifi_cuts", "reason", "own", "others_dropped", "raw"],
+    ...X.dropNotes().map((x) => [new Date(x.t).toLocaleString("sv"), nm(x.s), x.s, Math.round(x.ms / 6000) / 10, x.k, x.screen, x.n, x.reason, x.own ? 1 : 0, x.many, x.raw])].map((r) => r.map(q).join(",")).join("\r\n");
 }
 
 /* ---------- owner's actions ---------- */

@@ -3237,21 +3237,27 @@ function renderProfTable() {
    ===================================================================== */
 /* ---------- Device register: this computer's list plus the hub-wide one on the server ---------- */
 let cloudDevs = [], cloudAt = 0;
-const cloudPush = new Map();
-// every change to a device record goes to the server too (a few seconds later, once per device)
+const cloudPush = new Map(), cloudSent = new Map();
+// every change to a device record goes to the server too (a few seconds later, once per device). Only a real change: a page left
+// open reads its devices every minute, and ten such computers would use up the free daily writes (then even the login stops)
 st.onRegistry((serial) => {
   if (auth.me.role === "local") return;
   clearTimeout(cloudPush.get(serial));
   cloudPush.set(serial, setTimeout(() => {
     cloudPush.delete(serial);
     const r = st.registry()[serial] || {}, d = devices.get(serial);
-    auth.apiPost("/api/devices", { serial, name: st.nameOf(serial) || r.name || "", model: r.model, android: r.android, battery: r.battery,
-      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, wifiMac: r.wifiMac, wifiMacUsed: r.wifiMacUsed, macSeenAt: r.macSeenAt, wifiAddr: r.wifiAddr, wifiAddrAt: r.wifiAddrAt, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null })
-      .then(() => { cloudAt = 0; if (!$("tab-records").hidden) renderRegistry(); }).catch(() => {});
+    const body = { serial, name: st.nameOf(serial) || r.name || "", model: r.model, android: r.android, battery: r.battery,
+      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, wifiMac: r.wifiMac, wifiMacUsed: r.wifiMacUsed, macSeenAt: r.macSeenAt, wifiAddr: r.wifiAddr, wifiAddrAt: r.wifiAddrAt, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null };
+    const sig = JSON.stringify({ ...body, macSeenAt: 0, wifiAddrAt: 0 }), was = cloudSent.get(serial), c = cloudDevs.find((x) => x.serial === serial);
+    const moved = c && was && r.wifiAddr && c.wifi_addr !== r.wifiAddr && (r.wifiAddrAt || 0) > Math.max(c.wifi_at || 0, was.t);
+    if (was && was.sig === sig && !moved && Date.now() - was.t < 12 * 3600e3) return;
+    cloudSent.set(serial, { sig, t: Date.now() });
+    auth.apiPost("/api/devices", body)
+      .then(() => { cloudAt = 0; if (!$("tab-records").hidden) renderRegistry(); }).catch(() => cloudSent.delete(serial));
   }, 2500));
 });
-async function loadCloudDevs() {
-  if (auth.me.role === "local" || Date.now() - cloudAt < 10000) return;
+async function loadCloudDevs(age = 10000) {
+  if (auth.me.role === "local" || Date.now() - cloudAt < age) return;
   cloudAt = Date.now();
   try { cloudDevs = await auth.apiGet("/api/devices"); } catch (e) { cloudAt = 0; }
 }
@@ -4066,7 +4072,7 @@ async function bridgeSync(give) {
 }
 setInterval(() => { if (st.load("bridgeSeen", false) && auth.me.role !== "local" && !document.body.classList.contains("mode-wifi")) bridgeSync().catch(() => {}); }, 60000);
 async function wifiLoadDirect(autoConnect) {
-  await loadCloudDevs();
+  await loadCloudDevs(120000);      // runs every 6 s: a device added on another computer shows within 2 minutes, or at once with "search"
   wifiKnown();
   wifi.list = [...wifi.denied].filter((s) => wifi.addrs.has(s) && !devices.has(s)).map((s) => ({ serial: wifi.addrs.get(s), state: "unauthorized", model: st.nameOf(s) || s.slice(-6) }));
   if (!autoConnect || wifi.opening) return;
@@ -4658,7 +4664,7 @@ const actions = {
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },
-  wifiRefresh: () => wifiLoad(true),
+  wifiRefresh: () => { cloudAt = 0; wifi.tried.clear(); wifiLoad(true); },
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
   wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
   wifiWhere: () => wifiLocate(wifi.sel.size ? [...wifi.sel] : wifiDevs().map((d) => d.serial)),

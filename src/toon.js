@@ -126,7 +126,7 @@ const KX = 1.2;     // the floor is this much wider than the drawing: more room 
 // the strips of the drawing that hold the office are stretched to a useful size, the rest gives a little: [across, down]
 const strip = (a, len, all, want) => { const more = Math.max(0, want - len); return (v) => ((v < a ? v : v < a + len ? a + (v - a) * (len + more) / len : v + more) / (all + more) - .5) * all * .1; };
 let warp = [strip(0, 1, 462, 0), strip(0, 1, 346, 0)];
-const w2 = (x, y) => [warp[0](x) * KX, warp[1](y)];
+const w2 = (x, y) => [warp[0](x) * KX * 1.035, warp[1](y) * 1.05];
 const PASTEL = ["#ffe2a8", "#cfe8c9", "#ffd0bd", "#c6e3f3", "#e3d3f3", "#d2ecdd", "#ffdcc0", "#cddcf7", "#f9d3dc", "#dff0cf", "#e6dcf2", "#f7e3b0", "#cde9e6", "#f4d6c2"];
 const MAT = { x: -28.2, y: 20.4, w: 19, h: 4.6 };     // a small raft in front of the hub: devices whose place is not known
 // the drawing the hub started with; while a zone still has this shape, animals walk along its aisles
@@ -138,14 +138,23 @@ const crate = (x, z, s = 1, c = "#d9a05b") => [box(c, [.95 * s, .75 * s, .85 * s
 const plant = (x, z) => [cyl("#f4f1ea", .34, .26, .55, [x, .42, z]), ball("#59a95b", [.5, .62, .5], [x, 1.15, z]), ball("#79c46e", [.34, .4, .34], [x + .22, 1.45, z + .12])];
 const rack = (x, z, w) => [...[-1, 1].flatMap((s) => [-.35, .35].map((d) => box("#3f7fc0", [.1, 2, .1], [x + s * w / 2, 1.1, z + d]))), ...[.55, 1.3, 2].map((y) => box("#f2a33c", [w, .1, .85], [x, y, z])), ...[.6, 1.35].flatMap((y) => Array.from({ length: Math.floor(w / .85) }, (_, i) => sr() < .82 ? box(["#d9a05b", "#c98a45", "#e4b06e", "#e8c48f"][Math.floor(sr(0, 4))], [.62, sr(.35, .58), .6], [x - w / 2 + .5 + i * .85, y + .26, z]) : null).filter(Boolean))];
 const desk = (x, z) => [box("#f7ead3", [1.5, .1, .8], [x, .95, z]), ...[-1, 1].map((s) => box("#c9b28d", [.1, .8, .7], [x + s * .65, .55, z])), box("#2c3a49", [.75, .5, .06], [x, 1.4, z - .15]), box("#6fe6dc", [.65, .4, .03], [x, 1.4, z - .11]), box("#e9edf1", [.55, .04, .2], [x, 1.02, z + .18])];
-/** the hub itself: a floating slab, open on every side. Nothing outside it: the page's own space shows around it */
-function shell() {
-  const g = [box("#e3e6f3", [49, .7, 37.6], [0, -.35, 0], null, .3), box("#39406e", [49.6, 1.5, 38.2], [0, -1.35, 0], null, .4), box("#272c52", [46.5, 1.4, 35], [0, -2.6, 0], null, .5)];
-  // rocks under the slab, seen below its front edge
-  for (let i = 0; i < 26; i++) { const x = -21.5 + i * 1.72; g.push(col(new T.IcosahedronGeometry(1, 0), i % 3 ? "#2b3059" : "#3c4478", { s: [sr(1, 2.1), sr(1, 2.6), sr(1, 1.8)], r: [sr(0, 3), sr(0, 3), 0], p: [x, -3.3 - sr(0, .8), 16.4 + sr(-1, .5)] })); }
+/** the hub itself: a thin floating plan, open on every side. Nothing outside it: the page's own space shows around it */
+function shell() { return [box("#e3e6f3", [49, .5, 37.6], [0, -.25, 0], null, .2), box("#39406e", [49.4, .7, 38], [0, -.8, 0], null, .3)]; }
+const rim = () => join(box("#5ff0e2", [49.5, .14, .1], [0, -.6, 19.02], null, .04), box("#5ff0e2", [.1, .14, 38], [24.74, -.6, 0], null, .04));
+/** the zones of the drawing grow into the empty floor around them, never into each other: room for more devices */
+function grow(Z) {
+  for (let pass = 0; pass < 2; pass++) for (const z of Z) for (const [p, l, q, m, end] of [["x", "w", "y", "h", 462], ["y", "h", "x", "w", 346]]) {
+    const near = Z.filter((o) => o !== z && o[q] < z[q] + z[m] && z[q] < o[q] + o[m]), lo = Math.max(-2, ...near.filter((o) => o[p] + o[l] <= z[p] + 1).map((o) => o[p] + o[l] + 4)), hi = Math.min(end + 2, ...near.filter((o) => o[p] >= z[p] + z[l] - 1).map((o) => o[p] - 4));
+    const a = Math.max(0, Math.min(7, (z[p] - lo) / (lo < 0 ? 1 : 2))), b = Math.max(0, Math.min(7, (hi - z[p] - z[l]) / (hi > end ? 1 : 2))); z[p] -= a; z[l] += a + b;
+  }
+}
+/** the guard post (zone 10): its own small island outside the hub, with a hut, a barrier and a bridge over to the hub */
+function guard(x0, z0, x1, z1) {
+  const x = (x0 + x1) / 2, y = (z0 + z1) / 2, w = x1 - x0, h = z1 - z0, hx = x0 + 1.5, hz = z0 + 1.4, g = [box("#e3e6f3", [w + .8, .5, h + .8], [x, -.25, y], null, .2), box("#39406e", [w + 1, .7, h + 1], [x, -.8, y], null, .3), box("#c9cee6", [3, .3, 1.8], [x1 + 1, -.12, y + 1.2], null, .1)];
+  g.push(box("#f7f4ee", [2, 1.1, 1.7], [hx, .7, hz], null, .08), box("#8fd6f2", [1.9, .8, 1.6], [hx, 1.6, hz], null, .05), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box("#f7f4ee", [.16, .9, .16], [hx + a * .92, 1.6, hz + b * .77])), box("#2f6fd6", [2.6, .3, 2.3], [hx, 2.15, hz], null, .12), ball("#ff4d5e", [.17, .2, .17], [hx, 2.42, hz]));
+  g.push(box("#ffc928", [.35, 1, .35], [x1 - .35, .6, y + 2.3], null, .06), ...[0, 1, 2, 3, 4].map((i) => box(i % 2 ? "#ffffff" : "#ff4d5e", [.14, .16, .5], [x1 - .35, 1, y + 1.95 - i * .5], null, .03)));
   return g;
 }
-const rim = () => join(box("#5ff0e2", [49.75, .16, .1], [0, -.95, 19.12], null, .04), box("#5ff0e2", [.1, .16, 38.2], [24.84, -.95, 0], null, .04));
 /** the office is a rest place: a room to vanish into, a floor to sleep on, chargers with a queue, and a stage beside the bin */
 function denOf(z) {
   const [x0, z0] = w2(z.x, z.y), [x1, z1] = w2(z.x + z.w, z.y + z.h), sx = (x1 - x0) / 12.2, sy = (z1 - z0) / 7.8, at = (u, v) => [x0 + u * sx, z0 + v * sy];
@@ -167,7 +176,7 @@ function room(z, i) {
   const g = [box("#ffffff", [w, .2, h], [x, .05, y], null, .1), box(PASTEL[i % 14], [Math.max(.2, w - .28), .2, Math.max(.2, h - .28)], [x, .075, y], null, .09)], put = (...l) => g.push(...l.flat());
   if (w < 2.4 || h < 2.4) return g;
   if (z.office) put(office(z));
-  else if (n === 10) put(plant(x0 + .55, z0 + .6));
+  else if (z.guard) put(guard(x0, z0, x1, z1));
   else if (n === 2) { put(box("#59636e", [w - 2, .35, 1], [x, .75, y - .7], null, .15), box("#39424c", [w - 2.2, .05, .7], [x, .94, y - .7])); for (let k = 0; k < 6; k++) put(box("#aab3bd", [.12, .5, .8], [x0 + 1.8 + k * (w - 3.6) / 5, .38, y - .7])); }
   else if (n === 8) { put(desk(x - 4.2, z0 + 1.7), desk(x - 1.4, z0 + 1.7), desk(x + 1.4, z0 + 1.7), desk(x + 4.2, z0 + 1.7), box("#2c3a49", [7.4, 2.1, .16], [x, 2.05, z0 + .4]), box("#123c4a", [7.1, 1.8, .05], [x, 2.05, z0 + .5]), plant(x0 + .6, z0 + 9), plant(x0 + w - .6, z0 + 9)); for (let k = 0; k < 12; k++) put(box(k % 4 === 1 ? "#ffc93c" : "#5fe6d8", [.32, .3 + sr(0, .95), .04], [x - 3 + k * .54, 1.75, z0 + .54], null, .02)); }
   else if (n === 3) put(box("#f08a6c", [3.4, .5, 1.1], [x, .45, z0 + .95], null, .2), box("#e5785a", [3.4, 1, .35], [x, .8, z0 + .5], null, .15), box("#f7ead3", [1.5, .12, .8], [x, .55, z0 + 2.2]), cyl("#c9b28d", .1, .1, .4, [x, .35, z0 + 2.2]), plant(x0 + .7, z0 + .8), plant(x0 + w - .7, z0 + .8));
@@ -177,8 +186,9 @@ function room(z, i) {
   return g;
 }
 const pole = ([x, y]) => [cyl("#ffffff", .07, .09, 2.5, [x, 1.35, y]), cyl("#dfe6ec", .3, .36, .14, [x, .2, y]), box("#ffffff", [.85, .28, .5], [x, 2.65, y], null, .13), ball("#35c9ba", .07, [x, 2.65, y + .27]), ...[-1, 1].map((s) => cyl("#ffffff", .035, .035, .5, [x + s * .28, 2.98, y], [0, 0, -s * .25]))];
-const truckG = () => join(box("#f7f4ee", [2.7, 2.3, .15], [0, 1.6, 4.3]), ...[-1, 1].map((s) => box("#f7f4ee", [.12, 1.1, 4.4], [s * 1.3, 1, 2.1])), box("#d8d2c4", [2.7, .2, 4.4], [0, .4, 2.1]), box("#ffc928", [2.6, 1.9, 1.7], [0, 1.1, 5.4], null, .35), box("#8fd6f2", [2.2, .8, .1], [0, 1.45, 6.25]), ...[-1, 1].flatMap((s) => [1, 5.2].map((z) => cyl("#2e353d", .45, .45, .35, [s * 1.2, .1, z], [0, 0, PI / 2]))));
-const SEAT = [[-.6, 1.1], [.6, 1.1], [0, 2.7]];
+// only the back of the truck: the open bed with its riders
+const truckG = () => join(box("#ffc928", [2.9, 1.7, .3], [0, 1.2, 3.7], null, .1), ...[-1, 1].map((s) => box("#f7f4ee", [.14, 1, 3.7], [s * 1.35, .95, 1.8])), box("#d8d2c4", [2.8, .2, 3.7], [0, .4, 1.8]), ...[-1, 1].map((s) => cyl("#2e353d", .45, .45, .35, [s * 1.2, .1, 1.5], [0, 0, PI / 2])));
+const SEAT = [[-.6, .9], [.6, .9], [0, 2.4]];
 
 const coatOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 6; };
 const modelOf = (m) => { m = String(m || "").toUpperCase(); return /Q9/.test(m) ? "Q9" : /95W/.test(m) ? "95W" : /CT48/.test(m) ? "CT48" : "K3S"; };
@@ -203,7 +213,7 @@ export function start(host, cb) {
   const mat = new T.Mesh(join(box("#d9dcf0", [MAT.w, .5, MAT.h], [MAT.x + MAT.w / 2, -.77, MAT.y + MAT.h / 2], null, .2), box("#39406e", [MAT.w - 1, 1, MAT.h - 1], [MAT.x + MAT.w / 2, -1.4, MAT.y + MAT.h / 2], null, .4), box("#c3b8f5", [MAT.w - .6, .06, MAT.h - .6], [MAT.x + MAT.w / 2, -.51, MAT.y + MAT.h / 2], null, .02)), stat); mat.receiveShadow = true; mat.visible = false; scene.add(mat);
   const matEl = tag("zn", "ไม่รู้โซน");
   // a device that got lost sits in the truck on the side of the hub where it was last seen
-  const tg = truckG(), trucks = [...[-6, 4, 14, 23.5].map((x) => ["ล่าง", x, 19.4, 0]), ...[-22, -11, 0, 11, 22].map((x) => ["บน", x, -19.4, PI]), ...[-12, 0, 12].flatMap((z) => [["ซ้าย", -29.8, z, -PI / 2], ["ขวา", 29.8, z, PI / 2]])].map(([side, x, z, r]) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, z); m.rotation.y = r; m.visible = false; m.userData = { side, x, z, r, load: [] }; scene.add(m); return m; });
+  const tg = truckG(), trucks = [...[-6, 4, 14, 23.5].map((x) => ["ล่าง", x, 19.4, 0]), ...[-22, -11, 0, 11, 22].map((x) => ["บน", x, -19.4, PI]), ...[-13, -3, 14].map((z) => ["ซ้าย", -29.8, z, -PI / 2]), ...[-12, 0, 12].map((z) => ["ขวา", 29.8, z, PI / 2])].map(([side, x, z, r]) => { const m = new T.Mesh(tg, stat); m.position.set(x, -.35, z); m.rotation.y = r; m.visible = false; m.userData = { side, x, z, r, load: [] }; scene.add(m); return m; });
   const bin = new T.Mesh(G.bin, stat); bin.scale.setScalar(1.25); bin.visible = false; scene.add(bin);
   const denEl = tag("den"), pods = tag("den s", "ที่ชาร์จ"), wait = tag("den s", "รอลบ"); let den = null;
   const belt = Array.from({ length: 5 }, (_, i) => { const m = new T.Mesh(join(crate(0, 0, .62, ["#d9a05b", "#e4b06e", "#c98a45"][i % 3])), stat); scene.add(m); return m; });
@@ -213,9 +223,11 @@ export function start(host, cb) {
     const of = zones.find((z) => z.office && z.w > 0 && z.h > 0); warp = of ? [strip(of.x * 4.62, of.w * 4.62, 462, 160), strip(of.y * 3.46, of.h * 3.46, 346, 105)] : [strip(0, 1, 462, 0), strip(0, 1, 346, 0)];
     Z.forEach((z) => z.el.remove()); AP.forEach((a) => a.el.remove()); if (hub) { scene.remove(hub); hub.geometry.dispose(); }
     Z = zones.map((z) => { const o = { n: z.n, name: z.name, door: z.door, office: z.office, x: z.x * 4.62, y: z.y * 3.46, w: z.w * 4.62, h: z.h * 3.46 }, b = BASE[z.n - 1]; o.base = !!b && Math.abs(b[0] - o.x) + Math.abs(b[1] - o.y) + Math.abs(b[2] - o.w) + Math.abs(b[3] - o.h) < 6; o.el = tag("zn", String(z.n)); return o; });
-    const old = AP; AP = new Map();
+    // the guard post stands outside the hub, level with its place on the drawing; its old spot goes to the zones around it
+    const gp = Z.find((z) => z.n === 10 && !z.office && z.x + z.w / 2 < 90); if (gp) { Object.assign(gp, { guard: true, x: -72, y: gp.y + gp.h / 2 - 28, w: 54, h: 56 }); gp.el.textContent = "10 ป้อมยาม"; gp.el.style.fontSize = "13px"; }
+    grow(Z.filter((z) => !z.guard)); const old = AP; AP = new Map();
     for (const a of aps) {
-      const z = Z.find((x) => x.n === a.zone); if (!z) continue; const n = aps.filter((x) => x.zone === a.zone).length, tall = z.h > z.w * 1.2, [x, y] = w2(a.x * 4.62, a.y * 3.46), H0 = w2(0, z.y + z.h)[1] - w2(0, z.y)[1];
+      const z = Z.find((x) => x.n === a.zone); if (!z) continue; const n = aps.filter((x) => x.zone === a.zone).length, tall = z.h > z.w * 1.2, [x, y] = z.guard ? w2(z.x + z.w * .62, z.y + z.h * .5) : w2(a.x * 4.62, a.y * 3.46), H0 = w2(0, z.y + z.h)[1] - w2(0, z.y)[1];
       AP.set(a.name, { name: a.name, z, p: [x, a.own ? y : y - Math.min(H0 * .22 / (tall ? n : 1), 1.3)], hw: Math.max(.4, (w2(z.x + z.w, 0)[0] - w2(z.x, 0)[0]) / 2 / (tall ? 1 : n) - .8), hh: Math.max(.4, H0 / 2 / (tall ? n : 1) - .6), el: tag("ap no", a.name), n: 0 });
     }
     const oz = Z.find((z) => z.office); den = oz ? denOf(oz) : null; if (den) bin.position.set(den.bin[0], .17, den.bin[1]);
@@ -289,12 +301,12 @@ export function start(host, cb) {
   }
 
   /* camera, labels, clicks */
-  const cam = new T.PerspectiveCamera(20, 1, 1, 400), view = { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0, up: 1 }, aim = { ...view }, v3 = new T.Vector3(), rings = [], gems = [], ring0 = new T.Mesh(G.ring, FX.pick); ring0.renderOrder = 3;
+  const cam = new T.PerspectiveCamera(12, 1, 1, 700), view = { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0, up: 1 }, aim = { ...view }, v3 = new T.Vector3(), rings = [], gems = [], ring0 = new T.Mesh(G.ring, FX.pick); ring0.renderOrder = 3;
   let W = 1, H = 1, sel = new Set(), hot = "", hover = "", found = null, show = "bad", saver = false, fresh = true;
-  const place = () => { cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] += view.ox; cam.projectionMatrix.elements[9] += view.oy; const far = view.far / view.s, dir = v3.set(-.05, view.up, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
+  const place = () => { cam.updateProjectionMatrix(); cam.projectionMatrix.elements[8] += view.ox; cam.projectionMatrix.elements[9] += view.oy; const far = view.far / view.s, dir = v3.set(0, view.up, 1).normalize(); cam.position.set(view.x + dir.x * far, dir.y * far, view.z + dir.z * far); cam.lookAt(view.x, .5, view.z); cam.updateMatrixWorld(); };
   /** distance, shift and tilt that make the hub (with the raft or trucks when they are there) fill the picture both ways */
   function fit() {
-    const pts = [[-24.8, 3, -18.9], [24.8, 3, -18.9], [-24.8, 1, 19], [-24.8, -3.6, 19], [24.8, -3.6, 19], [24.8, 0, -19.2]].map(([x, ...p]) => [x * KX, ...p]); if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { const u = x.userData; if (u.load.length) pts.push([u.x + Math.sin(u.r) * 8, u.side === "ล่าง" ? -.8 : 2, u.z + Math.cos(u.r) * 8]); });
+    const pts = [[-24.8, 3, -18.9], [24.8, 3, -18.9], [-24.8, 1, 19], [-24.8, -1.2, 19], [24.8, -1.2, 19]].map(([x, ...p]) => [x * KX, ...p]); for (const z of Z) if (z.guard) { const [a, b] = w2(z.x, z.y), c = w2(0, z.y + z.h)[1]; pts.push([a - .6, 2.4, b], [a - .6, -1.2, c + .5]); } if (mat.visible) pts.push([MAT.x, -1.6, MAT.y + MAT.h], [MAT.x + MAT.w, -1.6, MAT.y + MAT.h]); trucks.forEach((x) => { const u = x.userData; if (u.load.length) pts.push([u.x + Math.sin(u.r) * 4.6, u.side === "ล่าง" ? -.8 : 2, u.z + Math.cos(u.r) * 4.6]); });
     const keep = { ...view }; Object.assign(view, { x: 0, z: 0, s: 1, far: 100, ox: 0, oy: 0, up: 1 }); let a, b, c, d;
     for (let i = 0; i < 14; i++) { place(); a = c = 9; b = d = -9; for (const p of pts) { v3.set(...p).project(cam); a = Math.min(a, v3.x); b = Math.max(b, v3.x); c = Math.min(c, v3.y); d = Math.max(d, v3.y); } const fw = (b - a) / 1.97, fh = (d - c) / (2 - 36 / H); view.far *= Math.max(fw, fh); if (i < 11) view.up = Math.min(1.9, Math.max(.7, view.up * (fw / fh) ** .8)); }
     const r = { x: 0, z: 0, s: 1, far: view.far, ox: (a + b) / 2, oy: (c + d) / 2, up: view.up }; Object.assign(view, keep); return r;
@@ -305,8 +317,8 @@ export function start(host, cb) {
     const nar = W < 640, used = [];
     const free = (x, y, w, h) => !used.some((u) => Math.abs(u[0] - x) < (u[2] + w) / 2 && Math.abs(u[1] - y) < (u[3] + h) / 2);
     // must: a marked device moves its name a little aside instead of losing it
-    const put = (e, x, y, on, w, h, must) => { if (must) y = Math.max(y, h + 6); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > h + 2 && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
-    for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + .75, .2, y - .15), true); }
+    const put = (e, x, y, on, w, h, must) => { if (must) y = Math.max(y, h + 6); if (w > 90 && x > 10 && x < W - 10) x = Math.min(W - w / 2 - 8, Math.max(w / 2 + 8, x)); let ok = on && x > 10 && x < W - 10 && y > 14 && y < H - 2; if (ok && w) { const o = (must ? [[0, 0], [0, -38], [-w * .8, 12], [w * .8, 12], [-w, -26], [w, -26]] : [[0, 0]]).find(([a, b]) => y + b > h + 2 && free(x + a, y + b, w, h)); ok = !!o; if (ok) { x += o[0]; y += o[1]; used.push([x, y, w, h]); } } if (!ok) { if (e.on !== 0) { e.on = 0; e.style.opacity = 0; e.style.pointerEvents = "none"; } return; } if (e.on !== 1) { e.on = 1; e.style.opacity = 1; e.style.pointerEvents = ""; } e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; };
+    for (const z of Z) { const [x, y] = w2(z.x, z.y + z.h); put(z.el, ...scr(x + (z.guard ? 2.4 : .75), .2, y - .15), true); }
     put(matEl, ...scr(MAT.x + 2.4, -.4, MAT.y + MAT.h - .2), mat.visible);
     if (den) { const at = (e, p, h, w) => put(e, ...scr(p[0], h, p[1]), !nar || view.s > 1.4, w, 22); at(denEl, den.roof, 3.2 * den.k, 150); at(pods, den.chg(1.5, 4), 2.6 * den.k, 0); at(wait, [den.full(1, 3)[0], den.full(1, 3)[1] + 1], .1, 0); }
     const l = [...D.values()], top = (d) => (sel.has(d.r.s) ? 4 : 0) + (d.r.s === hover ? 3 : 0) + (d.r.s === hot ? 8 : 0) + (d.r.g === "bad" ? 1 : 0);
@@ -348,13 +360,13 @@ export function start(host, cb) {
     trucks.forEach((x, i) => { x.visible = x.userData.load.length > 0; const u = x.userData, o = still ? 0 : .7 - .7 * Math.cos(t * .5 + i); x.position.set(u.x + Math.sin(u.r) * o, -.35 + (still ? 0 : Math.sin(t * .9 + i) * .16), u.z + Math.cos(u.r) * o); });
     for (const d of D.values()) step(d, t, dt);
     if (belt[0].visible) belt.forEach((b, i) => { const [x, y] = w2(46 + ((t * .06 + i / 5) % 1) * 118, 82.5); b.position.set(x, .82, y); });
-    const one = sel.size === 1 && D.get([...sel][0]); const all = fit(); Object.assign(aim, all, one ? { x: one.pos[0], z: one.pos[1] - .3, s: Math.max(1.6, Math.min(2.6, 2.4 * all.far / 100)), ox: 0, oy: 0 } : {}); if (fresh) { fresh = false; Object.assign(view, aim); } for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
+    const one = sel.size === 1 && D.get([...sel][0]); const all = fit(); Object.assign(aim, all, one ? { x: one.pos[0], z: one.pos[1] - .3, s: Math.max(1.6, Math.min(2.6, 2.4 * all.far / 168)), ox: 0, oy: 0 } : {}); if (fresh) { fresh = false; Object.assign(view, aim); } for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
     const mark = [...D.values()].filter((d) => sel.has(d.r.s) || (found && found.has(d.r.s)) || d.r.s === hover || d.r.s === hot); while (rings.length < mark.length) { const r = ring0.clone(); rings.push(r); const g = new T.Mesh(GEM, GEMS.ok); g.renderOrder = 6; gems.push(g); scene.add(r, g); }
     rings.forEach((r, i) => { const d = mark[i]; r.visible = !!d && !d.inside; if (d) { r.position.set(d.pos[0], d.c.root.position.y + .16, d.pos[1]); r.scale.setScalar(d.sz * (1.15 + Math.sin(t * 5) * .08)); } });
     // the diamond keeps a readable size on the screen however far the camera is, and drops in when the turn comes to this device
     for (const d of D.values()) d.gem = 0;
     gems.forEach((g, i) => {
-      const d = mark[i]; g.visible = !!d; if (!d) return; const now = d.r.s === hot || d.r.s === hover, p = d.c.root.position, y = p.y + tall(d) + .1, unit = H / (2 * Math.tan(PI / 18) * cam.position.distanceTo(v3.set(p.x, y, p.z)));
+      const d = mark[i]; g.visible = !!d; if (!d) return; const now = d.r.s === hot || d.r.s === hover, p = d.c.root.position, y = p.y + tall(d) + .1, unit = H / (2 * Math.tan(PI / 30) * cam.position.distanceTo(v3.set(p.x, y, p.z)));
       if (now && !d.was) d.at = t; d.was = now; const a = still ? 1 : Math.min(1, (t - (d.at ?? -9)) / .35), px = now ? 46 : 28, k = px / unit, bob = still ? 0 : (1 - a) * (1 - a) * 1.6 + (now ? Math.abs(Math.sin(t * 3.2)) * .16 * k : 0);
       g.material = GEMS[d.r.g] || GEMS.ok; g.scale.setScalar(k); g.position.set(p.x, y + bob, p.z); g.rotation.y = still ? 0 : t * 2.2; d.gem = px + 8;
     });

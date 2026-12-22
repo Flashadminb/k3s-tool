@@ -919,6 +919,20 @@ await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools
 await page.waitForTimeout(700);
 ok((await page.evaluate(() => window.__stopped || 0)) === stopped0, "leaving the page: nothing to let go, adb is not touched");
 ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"]')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')), "cable page: the device works as before and the notice is gone");
+// one device that hangs while connecting must not keep another from coming back
+await page.evaluate(() => {
+  window.__direct["10.0.0.21:5555"] = "HANG"; window.__direct["10.0.0.23:5555"] = "WIFISERIAL002";
+  const k = Object.keys(localStorage).find((x) => { try { return JSON.parse(localStorage[x]).TESTSERIAL001; } catch (e) { return false; } }), r = JSON.parse(localStorage[k]);
+  r.WHANG1 = { model: "K3S", wifiAddr: "10.0.0.21:5555", wifiAddrAt: Date.now() }; r.WIFISERIAL002 = { ...(r.WIFISERIAL002 || {}), model: "K3S", wifiAddr: "", wifiAddrAt: 1 }; localStorage[k] = JSON.stringify(r);
+  document.querySelector("#modeSw button[data-mode=wifi]").click();
+});
+await page.waitForTimeout(7000);
+await page.evaluate(() => {
+  const k = Object.keys(localStorage).find((x) => { try { return JSON.parse(localStorage[x]).TESTSERIAL001; } catch (e) { return false; } }), r = JSON.parse(localStorage[k]);
+  r.WIFISERIAL002 = { ...r.WIFISERIAL002, wifiAddr: "10.0.0.23:5555", wifiAddrAt: Date.now() }; localStorage[k] = JSON.stringify(r);
+});
+ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)', { timeout: 15000 }).catch(() => null)), "a device that hangs while connecting does not keep the others away");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));

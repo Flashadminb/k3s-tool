@@ -276,14 +276,14 @@ export async function openDirect(addr) {
     if (++rounds > 1) throw new Error("NEEDS_ALLOW");
     if (sharedKeys.length) for (const b of sharedKeys) yield { buffer: b, name: "IDATA-TOOLS-HUB" }; else yield* webStore.iterateKeys();
   } };
-  let tm;
+  let tm; const late = new Promise((r, bad) => { tm = setTimeout(() => bad(new Error("TIMEOUT")), 12000); }); late.catch(() => {});
   try {
     const transport = await Promise.race([
       AdbDaemonTransport.authenticate({ serial: addr, connection: { readable: c.readable.pipeThrough(new StructDeserializeStream(AdbPacket)), writable: out.writable }, credentialStore: keys }),
-      c.closed.then(() => { throw new Error("UNPLUGGED"); }), new Promise((r, bad) => { tm = setTimeout(() => bad(new Error("TIMEOUT")), 12000); })]);
+      c.closed.then(() => { throw new Error("UNPLUGGED"); }), late]);
     const dev = new Device(new Adb(transport), addr);
     dev.via = "wifi"; dev.addr = addr;
-    dev.serial = (await dev.sh("getprop ro.serialno")).out.trim() || addr;
+    dev.serial = (await Promise.race([dev.sh("getprop ro.serialno"), late])).out.trim() || addr;
     return dev;
   } catch (e) { c.close(); throw /NEEDS_ALLOW/.test(String(e && e.message)) ? new Error("NEEDS_ALLOW") : e; }
   finally { clearTimeout(tm); }

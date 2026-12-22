@@ -111,7 +111,7 @@ const TRK_INTERVAL = 180;              // seconds between heartbeats the app is 
 const TRK_HIST_DAYS = 14;              // history kept this long
 let schemaReady = null;
 // columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
-const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT"], trk: ["near TEXT", "live_until INTEGER"] };
+const ADDED = { devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT", "wifi_addr TEXT", "wifi_at INTEGER", "wifi_since INTEGER"], trk: ["near TEXT", "live_until INTEGER"] };
 async function addColumns(env) {
   for (const [t, cols] of Object.entries(ADDED)) {
     const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((r) => r.name));
@@ -422,7 +422,7 @@ async function api(req, env, url, s, body) {
     return json({ ok: true });
   }
   if (p === "/api/devices" && m === "GET")
-    return json(await many(env, "SELECT serial, name, model, android, battery, storage, flash, field_lock, hub_key, first_seen, last_seen, last_user, wifi_mac, wifi_mac_used, mac_seen_at, mac_hist FROM devices ORDER BY last_seen DESC LIMIT 1000"));
+    return json(await many(env, "SELECT serial, name, model, android, battery, storage, flash, field_lock, hub_key, first_seen, last_seen, last_user, wifi_mac, wifi_mac_used, mac_seen_at, mac_hist, wifi_addr, wifi_at, wifi_since FROM devices ORDER BY last_seen DESC LIMIT 1000"));
   if (p === "/api/devices" && m === "POST") {
     const serial = String(body.serial || "");
     if (!/^[\w.:-]{1,64}$/.test(serial)) return bad("รหัสเครื่องไม่ถูกต้อง");
@@ -443,14 +443,18 @@ async function api(req, env, url, s, body) {
       }
     } else wMac = wUsed = null;
     if (!wMac && !wUsed) seen = 0;
-    await exec(env, `INSERT INTO devices(serial,name,model,android,battery,storage,flash,field_lock,hub_key,first_seen,last_seen,last_user,last_ip,wifi_mac,wifi_mac_used,mac_seen_at,mac_hist) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    // in the wireless system: where the device is reached (own network only), and since when (the NEW mark)
+    const wAddr = /^(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.\d{1,3}){2,3}:55[5-8]\d$/.test(String(body.wifiAddr || "")) ? body.wifiAddr : null, wAt = wAddr ? Math.min(t, Number(body.wifiAddrAt) || 0) : 0;
+    await exec(env, `INSERT INTO devices(serial,name,model,android,battery,storage,flash,field_lock,hub_key,first_seen,last_seen,last_user,last_ip,wifi_mac,wifi_mac_used,mac_seen_at,mac_hist,wifi_addr,wifi_at,wifi_since) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(serial) DO UPDATE SET name=COALESCE(excluded.name,name), model=COALESCE(excluded.model,model), android=COALESCE(excluded.android,android),
       battery=COALESCE(excluded.battery,battery), storage=COALESCE(excluded.storage,storage), flash=COALESCE(excluded.flash,flash),
       field_lock=COALESCE(excluded.field_lock,field_lock), hub_key=COALESCE(excluded.hub_key,hub_key), last_seen=excluded.last_seen,
       last_user=excluded.last_user, last_ip=excluded.last_ip, wifi_mac=COALESCE(excluded.wifi_mac,wifi_mac), wifi_mac_used=COALESCE(excluded.wifi_mac_used,wifi_mac_used),
-      mac_seen_at=COALESCE(excluded.mac_seen_at,mac_seen_at), mac_hist=COALESCE(excluded.mac_hist,mac_hist)`,
+      mac_seen_at=COALESCE(excluded.mac_seen_at,mac_seen_at), mac_hist=COALESCE(excluded.mac_hist,mac_hist),
+      wifi_addr=CASE WHEN COALESCE(excluded.wifi_at,0)>COALESCE(wifi_at,0) THEN excluded.wifi_addr ELSE wifi_addr END,
+      wifi_at=MAX(COALESCE(excluded.wifi_at,0),COALESCE(wifi_at,0)), wifi_since=COALESCE(wifi_since,excluded.wifi_since)`,
       serial, clip(body.name, 60) || null, clip(body.model, 60) || null, clip(body.android, 20) || null, clip(body.battery, 40) || null,
-      clip(body.storage, 40) || null, clip(body.flash, 80) || null, clip(body.fieldLock, 40) || null, hub, t, t, s.username, ipOf(req), wMac, wUsed, seen || null, hist);
+      clip(body.storage, 40) || null, clip(body.flash, 80) || null, clip(body.fieldLock, 40) || null, hub, t, t, s.username, ipOf(req), wMac, wUsed, seen || null, hist, wAt ? wAddr : null, wAt || null, wAt || null);
     return json({ ok: true });
   }
   if (p === "/api/devices" && m === "DELETE") {

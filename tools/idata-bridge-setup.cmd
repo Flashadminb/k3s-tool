@@ -14,11 +14,13 @@ $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   if ([Net.WebRequest]::DefaultWebProxy) { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
-  if ($TOKEN.Length -lt 24 -or $MJS.Length -lt 100) { throw 'ไฟล์นี้ไม่สมบูรณ์ ให้โหลดใหม่จากหน้า Tracker > ประวัติเครื่อง' }
+  $second = $TOKEN -eq 'none'      # gives orders only: no history, no adb
+  if ((-not $second -and $TOKEN.Length -lt 24) -or $MJS.Length -lt 100) { throw 'ไฟล์นี้ไม่สมบูรณ์ ให้โหลดใหม่จากหน้า Tracker > ประวัติเครื่อง' }
   if (-not [Environment]::Is64BitOperatingSystem) { throw 'ต้องใช้ Windows 64 บิต' }
   $dir = Join-Path $env:LOCALAPPDATA 'iData-Bridge'
   Write-Host "ติดตั้งตัวกลาง iData ไว้ที่ $dir"
   [void][IO.Directory]::CreateDirectory($dir)
+  if ($second -and (Test-Path (Join-Path $dir 'adb-bridge.token'))) { throw 'คอมนี้ตั้งเป็นคอมหลักไว้แล้ว ให้ใช้ตัวติดตั้งของคอมหลัก (Tracker > ประวัติเครื่อง)' }
 
   while ($true) {
     $c = New-Object Net.Sockets.TcpClient; $busy = $false
@@ -38,7 +40,8 @@ try {
   }
 
   $need = 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll'
-  if (@($need | Where-Object { -not (Test-Path (Join-Path $dir $_)) }).Count -eq 0) { Write-Host '[2/3] adb มีแล้ว' }
+  if ($second) { Write-Host '[2/3] คอมรองไม่ต้องใช้ adb' }
+  elseif (@($need | Where-Object { -not (Test-Path (Join-Path $dir $_)) }).Count -eq 0) { Write-Host '[2/3] adb มีแล้ว' }
   else {
     Write-Host '[2/3] กำลังโหลด adb จาก Google...'
     $zip = Join-Path $dir 'platform-tools.zip'
@@ -52,7 +55,7 @@ try {
   Write-Host '[3/3] วางตัวกลาง...'
   [IO.File]::WriteAllBytes((Join-Path $dir 'adb-bridge.mjs'), [Convert]::FromBase64String($MJS))
   [IO.File]::WriteAllBytes((Join-Path $dir 'adb-bridge.cmd'), [Convert]::FromBase64String($CMD))
-  [IO.File]::WriteAllText((Join-Path $dir 'adb-bridge.token'), $TOKEN)
+  if (-not $second) { [IO.File]::WriteAllText((Join-Path $dir 'adb-bridge.token'), $TOKEN) }
 
   $run = Join-Path $dir 'adb-bridge.cmd'
   function Add-Link($folder) {
@@ -61,7 +64,7 @@ try {
   }
   Add-Link 'Desktop'
   Write-Host ''
-  $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y · เครื่องลอง = n) / Start with Windows? y/n'
+  $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (คอมหลัก = y · คอมรอง = n) / Start with Windows? y/n'
   $auto = Join-Path ([Environment]::GetFolderPath('Startup')) 'iData Bridge.lnk'
   if ($a -match '^\s*[yY]') { Add-Link 'Startup' } elseif (Test-Path $auto) { [IO.File]::Delete($auto) }
 
@@ -69,7 +72,7 @@ try {
   Write-Host ''
   Write-Host 'DONE · เสร็จแล้ว! หน้าต่างตัวกลางเปิดขึ้นมาแล้ว ให้เปิดค้างไว้' -ForegroundColor Green
   Write-Host 'ครั้งต่อไปเปิดจากไอคอน iData Bridge บนหน้าจอ'
-  Write-Host 'ลบไฟล์ติดตั้งนี้ได้เลย (มีรหัสลับอยู่ข้างใน ห้ามส่งต่อ)'
+  if ($second) { Write-Host 'ลบไฟล์ติดตั้งนี้ได้เลย' } else { Write-Host 'เปิดเว็บ IDATA TOOLS ที่คอมนี้แล้วล็อกอิน 1 ครั้ง / Log in to the web page on this PC once'; Write-Host 'ลบไฟล์ติดตั้งนี้ได้เลย (มีรหัสลับอยู่ข้างใน ห้ามส่งต่อ)' }
 } catch {
   Write-Host ''
   Write-Host "FAILED · ติดตั้งไม่สำเร็จ: $($_.Exception.Message)" -ForegroundColor Red

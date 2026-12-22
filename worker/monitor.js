@@ -26,8 +26,9 @@ export const MON_SCHEMA = [
 export const DAY_ROWS = 50000;      // rows this feature may write per day (UTC day, like the quota)
 export const DEV_EVENTS = 150;      // events kept per device per day (a device jumping between two APs all day)
 const SNAP_DAYS = 30, MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
+const JOBS = ["install", "del", "lock", "unlock", "work"], JOB_MS = 30 * MIN;   // a page closed half way never says "done"
 const OTHER_MS = 150e3;             // a second bridge is refused while the first one reported this recently
-const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/;
+const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/, IPF = /^\d{1,3}(\.\d{1,3}){3}:\d{4,5}$/;
 
 // [default, lowest, highest]
 const CFG = { lost: [5, 2, 240], silent: [5, 2, 60], low: [15, 5, 50], hot: [45, 35, 60], full: [10, 3, 50], read: [30, 15, 120], keep: [30, 7, 30] };
@@ -72,7 +73,8 @@ export function applyReport(st, body, cfg, now) {
     if (!s || !SERIAL.test(s) || seen.has(s)) continue;
     seen.add(s);
     let d = st.d[s];
-    if (!d) { if (!x.up) continue; d = st.d[s] = { i: st.next++, up: 1, t: now }; add(s, now, "new", {}); }
+    if (!d) { if (!x.up) continue; d = st.d[s] = { i: st.next++, up: 1, t: now, n: now }; add(s, now, "new", {}); }
+    if (IPF.test(x.ip || "")) d.ip = x.ip;
     if (x.m) d.m = String(x.m).trim().slice(0, 40);
     for (const [t, u] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) turn(s, d, !!u, when(t));
     turn(s, d, !!x.up, now);
@@ -127,7 +129,8 @@ const parse = (t, def) => { try { return JSON.parse(t) || def; } catch (e) { ret
 async function loadAll(env) {
   const m = new Map(((await env.DB.prepare("SELECT k, v FROM mon_state").all()).results || []).map((r) => [r.k, r.v]));
   const base = parse(m.get("base"), {});
-  return { st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
+  const jobs = [...m].filter(([k]) => k.startsWith("job:")).map(([k, v]) => ({ s: k.slice(4), ...parse(v, {}) }));
+  return { jobs, st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
 }
 const put = (env, k, v) => env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, JSON.stringify(v));
 /** the comparison runs inside the database: 150 long lists are too much for the Worker's 10 ms */
@@ -229,19 +232,22 @@ export async function monReport(req, env, body, json, now = Date.now()) {
   } else st.full = day;
   st.rows[1] += used;
   await env.DB.batch([...q, put(env, "state", st)]);
-  return json({ ok: true, read: cfg.read, took });
+  // devices added to the wireless system on any computer
+  const addrs = ((await env.DB.prepare("SELECT wifi_addr a, serial s FROM devices WHERE wifi_addr IS NOT NULL LIMIT 1000").all()).results || []).map((r) => [r.a, r.s]);
+  return json({ ok: true, read: cfg.read, took, addrs });
 }
 
 /** everything under /api/mon for logged-in people; null = not one of these */
 export async function monApi(env, url, m, body, who, json, bad, logAct, now = Date.now()) {
   const p = url.pathname;
   if (p === "/api/mon" && m === "GET") {
-    const { st, cfg, base } = await loadAll(env);
+    const { st, cfg, base, jobs } = await loadAll(env);
     const quiet = st.at ? now - st.at : 0, silent = !st.at || quiet > cfg.silent * MIN;
     return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
       store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
-      devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, a: d.a || null, r: d.r ?? null, g: d.g || null,
+      jobs: jobs.filter((j) => now - j.at < JOB_MS),
+      devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null,
         at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
   }
   if (p === "/api/mon/hist" && m === "GET") {
@@ -261,6 +267,13 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     const n = await env.DB.prepare("SELECT COUNT(*) n FROM mon_apps WHERE model=?").bind(model).first();
     const r = await env.DB.prepare("SELECT j.value p, COUNT(*) n, CASE WHEN COUNT(*)<=3 THEN group_concat(a.serial) END s FROM mon_apps a, json_each(a.v) j WHERE a.model=? GROUP BY j.value ORDER BY n, p LIMIT 2000").bind(model).all();
     return json({ total: n.n, apps: r.results || [], base: base.m[model] ? base.m[model].pk : null, allow: base.allow });
+  }
+  if (p === "/api/mon/job" && m === "POST") {
+    // what a page is doing to a device right now (the status centre shows it as a symbol): written at the start and at the end
+    const s = String(body.serial || ""), k = String(body.kind || "");
+    if (!SERIAL.test(s) || (k && !JOBS.includes(k))) return bad("ข้อมูลไม่ถูกต้อง");
+    await (k ? put(env, "job:" + s, { k, at: now, by: who.name }) : env.DB.prepare("DELETE FROM mon_state WHERE k=?").bind("job:" + s)).run();
+    return json({ ok: true });
   }
   if (!p.startsWith("/api/mon")) return null;
   if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);

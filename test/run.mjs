@@ -192,7 +192,7 @@ await page.click("button[data-tab=guide]");
 await page.click('.gmenu button[data-g="power"]');
 ok(await page.isVisible('.gpage[data-g="power"]') && !(await page.isVisible('.gpage[data-g="start"]')), "guide shows one topic at a time");
 ok((await page.textContent('.gpage[data-g="power"]')).includes("เปิดหน้าหลักของเครื่องคืนให้แล้ว"), "no-icons fix is in the guide");
-await page.click('.gpage[data-g="power"] a[data-g-go="start"]').catch(() => {});
+await page.click('.gpage[data-g="power"] a[data-g-go="start"]', { timeout: 1000 }).catch(() => {});
 await page.click('.gmenu button[data-g="start"]');
 await page.click("button[data-tab=data]");
 
@@ -813,8 +813,8 @@ ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && (await page.textCont
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length >= 1, null, { timeout: 30000 });
 ok(true, "back on the Wi-Fi page: the device connects again by itself");
-ok((await page.evaluate(() => window.__wport || 0)) >= 1 && (await page.textContent("#log")).includes("จำพอร์ต Wi-Fi แล้ว 10.0.0.9:5555"), "a USB device gets a fixed Wi-Fi port and its address is remembered");
-ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("Wi-Fi")')) && !(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-tag:has-text("เปิด Wi-Fi")')), "USB page: a device never reached over Wi-Fi shows the 'open Wi-Fi debug' tag, a Wi-Fi one does not");
+ok(!(await page.evaluate(() => window.__wport || 0)), "the cable page never adds a device to the wireless system by itself");
+ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')) && !(await page.$('.satw[data-serial="WIFISERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')), "USB page: a device not in the wireless system shows the notice");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length >= 1, null, { timeout: 30000 });
 await page.evaluate(() => document.querySelector('button[data-act=wifiWhere]').click());
@@ -831,6 +831,21 @@ await click("wifiViewAll");
 await page.click("#wfChips button:has-text('ทั้งหมด')");
 ok((await page.$$("#wfTb .wfpin")).length >= 1 && (await page.textContent("#wfTb")).includes("AA:BB:CC:00:00:07"), "all-devices view shows the last known place with a map pin");
 await click("wifiViewLive");
+
+console.log("Wireless with the hub's shared key: straight to the devices, added only from the Wi-Fi page");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
+await page.waitForTimeout(500);
+const stopped0 = await page.evaluate(() => { window.__hub = { mon: true, key: false }; window.__wopen = {}; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" }; return window.__stopped || 0; });
+await page.evaluate(() => [...document.querySelectorAll('.satw[data-serial="TESTSERIAL001"] .sat-tag.warn')].find((b) => b.textContent.includes("ยังไม่ได้ต่อ")).click());
+await page.waitForFunction(() => /ถอดสายได้/.test((document.querySelector("#wfAdd .wfam") || {}).textContent || ""), null, { timeout: 25000 });
+ok((await page.evaluate(() => window.__wport)) >= 1 && (await page.evaluate(() => window.__hub.given)) >= 1, "add: opens the port, tries it for real, then says the cable may be pulled; the bridge got the key");
+await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]', { timeout: 15000 });
+ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
+ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first");
+await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
+await page.waitForTimeout(700);
+ok((await page.evaluate(() => window.__stopped || 0)) === stopped0, "leaving the page: nothing to let go, adb is not touched");
+ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"]')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')), "cable page: the device works as before and the notice is gone");
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

@@ -237,6 +237,15 @@ async function oneFile() {
   } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
   btn.disabled = false;
 }
+/** the installer for a computer that only gives orders over Wi-Fi: no history, no token inside, so anybody logged in may take it */
+export async function secondPc() {
+  try {
+    const get = async (f) => { const r = await fetch("/wifi/" + f, { cache: "no-store" }); if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); };
+    const [tpl, mjs, cmd] = await Promise.all(["idata-bridge-setup.cmd", "adb-bridge.mjs", "adb-bridge.cmd"].map(get));
+    X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", "none"), "idata-bridge-setup-2.cmd", "application/octet-stream");
+    X.log("โหลดตัวติดตั้งคอมรองแล้ว · ดับเบิลคลิกไฟล์ที่คอมที่จะใช้");
+  } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
+}
 async function drawKeys() {
   const el = X.el, box = $("monKeys"); if (!box) return;
   let l; try { l = await X.auth.apiGet("/api/mon/key"); } catch (e) { return; }
@@ -266,7 +275,7 @@ function drawSetup() {
       step("3", "วางไฟล์ token ในโฟลเดอร์ platform-tools ข้างตัวกลาง และโหลดตัวกลางตัวใหม่ทับของเดิม: ", el("a", { href: "/wifi/adb-bridge.mjs", download: "", text: "adb-bridge.mjs" }), " · ", el("a", { href: "/wifi/adb-bridge.cmd", download: "", text: "adb-bridge.cmd" })),
       step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้")),
     step("+", "เก็บประวัติที่ Supabase: รัน scripts/supabase-history.sql ในโปรเจกต์ แล้วใส่ Secret 2 ตัวใน Cloudflare ที่เดียวกับข้อ 2: ", el("code", { text: "SUPA_URL" }), " (Project URL) และ ", el("code", { text: "SUPA_KEY" }), " (Secret key ห้ามส่งในแชต) · ไม่ใส่ = เก็บที่ Cloudflare"),
-    el("div", { class: "tnote", text: "⚠️ คอมนี้ใช้เว็บโหมดสาย USB / scrcpy ไม่ได้ เพราะตัวกลางจับสายไว้ · ใช้คอมเดียวพอ" }));
+    el("div", { class: "tnote", text: "เปิดเว็บและล็อกอินที่คอมนี้ 1 ครั้ง เพื่อให้ตัวกลางได้กุญแจกลาง · คอมรีสตาร์ต หน้าเว็บจะเปิดขึ้นมาเองให้ · ใช้คอมหลักเครื่องเดียวพอ" }));
   if (!data.at) fold.open = true;
   fill(box, fold); drawKeys();
 }

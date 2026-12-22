@@ -5,7 +5,8 @@ import net from "node:net";
 import http from "node:http";
 import crypto from "node:crypto";
 import { build } from "esbuild";
-import { startBridge } from "../tools/adb-bridge.mjs";
+import { fakeAdbd } from "./fake-adbd.mjs";
+import { startBridge, newHub } from "../tools/adb-bridge.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 let fails = 0;
@@ -73,6 +74,34 @@ ok(r.v === 0x29, "page: adb server version through the bridge (" + r.v + ")");
 ok(r.l.length === 2 && r.l[0] === "10.21.120.45:38211|device|K3S", "page: device list through the bridge " + JSON.stringify(r.l));
 ok(r.nb === "NO_BRIDGE", "page: no bridge gives NO_BRIDGE (" + r.nb + ")");
 ok(seen.includes("host:version"), "fake adb server saw the commands");
+
+// 3) the shared key: page -> bridge -> device, with the real page code and a device that really checks the signature
+{
+  const pair = () => crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), mine = pair(), other = pair(), b64 = (k) => k.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64url");
+  const big = "x".repeat(300000), sh = (c) => c.includes("getprop ro.serialno") ? "K3SREAL01\n" : c.includes("tcp.port") ? "5555\n" : c.includes("big") ? big : "";
+  const A = fakeAdbd({ trust: [mine.publicKey], shell: sh }), B = fakeAdbd({ trust: [other.publicKey], shell: sh }), pa = await listen(A.srv), pb = await listen(B.srv);
+  const hub = newHub(); hub.mon = true; let told = 0; hub.on = () => told++;
+  const b3 = await startBridge({ port: 0, adbPort: 1, quiet: true, hub, addrOk: () => true }), p3 = b3.address().port;
+  const strict = await startBridge({ port: 0, adbPort: 1, quiet: true, hub: newHub() }), p4 = strict.address().port;
+  const code = async (port) => (await build({ stdin: { contents: `import * as adb from "./src/adb.js"; window.adb = adb;`, resolveDir: process.cwd(), loader: "js" }, bundle: true, write: false, format: "iife" })).outputFiles[0].text.replaceAll("127.0.0.1:15037", "127.0.0.1:" + port);
+  await page.addScriptTag({ content: await code(p3) });
+  const x = await page.evaluate(async ([keys, a, b]) => {
+    adb.setSharedKeys(keys.map(adb.unb64u)); const out = { h0: await adb.bridgeHello(), h1: await adb.bridgeHello() };
+    const d = await adb.openDirect(a); out.s = d.serial; out.via = d.via; out.open = await adb.wifiPortOpen(d); out.big = (await d.sh("cat big")).out.length;
+    const d2 = await adb.openDirect(a); out.two = d2.serial; await d2.close(); out.still = (await d.sh("getprop ro.serialno")).out.trim(); await d.close();
+    try { await adb.openDirect(b); } catch (e) { out.deny = e.message; } try { await adb.openDirect("127.0.0.1:1"); } catch (e) { out.gone = e.message; } return out;
+  }, [[b64(mine)], "127.0.0.1:" + pa, "127.0.0.1:" + pb]);
+  ok(x.h0 && x.h0.mon && x.h1.key === true && hub.keys.length === 1 && told === 1, "the page hands the shared key to the always-on bridge once " + JSON.stringify([x.h0, x.h1]));
+  ok(x.s === "K3SREAL01" && x.via === "wifi" && x.open === true, "page: opens a device with the shared key, no Allow");
+  ok(x.big === 300000, "page: a large answer arrives whole (" + x.big + ")");
+  ok(x.two === "K3SREAL01" && x.still === "K3SREAL01", "two connections to one device at the same time do not disturb each other");
+  ok(x.deny === "NEEDS_ALLOW" && A.log.asked + B.log.asked === 0, "a device without the shared key: NEEDS_ALLOW, and nothing pops up on it (" + x.deny + ")");
+  ok(!!x.gone && x.gone !== "NEEDS_ALLOW", "a device that is away gives an error soon (" + x.gone + ")");
+  await page.addScriptTag({ content: await code(p4) });
+  const y = await page.evaluate(async (a) => { try { await adb.openDirect(a); return "opened"; } catch (e) { return e.message; } }, "127.0.0.1:" + pa);
+  ok(y !== "opened", "the real bridge refuses addresses that are not a device port in the hub's network (" + y + ")");
+  b3.close(); strict.close(); A.srv.close(); B.srv.close();
+}
 await br.close(); bridge.close(); fake.close(); web.close();
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

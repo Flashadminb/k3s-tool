@@ -3,7 +3,9 @@
 import net from "node:net";
 import http from "node:http";
 import { applyReport, applyOdd, statusOf, cleanCfg, DEV_EVENTS } from "../worker/monitor.js";
-import { startMonitor, parseRead } from "../tools/adb-bridge.mjs";
+import crypto from "node:crypto";
+import { startMonitor, parseRead, newHub } from "../tools/adb-bridge.mjs";
+import { fakeAdbd } from "./fake-adbd.mjs";
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
@@ -102,6 +104,37 @@ ok(woke >= 1 && got.slice(n1 + 1).length === 0 && mon.devs.get("S1").up, "adb st
 fake = net.createServer(serve); await listen(fake, adbPort);
 ok(await until(() => got.length > n1 + 2 && D("S1").up === 1 && D("S1").tr.length === 0, 9000), "adb back: carries on without a false drop");
 ok(commands.every((c) => /^shell:(getprop ro\.serialno|pm list packages$)/.test(c) && !/\b(rm|settings put|reboot|input|am |pm (un)?install|pm disable)/.test(c)), "only reading commands are ever sent to a device");
-mon.stop(); fake.close(); socks.forEach((s) => s.destroy()); site.close();
+mon.stop();
+
+/* ---------- 4) with the hub's shared key: straight to the devices, no adb ---------- */
+{
+  const pair = () => crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), good = pair(), other = pair();
+  const hub = newHub(), sh = (s) => (c) => (c.startsWith("pm list") ? ["a.b", "c.d", "e.f", "g.h", "i.j", "k.l"].map((x) => "package:" + x).join("\n") + "\n" : answer({ s }));
+  const A = fakeAdbd({ trust: [good.publicKey], shell: sh("D1") }), B = fakeAdbd({ trust: [other.publicKey], shell: sh("D2") }), C = fakeAdbd({ trust: [good.publicKey], shell: sh("D3") });
+  const pa = await listen(A.srv), pb = await listen(B.srv), pc = await listen(C.srv), at = (p) => "127.0.0.1:" + p;
+  let reports = [], opened = 0, killed = 0, listed = [[at(pa), "D1"], [at(pb), "D2"]];
+  const site2 = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { reports.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, took: [], addrs: listed })); }); }), sp = await listen(site2);
+  const adb = net.createServer((s) => { s.on("error", () => {}); s.on("data", (d) => { const c = d.toString().slice(4); if (c === "host:kill") { killed++; s.destroy(); } else if (c === "host:track-devices") s.write("OKAY0000"); else s.write("OKAY0000"); }); }), ap = await listen(adb);
+  const m = startMonitor({ url: "http://127.0.0.1:" + sp, token: "t".repeat(30), adbPort: ap, say: () => {}, reportMs: 80, graceMs: 200, readMs: 60, appsMs: 5000, dialMs: 100, hub, addrOk: () => true, open: () => opened++, startAdb: () => { woke += 100; } });
+  ok(hub.mon && await until(() => reports.length > 0), "before the key: works through adb as before");
+  const w0 = woke; hub.keys = [crypto.createPrivateKey(other.privateKey.export({ type: "pkcs8", format: "pem" })), good.privateKey]; hub.keys = [good.privateKey]; hub.on();
+  const L = (s) => { const x = reports[reports.length - 1]; return x && x.d.find((y) => y.s === s); };
+  ok(await until(() => L("D1") && L("D1").b === 80 && L("D1").ip === at(pa)), "with the key: reads the device straight, and says where it is reached");
+  ok(killed === 1 && woke === w0, "lets go of adb (the USB cable is free) and does not start it again");
+  ok(A.log.signed === 1 && B.log.signed === 0 && A.log.asked + B.log.asked === 0 && !L("D2"), "a device that does not know the shared key is left alone: no Allow window pops up");
+  listed.push([at(pc), "D3"]); ok(await until(() => L("D3") && L("D3").up), "a device added on another computer is picked up by itself");
+  A.log.live.forEach((s) => s.destroy()); await new Promise((r) => A.srv.close(r)); ok(await until(() => L("D1").up === 0), "a device that goes away is reported as gone");
+  await listen(A.srv, pa); ok(await until(() => L("D1").up === 1), "and found again when it is back");
+  ok([...A.log.cmds, ...C.log.cmds].every((c) => /^shell:(getprop ro\.serialno|pm list packages$)/.test(c)), "still only reading commands");
+  m.stop();
+  const f = "/tmp/idt-mon-" + process.pid + ".json"; (await import("node:fs")).writeFileSync(f, JSON.stringify({ direct: true, addrs: { [at(pa)]: ["D1", Date.now()] } }));
+  const n = reports.length, h2 = newHub(), m2 = startMonitor({ url: "http://127.0.0.1:" + sp, token: "t".repeat(30), adbPort: ap, file: f, say: () => {}, reportMs: 60, graceMs: 100, readMs: 60, dialMs: 60, hub: h2, addrOk: () => true, open: () => opened++, startAdb: () => { woke += 100; } });
+  await new Promise((r) => setTimeout(r, 400));
+  ok(reports.length === n && opened === 1 && woke === w0 && killed === 1, "computer restarted: waits for the key, opens the page once, sends nothing, does not fall back to adb");
+  h2.keys = [good.privateKey]; h2.on(); ok(await until(() => reports.length > n && L("D1")), "carries on once somebody is logged in");
+  ok(!(await import("node:fs")).readFileSync(f, "utf8").includes("PRIVATE") && !/key/i.test((await import("node:fs")).readFileSync(f, "utf8")), "the shared key is never written to disk");
+  m2.stop(); (await import("node:fs")).unlinkSync(f); A.srv.close(); B.srv.close(); C.srv.close(); site2.close(); adb.close(); [A, B, C].forEach((x) => x.log.live.forEach((s) => s.destroy()));
+}
+fake.close(); socks.forEach((s) => s.destroy()); site.close();
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

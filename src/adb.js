@@ -1,8 +1,8 @@
-import { Adb, AdbDaemonTransport, AdbServerClient } from "@yume-chan/adb";
-import { wsConnector } from "./wsconn.js";
+import { Adb, AdbDaemonTransport, AdbServerClient, AdbPacket, AdbPacketSerializeStream } from "@yume-chan/adb";
+import { wsConnector, BRIDGE_URL } from "./wsconn.js";
 import { AdbDaemonWebUsbDeviceManager } from "@yume-chan/adb-daemon-webusb";
 import AdbWebCredentialStore from "@yume-chan/adb-credential-web";
-import { ReadableStream, ConcatBufferStream, ConcatStringStream, TextDecoderStream } from "@yume-chan/stream-extra";
+import { ReadableStream, ConcatBufferStream, ConcatStringStream, TextDecoderStream, StructDeserializeStream } from "@yume-chan/stream-extra";
 
 const webStore = new AdbWebCredentialStore("K3S Tool");
 // Keys shared through the login server (imported from the old site / other computers): a device that allowed any
@@ -250,6 +250,49 @@ export { open as openUsb };
 /* ---------- Wi-Fi: devices the computer's own adb server can reach (through the local bridge) ---------- */
 let serverClient = null;
 const server = () => serverClient || (serverClient = new AdbServerClient(wsConnector()));
+/** Say hello to the bridge on this computer: { mon, key } (mon = it keeps the device history and needs the shared key, which
+ *  is handed over here and stays in its memory), or null = no bridge, or one from before 2026-12-22 that only knows adb. */
+export function bridgeHello(give) {
+  return new Promise((done) => {
+    let ws, last = null; const end = () => { clearTimeout(t); try { ws.close(); } catch (e) {} done(last); }, t = setTimeout(end, 2500);
+    try { ws = new WebSocket(BRIDGE_URL + "/hub"); } catch (e) { return end(); }
+    ws.onerror = ws.onclose = end;
+    ws.onmessage = (e) => {
+      let j; try { j = JSON.parse(e.data); } catch (x) { return end(); }
+      if (j.v !== 2) return end();
+      const first = !last; last = j;
+      if (first && j.mon && sharedKeys.length && (give || !j.key)) ws.send(JSON.stringify({ keys: sharedKeys.map(b64u) })); else end();
+    };
+  });
+}
+/** One device over Wi-Fi, straight to its fixed port (the bridge only passes the bytes on), signed with the hub's shared key
+ *  like the cable: allowed once = works on every computer somebody is logged in on. Never pops up "Allow" on the device. */
+export async function openDirect(addr) {
+  const c = await wsConnector(BRIDGE_URL + "/dev?a=" + encodeURIComponent(addr), 9000).connect();
+  const out = new AdbPacketSerializeStream();
+  out.readable.pipeTo(c.writable).catch(() => {});
+  let rounds = 0;
+  const keys = { generateKey: () => { throw new Error("NEEDS_ALLOW"); }, async *iterateKeys() {
+    if (++rounds > 1) throw new Error("NEEDS_ALLOW");
+    if (sharedKeys.length) for (const b of sharedKeys) yield { buffer: b, name: "IDATA-TOOLS-HUB" }; else yield* webStore.iterateKeys();
+  } };
+  let tm;
+  try {
+    const transport = await Promise.race([
+      AdbDaemonTransport.authenticate({ serial: addr, connection: { readable: c.readable.pipeThrough(new StructDeserializeStream(AdbPacket)), writable: out.writable }, credentialStore: keys }),
+      c.closed.then(() => { throw new Error("UNPLUGGED"); }), new Promise((r, bad) => { tm = setTimeout(() => bad(new Error("TIMEOUT")), 12000); })]);
+    const dev = new Device(new Adb(transport), addr);
+    dev.via = "wifi"; dev.addr = addr;
+    dev.serial = (await dev.sh("getprop ro.serialno")).out.trim() || addr;
+    return dev;
+  } catch (e) { c.close(); throw /NEEDS_ALLOW/.test(String(e && e.message)) ? new Error("NEEDS_ALLOW") : e; }
+  finally { clearTimeout(tm); }
+}
+/** is the fixed Wi-Fi port open on this device now? (it closes when the device restarts) */
+export async function wifiPortOpen(dev) {
+  const r = await dev.sh("getprop service.adb.tcp.port; getprop persist.adb.tcp.port");
+  return r.out.split(/\s+/).some((x) => +x > 0);
+}
 /** true when the bridge and the adb server answer */
 export async function bridgeUp() {
   try { await server().getVersion(); return true; } catch (e) { return false; }

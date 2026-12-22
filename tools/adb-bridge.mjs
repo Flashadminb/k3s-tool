@@ -1,11 +1,13 @@
 // IDATA TOOLS · ADB bridge: lets the web page talk to the computer's own adb server (Wi-Fi "Wireless debugging").
 // Zero dependencies, Node 18+. Listens on 127.0.0.1 only and accepts WebSocket upgrades only from the allowed sites.
-// Every WebSocket = one TCP socket to the adb server (127.0.0.1:5037); bytes are piped both ways. Nothing is stored.
+// A WebSocket on /dev?a=IP:5555 = one TCP socket straight to that device (the page signs in with the hub's shared key, so
+// no "Allow" per computer and no adb.exe); on / = one to the adb server (127.0.0.1:5037, pairing with a code only); on
+// /hub the page says hello and hands the shared key to the history mode, which keeps it in memory and never on disk.
 //
 // Device history (only when the file adb-bridge.token lies next to this one): this computer also watches every device
 // by itself, day and night, and sends one summary a minute to the web site. It only reads (battery, access point,
-// uptime, free space, app on screen, list of installed apps); it never changes a device. While it watches, adb keeps
-// the USB cable, so use one always-on computer that is not used for the cable pages.
+// uptime, free space, app on screen, list of installed apps); it never changes a device. With the shared key it talks to
+// the devices itself and leaves the USB cable alone; without it (never handed over yet) it works through adb.
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
@@ -29,7 +31,36 @@ function frame(op, payload) {
   return Buffer.concat([head, payload]);
 }
 
-export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, onNoAdb = null } = {}) {
+/** a device on the hub's own network with the fixed adb port; nothing else can be reached through the bridge */
+const devAddr = (a) => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{4})$/.exec(String(a || "")); if (!m) return false; const [w, x, y, z, port] = m.slice(1).map(Number); return port >= 5555 && port <= 5585 && [w, x, y, z].every((n) => n < 256) && (w === 10 || (w === 172 && x >= 16 && x < 32) || (w === 192 && x === 168)); };
+/** what the page hands over (memory only) and what it may know about this bridge */
+export const newHub = () => ({ keys: [], mon: false, on: null });
+
+/** the frames a page sends: onData(bytes) per message part, end() when it leaves */
+function wsRead(sock, onData, end) {
+  let buf = Buffer.alloc(0);
+  sock.on("error", end); sock.on("close", end);
+  sock.on("data", (d) => {
+    buf = Buffer.concat([buf, d]);
+    for (;;) {
+      if (buf.length < 2) return;
+      const op = buf[0] & 15, masked = !!(buf[1] & 128);
+      let len = buf[1] & 127, off = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+      if (!masked) return end();   // browsers always mask; anything else is not a browser
+      if (buf.length < off + 4 + len) return;
+      const mask = buf.subarray(off, off + 4), data = Buffer.from(buf.subarray(off + 4, off + 4 + len));
+      for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+      buf = buf.subarray(off + 4 + len);
+      if (op === 8) return end();
+      if (op === 9) sock.write(frame(10, data));
+      else if (op === 0 || op === 1 || op === 2) onData(data);
+    }
+  });
+}
+
+export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, onNoAdb = null, hub = newHub(), addrOk = devAddr } = {}) {
   const say = (...a) => { if (!quiet) console.log(...a); };
   const server = http.createServer((req, res) => { res.writeHead(426, { "content-type": "text/plain" }); res.end("IDATA TOOLS ADB bridge"); });
   server.on("upgrade", (req, sock) => {
@@ -39,38 +70,101 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
       sock.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"); return;
     }
     sock.on("error", () => {});
-    // the page stops the adb server to give the USB cable back; the next connection starts it again (here)
-    openAdb(adbPort, onNoAdb, (err, tcp) => {
-    if (err || sock.destroyed) { try { if (tcp) tcp.destroy(); } catch (e) {} sock.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); return; }
-    let open = true, buf = Buffer.alloc(0), closing = false;
-    const end = () => { if (closing) return; closing = true; try { sock.destroy(); } catch (e) {} try { tcp.destroy(); } catch (e) {} };
-    sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+    const accept = () => sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
       crypto.createHash("sha1").update(key + GUID).digest("base64") + "\r\n\r\n");
-    tcp.on("data", (d) => { if (!sock.destroyed) sock.write(frame(2, d)); });
-    tcp.on("error", end);
-    tcp.on("close", () => { if (open && !sock.destroyed) { try { sock.write(frame(8, Buffer.alloc(0))); } catch (e) {} } end(); });
-    sock.on("error", end); sock.on("close", end);
-    sock.on("data", (d) => {
-      buf = Buffer.concat([buf, d]);
-      for (;;) {
-        if (buf.length < 2) return;
-        const op = buf[0] & 15, masked = !!(buf[1] & 128);
-        let len = buf[1] & 127, off = 2;
-        if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
-        else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
-        if (!masked) return end();   // browsers always mask; anything else is not a browser
-        if (buf.length < off + 4 + len) return;
-        const mask = buf.subarray(off, off + 4), data = Buffer.from(buf.subarray(off + 4, off + 4 + len));
-        for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
-        buf = buf.subarray(off + 4 + len);
-        if (op === 8) return end();
-        if (op === 9) sock.write(frame(10, data));
-        else if (op === 0 || op === 1 || op === 2) tcp.write(data);
-      }
-    });
-    });
+    const refuse = (t) => sock.end(`HTTP/1.1 ${t}\r\nConnection: close\r\n\r\n`);
+    let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
+    if (url.pathname === "/hub") {
+      accept();
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0 }))));
+      let text = "";
+      wsRead(sock, (d) => {
+        text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
+        let j; try { j = JSON.parse(text); } catch (e) { return; }
+        text = "";
+        const ks = (Array.isArray(j && j.keys) ? j.keys : []).slice(0, 40).map(keyOf).filter(Boolean);
+        if (hub.mon && ks.length) { hub.keys = ks; if (hub.on) hub.on(); }
+        hello();
+      }, () => sock.destroy());
+      return hello();
+    }
+    const direct = url.pathname === "/dev", addr = url.searchParams.get("a");
+    if (direct && !addrOk(addr)) return refuse("403 Forbidden");
+    const piped = (err, tcp) => {
+      if (err || sock.destroyed) { try { if (tcp) tcp.destroy(); } catch (e) {} refuse("502 Bad Gateway"); return; }
+      let closing = false;
+      const end = () => { if (closing) return; closing = true; try { sock.destroy(); } catch (e) {} try { tcp.destroy(); } catch (e) {} };
+      accept();
+      tcp.on("data", (d) => { if (!sock.destroyed) sock.write(frame(2, d)); });
+      tcp.on("error", end);
+      tcp.on("close", () => { if (!sock.destroyed) { try { sock.write(frame(8, Buffer.alloc(0))); } catch (e) {} } end(); });
+      wsRead(sock, (d) => tcp.write(d), end);
+    };
+    // the page stops the adb server to give the USB cable back; the next connection starts it again (here)
+    if (direct) dialDev(addr).then((t) => piped(null, t), piped); else openAdb(adbPort, onNoAdb, piped);
   });
   return new Promise((ok, bad) => { server.once("error", bad); server.listen(port, "127.0.0.1", () => ok(server)); });
+}
+
+/* ---------- straight to a device: the adb protocol itself, signed with the hub's shared key ---------- */
+function dialDev(addr, ms = 6000) {
+  return new Promise((ok, bad) => {
+    const [host, port] = addr.split(":"), t = net.connect(+port, host);
+    const no = (e) => { clearTimeout(tm); t.destroy(); bad(e); }, tm = setTimeout(() => no(new Error("TIMEOUT")), ms);
+    t.once("error", no);
+    t.once("connect", () => { clearTimeout(tm); t.off("error", no); t.on("error", () => {}); t.setNoDelay(true); t.setKeepAlive(true, 20000); ok(t); });
+  });
+}
+function keyOf(k) { try { return crypto.createPrivateKey({ key: Buffer.from(String(k), "base64url"), format: "der", type: "pkcs8" }); } catch (e) { return null; } }
+const SHA1 = Buffer.from("3021300906052b0e03021a05000414", "hex");   // the device's 20 random bytes are signed as if they were a SHA-1
+const packet = (cmd, a0, a1, body = Buffer.alloc(0)) => {
+  const h = Buffer.alloc(24); h.write(cmd, 0, "latin1"); h.writeUInt32LE(a0, 4); h.writeUInt32LE(a1, 8); h.writeUInt32LE(body.length, 12);
+  let sum = 0; for (const x of body) sum += x;
+  h.writeUInt32LE(sum >>> 0, 16); h.writeUInt32LE((h.readUInt32LE(0) ^ 0xffffffff) >>> 0, 20);
+  return Buffer.concat([h, body]);
+};
+/** Sign in to one device. A device that knows none of the keys gives NEEDS_ALLOW: it is never asked to show "Allow" from here. */
+export async function openDevice(addr, keys, ms = 10000) {
+  const tcp = await dialDev(addr);
+  return new Promise((ok, bad) => {
+    let buf = Buffer.alloc(0), n = 0, next = 1, up = false, over = null;
+    const jobs = new Map();      // our stream id -> { out, done }
+    const end = (e) => {
+      if (over) return; over = e; clearTimeout(tm); tcp.destroy();
+      if (!up) return bad(e);
+      for (const j of jobs.values()) j.done(e); jobs.clear();
+      if (link.onclose) link.onclose();
+    };
+    const tm = setTimeout(() => end(new Error("TIMEOUT")), ms);
+    const link = {
+      onclose: null, close: () => end(new Error("CLOSED")),
+      sh: (cmd, wait = 12000) => new Promise((yes, no) => {
+        if (over) return no(over);
+        const id = next++, t = setTimeout(() => { jobs.delete(id); no(new Error("TIMEOUT")); }, wait);
+        jobs.set(id, { out: [], done: (e) => { clearTimeout(t); const j = jobs.get(id); jobs.delete(id); e ? no(e) : yes(Buffer.concat(j.out).toString("utf8")); } });
+        tcp.write(packet("OPEN", id, 0, Buffer.from("shell:" + cmd + "\0")));
+      })
+    };
+    tcp.on("close", () => end(new Error("CLOSED")));
+    tcp.on("data", (d) => {
+      buf = Buffer.concat([buf, d]);
+      while (!over && buf.length >= 24) {
+        const cmd = buf.toString("latin1", 0, 4), a0 = buf.readUInt32LE(4), a1 = buf.readUInt32LE(8), len = buf.readUInt32LE(12);
+        if (len > 1 << 21) return end(new Error("BAD_ANSWER"));
+        if (buf.length < 24 + len) return;
+        const body = Buffer.from(buf.subarray(24, 24 + len)); buf = buf.subarray(24 + len);
+        if (cmd === "AUTH" && a0 === 1) {
+          if (n >= keys.length) return end(new Error("NEEDS_ALLOW"));
+          tcp.write(packet("AUTH", 2, 0, crypto.privateEncrypt({ key: keys[n++], padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.concat([SHA1, body]))));
+        } else if (cmd === "CNXN") { up = true; clearTimeout(tm); ok(link); }
+        else if (cmd === "WRTE") { const j = jobs.get(a1); if (j) { j.out.push(body); tcp.write(packet("OKAY", a1, a0)); } else tcp.write(packet("CLSE", a1, a0)); }
+        else if (cmd === "CLSE") { const j = jobs.get(a1); if (j) { tcp.write(packet("CLSE", a1, a0)); j.done(null); } }
+        else if (cmd === "OPEN") tcp.write(packet("CLSE", 0, a0));
+        else if (cmd !== "OKAY") return end(new Error("BAD_ANSWER"));
+      }
+    });
+    tcp.write(packet("CNXN", 0x01000000, 262144, Buffer.from("host::\0")));
+  });
 }
 
 /** connect to the adb server; when nothing listens, start it (onNoAdb) and try again for a few seconds */
@@ -129,11 +223,16 @@ export function parseRead(out, now = Date.now()) {
     u: up == null ? null : Math.round(now - up * 1000), f: df && +df[1] ? Math.round((+df[3] / +df[1]) * 100) : null, g: foc ? foc[1] : null };
 }
 
-export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, startAdb: wake = null, say = console.log, reportMs = 60000, graceMs = 60000, readMs = 0, appsMs = 7 * 60000, dialMs = 60000, atOnce = 20 }) {
+export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, startAdb: wake = null, say = console.log, reportMs = 60000, graceMs = 60000, readMs = 0, appsMs = 7 * 60000, dialMs = 60000, atOnce = 20, hub = newHub(), addrOk = devAddr, open = null }) {
   const devs = new Map();     // serial -> what is known now
-  const links = new Map();    // adb name (ip:port, adb-…, USB serial) -> { s, fails, failAt, busy }
+  const links = new Map();    // adb name (ip:port, adb-…, USB serial) -> { s, fails, failAt, busy, dev = the straight link }
+  const denied = new Map();   // address -> when it refused the shared key
   let mem = { id: crypto.randomUUID(), addrs: {} }, stop = false, track = null, readyAt = Infinity, every = readMs || 30000, lastSay = "", sending = false;
   try { if (file) mem = { ...mem, ...JSON.parse(readFileSync(file, "utf8")) }; } catch (e) { /* first start */ }
+  // straight to the devices, or through adb? Once the shared key was handed over it is never adb again: adb signs with this
+  // computer's own key, which would make every new device in the hub show "Allow"
+  const direct = () => hub.keys.length > 0 || !!mem.direct;
+  hub.mon = true;
   const save = () => { try { if (file) writeFileSync(file, JSON.stringify(mem)); } catch (e) { /* read-only folder */ } };
   save();
   const once = (t) => { if (t !== lastSay) { lastSay = t; say(new Date().toLocaleTimeString("th-TH") + " · " + t); } };
@@ -147,11 +246,12 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   const turn = (d, up, at) => { if (d.up === up) return; d.up = up; d.tr.push([at, up ? 1 : 0]); if (d.tr.length > 60) d.tr.shift(); };
   const lose = (l, at) => { const s = l.s; l.s = null; if (s && !alive(s)) turn(devs.get(s), false, at); };
 
+  const ask = (addr, l, cmd, ms) => (l.dev ? l.dev.sh(cmd, ms) : adbAsk(adbPort, ["host:transport:" + addr, "shell:" + cmd], { ms }));
   async function read(addr, l) {
     if (l.busy) return;
     l.busy = true;
     try {
-      const x = parseRead(await adbAsk(adbPort, ["host:transport:" + addr, "shell:" + READ_CMD]));
+      const x = parseRead(await ask(addr, l, READ_CMD));
       if (links.get(addr) !== l) return;       // the link went away while reading
       if (!x) throw new Error("NO_ANSWER");
       l.fails = 0;
@@ -165,20 +265,20 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       if (x.a && x.a !== d.a) { if (d.cand === x.a) { d.a = x.a; d.aT = d.candT; d.cand = null; } else { d.cand = x.a; d.candT = now; } } else if (x.a) d.cand = null;
       Object.assign(d, { m: x.m, b: x.b, c: x.c, h: x.h, u: x.u, f: x.f, g: x.g, r: x.r, at: now });
       if (now - (d.pkAt || 0) >= appsMs) {
-        const t = await adbAsk(adbPort, ["host:transport:" + addr, "shell:pm list packages"], { ms: 20000 }), pk = [...t.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]).sort();
+        const t = await ask(addr, l, "pm list packages", 20000), pk = [...t.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]).sort();
         d.pkAt = now; if (pk.length > 5) d.pk = pk.join(" ");      // a device still starting up answers with nothing
       }
     } catch (e) {
       // adb can go on listing a device that has lost its power: three readings without an answer = gone since the first
       if (links.get(addr) !== l) return;
       if (!l.fails++) l.failAt = Date.now();
-      if (l.fails >= 3) lose(l, l.failAt);
+      if (l.fails >= 3) { lose(l, l.failAt); if (l.dev) l.dev.close(); }
     } finally { l.busy = false; }
   }
   const readAll = () => { for (const [a, l] of links) if (!l.busy) queue(() => read(a, l)); };
 
   function watch() {
-    if (stop) return;
+    if (stop || direct()) return;
     const s = track = net.connect(adbPort, "127.0.0.1"); let buf = "", okd = false;
     s.on("connect", () => s.write(hex4(18) + "host:track-devices"));
     s.on("error", () => {});
@@ -193,7 +293,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       }
     });
     s.on("close", () => {
-      if (stop) return;
+      if (stop || direct()) return;
       // adb itself stopped: that says nothing about the devices, so nobody is marked as lost and nothing is sent until it is back
       readyAt = Infinity; links.clear();
       once("adb บนคอมนี้ไม่ทำงาน กำลังเปิดใหม่ (ช่วงนี้ไม่ส่งข้อมูล)");
@@ -202,8 +302,39 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     });
   }
   // devices that announce themselves, and the addresses reached before (a device back on Wi-Fi does not call by itself)
-  let dialing = false;
+  let dialing = false, opened = false;
+  /** the page handed over the shared key: let go of adb (and with it the USB cable) and go straight to the devices */
+  hub.on = () => {
+    denied.clear();
+    if (!mem.direct) { mem.direct = true; save(); links.clear(); if (track) track.destroy(); adbAsk(adbPort, ["host:kill"], { ms: 3000 }).catch(() => {}); }
+    if (readyAt === Infinity) readyAt = Date.now() + graceMs;
+    once("🔑 ได้กุญแจกลางจากเว็บแล้ว ต่อเครื่องเองโดยไม่ใช้ adb และไม่จับสาย USB");
+    dial();
+  };
+  async function dialDirect() {
+    if (dialing || stop) return;
+    if (!hub.keys.length) { once("รอกุญแจกลาง: เปิดเว็บ IDATA TOOLS ที่คอมนี้แล้วล็อกอิน (ช่วงนี้ไม่ส่งข้อมูล)"); if (open && !opened) { opened = true; open(); } return; }
+    dialing = true;
+    try {
+      const haveS = new Set([...links.values()].map((l) => l.s).filter(Boolean)), l = [];
+      for (const [a, [s, t]] of Object.entries(mem.addrs)) {
+        if (Date.now() - t > 14 * 86400e3) { delete mem.addrs[a]; continue; }
+        if (addrOk(a) && !links.has(a) && !haveS.has(s) && Date.now() - (denied.get(a) || 0) > 10 * 60000) l.push(a);
+      }
+      await Promise.all(Array.from({ length: 16 }, async () => { while (l.length && !stop) {
+        const a = l.shift();
+        try {
+          const dev = await openDevice(a, hub.keys); if (stop) return dev.close();
+          const k = { s: null, fails: 0, busy: false, dev }; links.set(a, k);
+          dev.onclose = () => { if (links.get(a) !== k) return; links.delete(a); lose(k, Date.now()); };
+          queue(() => read(a, k));
+        } catch (e) { if (e.message === "NEEDS_ALLOW") { denied.set(a, Date.now()); once("เครื่องที่ " + a + " ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่หน้าไร้สาย 1 ครั้ง"); } }
+      } }));
+      save();
+    } finally { dialing = false; }
+  }
   async function dial() {
+    if (direct()) return dialDirect();
     if (dialing || stop) return; dialing = true;
     try {
       const have = new Set([...links.keys()].map(ipOf)), want = new Set();
@@ -227,35 +358,39 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     for (const [s, d] of devs) if (d.up && !alive(s)) turn(d, false, d.at || Date.now());
     const cut = new Map([...devs].map(([s, d]) => [s, d.tr.length]));
     const lists = [...devs].filter(([, d]) => d.pk && d.pk !== d.pkSent).slice(0, 10).map(([s, d]) => [s, d.pk]);
-    const body = { id: mem.id, now: Date.now(), d: [...devs].map(([s, d]) => ({ s, m: d.m, up: d.up ? 1 : 0, b: d.b, c: d.c, h: d.h, f: d.f, u: d.u, a: d.a, aT: d.aT, r: d.r, g: d.g, at: d.at, tr: d.tr })), pk: lists.map(([s, t]) => ({ s, pk: t.split(" ") })) };
+    const body = { id: mem.id, now: Date.now(), d: [...devs].map(([s, d]) => ({ s, m: d.m, up: d.up ? 1 : 0, b: d.b, c: d.c, h: d.h, f: d.f, u: d.u, a: d.a, aT: d.aT, r: d.r, ip: (Object.entries(mem.addrs).filter(([a, x]) => x[0] === s && addrOk(a)).sort((p, q) => q[1][1] - p[1][1])[0] || [])[0], g: d.g, at: d.at, tr: d.tr })), pk: lists.map(([s, t]) => ({ s, pk: t.split(" ") })) };
     try {
       const r = await fetch(url + "/api/mon/report", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
       for (const [s, n] of cut) devs.get(s).tr.splice(0, n);
       for (const [s, t] of lists) if ((j.took || []).includes(s)) devs.get(s).pkSent = t;
+      // devices added on any computer: their addresses come back with the answer
+      for (const [a, s] of Array.isArray(j.addrs) ? j.addrs.slice(0, 1000) : []) if (addrOk(a) && !mem.addrs[a]) mem.addrs[a] = [String(s), Date.now()];
       if (!readMs && j.read >= 15 && j.read <= 120 && j.read * 1000 !== every) { every = j.read * 1000; clearInterval(tRead); tRead = setInterval(readAll, every); }
       once("📡 ส่งประวัติแล้ว · ต่ออยู่ " + [...devs.values()].filter((d) => d.up).length + " จาก " + devs.size + " เครื่อง");
     } catch (e) { once("ส่งประวัติไม่สำเร็จ: " + e.message + " (จะลองใหม่เอง)"); }
     finally { sending = false; }
   }
-  watch();
+  if (direct()) { readyAt = Infinity; dial(); } else watch();
   let tRead = setInterval(readAll, every);
   const tDial = setInterval(dial, dialMs), tRep = setInterval(report, reportMs);
-  return { devs, links, report, stop() { stop = true; clearInterval(tRead); clearInterval(tDial); clearInterval(tRep); if (track) track.destroy(); } };
+  return { devs, links, report, stop() { stop = true; clearInterval(tRead); clearInterval(tDial); clearInterval(tRep); if (track) track.destroy(); for (const l of links.values()) if (l.dev) { l.dev.onclose = null; l.dev.close(); } } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // adb is started only when the Wi-Fi page asks for it, so the USB cable keeps working in the other pages
-  startBridge({ onNoAdb: startAdb }).then(() => {
+  const hub = newHub();
+  startBridge({ onNoAdb: startAdb, hub }).then(() => {
     console.log("ตัวกลาง ADB พร้อม · เปิดหน้าเว็บ แล้วกดสวิตช์ 📶 Wi-Fi");
     console.log("ปิดหน้าต่างนี้เมื่อเลิกใช้ · ฟังเฉพาะเครื่องนี้ (127.0.0.1) พอร์ต " + PORT);
     const here = dirname(fileURLToPath(import.meta.url)), tf = [join(here, "adb-bridge.token"), join(here, "adb-bridge.token.txt")].find(existsSync);
     if (tf) {
       const token = readFileSync(tf, "utf8").replace(/^\uFEFF/, "").trim();
       if (token.length < 24) return console.log("ไฟล์ adb-bridge.token ไม่ถูกต้อง (สั้นเกินไป) จึงไม่เก็บประวัติ");
-      console.log("📡 โหมดเก็บประวัติเครื่อง: เปิดหน้าต่างนี้ค้างไว้ตลอด · คอมนี้ใช้เว็บโหมดสาย USB / scrcpy ไม่ได้");
-      startMonitor({ url: (process.env.MON_URL || "https://idata-tools.flashbplbhub.workers.dev").replace(/\/$/, ""), token, file: join(here, "adb-monitor.json"), startAdb });
+      console.log("📡 โหมดเก็บประวัติเครื่อง: เปิดหน้าต่างนี้ค้างไว้ตลอด · เปิดเว็บที่คอมนี้แล้วล็อกอิน 1 ครั้ง เพื่อรับกุญแจกลาง");
+      startMonitor({ url: (process.env.MON_URL || "https://idata-tools.flashbplbhub.workers.dev").replace(/\/$/, ""), token, file: join(here, "adb-monitor.json"), startAdb, hub,
+        open: () => { if (process.platform === "win32") spawn("explorer.exe", ["https://idata-tools.flashbplbhub.workers.dev/#wifi"], { stdio: "ignore" }).on("error", () => {}); } });
     }
   }).catch((e) => { console.log(e.code === "EADDRINUSE" ? "ตัวกลางเปิดอยู่แล้ว (พอร์ต " + PORT + ")" : "เปิดไม่ได้: " + e.message); process.exit(1); });
 }

@@ -200,6 +200,18 @@ try {
   ok((await req("/api/devices", { cookie: owner })).j[0].wifi_mac_used === "DE:00:00:00:00:02", "an older read does not put back an old number");
   await post("/api/devices", { serial: "K3S0001", wifiMac: "02:00:00:00:00:00", wifiMacUsed: "nonsense", macSeenAt: 3000 }, owner);
   ok((await req("/api/devices", { cookie: owner })).j[0].wifi_mac === "A0:B1:C2:00:00:01", "hidden/bad MAC values are not stored");
+  await post("/api/devices", { serial: "K3S0001", wifiAddr: "10.1.2.3:5555", wifiAddrAt: 5000 }, nokC);
+  await post("/api/devices", { serial: "K3S0001", wifiAddr: "10.1.2.9:5555", wifiAddrAt: 4000 }, owner);
+  await post("/api/devices", { serial: "K3S0001", wifiAddr: "8.8.8.8:5555", wifiAddrAt: 9000 }, owner);
+  await post("/api/devices", { serial: "K3S0001", wifiAddr: "10.1.2.4:22", wifiAddrAt: 9000 }, owner);
+  dv = (await req("/api/devices", { cookie: owner })).j[0];
+  ok(dv.wifi_addr === "10.1.2.3:5555" && dv.wifi_since === 5000, "wireless address shared with every computer: newest wins, only own-network device ports");
+  await post("/api/devices", { serial: "K3S0001", wifiAddr: "10.1.2.7:5555", wifiAddrAt: 6000 }, owner);
+  dv = (await req("/api/devices", { cookie: nokC })).j[0];
+  ok(dv.wifi_addr === "10.1.2.7:5555" && dv.wifi_since === 5000, "a new address keeps the time it was first added (NEW mark)");
+  ok((await post("/api/mon/job", { serial: "K3S0001", kind: "install" }, nokC)).status === 200 && (await req("/api/mon", { cookie: owner })).j.jobs[0].k === "install", "a running job shows to everybody");
+  await post("/api/mon/job", { serial: "K3S0001", kind: "" }, nokC);
+  ok((await req("/api/mon", { cookie: owner })).j.jobs.length === 0 && (await post("/api/mon/job", { serial: "K3S0001", kind: "rm" }, nokC)).status === 400, "job done: gone again; unknown kinds refused");
   ok((await post("/api/devices", { serial: "bad serial!" }, nokC)).status === 400, "bad serial refused");
   ok((await req("/api/devices")).status === 401, "register not served without login");
   ok((await req("/api/devices?serial=K3S0001", { method: "DELETE", cookie: nokC })).status === 403, "members cannot delete from the register");

@@ -360,6 +360,11 @@ body.mode-wifi .brand{color:#7ee6e0}
 .wfdev{display:flex;gap:11px;align-items:center;min-height:62px;border:1px solid var(--wl);border-radius:14px;padding:7px 11px;background:rgba(6,12,26,.88);cursor:pointer;transition:box-shadow .15s,border-color .15s}
 .wfdev:hover{border-color:var(--cy)}.wfdev.sel{border-color:var(--cy);box-shadow:0 0 16px rgba(34,230,255,.45);background:rgba(10,30,50,.9)}
 .wfdev.off{opacity:.55;border-style:dashed;cursor:default}
+.wfnew{font:800 11px/1.5 var(--body);background:#35e0d0;color:#032522;border-radius:5px;padding:0 6px;margin-left:6px;flex:none}
+.wfadd{border:1px solid var(--wl);border-radius:14px;padding:14px 16px;margin:0 0 12px;background:rgba(6,14,28,.92)}.wfah{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wfah b{font-size:17px}
+.wfas{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr)}.wfas li{border-top:3px solid #1b3048;padding:10px 12px;color:var(--mu)}.wfas b{display:block;color:#e8f4ff}
+.wfas li.ok{border-color:#35e0d0}.wfas li.now{border-color:#ffd23f;background:rgba(255,210,63,.07)}.wfas li.bad{border-color:#ff5c6c;background:rgba(255,92,108,.08)}.wfam{margin-top:10px;color:#9fe9e0}.wfam.bad{color:#ff9aa5}
+@media (max-width:600px){.wfas{grid-template-columns:1fr}}
 .wfdev .pda{width:22px;height:38px;flex:none;border:2px solid var(--cy);border-radius:6px;box-shadow:0 0 10px rgba(34,230,255,.7);position:relative}
 .wfdev .pda:before{content:"";position:absolute;inset:4px 3px 10px;border:1px solid var(--cy);border-radius:2px;background:repeating-linear-gradient(0deg,rgba(34,230,255,.3) 0 2px,transparent 2px 5px)}
 .wfdev.off .pda{border-color:#3a4a63;box-shadow:none}.wfdev.off .pda:before{border-color:#3a4a63;background:none}
@@ -1409,8 +1414,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
       <span class="wpill wn" id="wfBridge">กำลังตรวจ</span><span class="wnote" id="wfBridgeNote"></span>
       <span class="wpill ok" id="wfSum" hidden></span>
       <span style="flex:1"></span>
-      <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด <span id="wfLostN"></span></button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiSetup">＋ จับคู่ / ตัวกลาง</button>
+      <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด <span id="wfLostN"></span></button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiAdd2" id="wfAddBtn" class="go">＋ เพิ่มเครื่อง</button><button data-act="wifiSetup">⚙ ตัวกลาง</button>
     </div>
+    <div class="wfadd" id="wfAdd" hidden></div>
+    <div class="wwarn" id="wfOldBridge" hidden>คอมนี้ใช้ตัวกลางรุ่นเก่า ยังต้องกด Allow แยกทุกคอม · กด ⚙ ตัวกลาง แล้วโหลดตัวใหม่</div>
     <div class="wfall" id="wfAll" hidden>
       <div class="wfchips" id="wfChips"></div>
       <div class="wrow" style="margin:0 0 10px"><input type="text" id="wfQ" placeholder="ค้นหาชื่อ / รุ่น / รหัสเครื่อง" autocomplete="off"></div>
@@ -1437,17 +1444,13 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
     <div class="wfsetup" id="wfSetup" hidden>
       <div class="wcard">
         <h2>ตัวกลางบนคอม</h2>
-        <div class="wrow" id="wfBridgeAct" hidden>
-          <a href="/wifi/adb-bridge.cmd" download><button type="button">⬇ โหลด adb-bridge.cmd</button></a><a href="/wifi/adb-bridge.mjs" download><button type="button">⬇ โหลด adb-bridge.mjs</button></a><button data-act="wifiRefresh">🔄 ลองใหม่</button>
-        </div>
-        <div class="wnote" id="wfBridgeHow" hidden>วิธี: โหลดทั้ง 2 ไฟล์ไปวางในโฟลเดอร์ <b>platform-tools</b> (ที่มี adb.exe) แล้วดับเบิลคลิก adb-bridge.cmd · ต้องลง Node.js ไว้ก่อน · เปิดหน้าต่างค้างไว้ตอนใช้งาน · ตัวกลางเปิด adb เฉพาะตอนอยู่หน้า Wi-Fi และปล่อยสาย USB ให้เองเมื่อสลับไปหน้าเครื่องมือ (ถ้าสายยังขึ้นว่า "ถูกโปรแกรมอื่นใช้อยู่" ให้สั่ง <code>adb kill-server</code>)</div>
+        <div class="wnote">ติดตั้งครั้งเดียวต่อคอม แล้วเปิดค้างไว้ตอนใช้งาน · ใช้กุญแจกลางของฮับ ไม่ต้องกด Allow ใหม่ และไม่แย่งสาย USB</div>
+        <div class="wrow"><button data-act="wifiPc">⬇ โหลดตัวติดตั้ง (คอมรอง สั่งงานอย่างเดียว)</button></div>
+        <div class="wnote">คอมหลักที่เปิดทั้งวันและเก็บประวัติ ให้เจ้าของโหลดที่ Tracker › ประวัติเครื่อง</div>
+        <div class="wrow" id="wfBridgeAct" hidden><button data-act="wifiRefresh">🔄 เปิดแล้ว ลองใหม่</button></div>
+        <div class="wnote" id="wfBridgeHow" hidden>ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า "เสร็จแล้ว" แล้วกดลองใหม่ · ครั้งต่อไปเปิดจากไอคอน iData Bridge บนหน้าจอ</div>
       </div>
-      <div class="wcard">
-        <h2>จำพอร์ต Wi-Fi ตอนเสียบสาย</h2>
-        <div class="wnote">เสียบสาย USB ครั้งเดียว ระบบเปิดพอร์ต Wi-Fi ตายตัว (5555) ให้เครื่องแล้วจำที่อยู่ไว้ หน้า Wi-Fi ต่อให้เองโดยไม่ต้องจับคู่ใหม่ · พอร์ตหายเมื่อเครื่องรีสตาร์ท เสียบสายอีกครั้งก็กลับมา</div>
-        <div class="wrow"><button data-act="wifiAutoPort" id="wfAutoPort">เปิดอยู่</button></div>
-      </div>
-      <div class="wcard">
+      <div class="wcard" id="wfPairCard">
         <h2>จับคู่เครื่องใหม่ <span class="wnote" style="margin:0">ครั้งแรกครั้งเดียว</span></h2>
         <div class="wnote">ที่เครื่อง: ตัวเลือกสำหรับนักพัฒนา › Wireless debugging › เปิด › แตะ <b>จับคู่อุปกรณ์ด้วยรหัสการจับคู่</b> แล้วกรอกตามที่เครื่องแสดง</div>
         <div class="wrow"><input type="text" id="wfAddr" placeholder="IP:พอร์ตจับคู่ เช่น 10.21.120.45:38211" autocomplete="off"><input type="text" id="wfCode" inputmode="numeric" maxlength="6" placeholder="รหัส 6 หลัก" autocomplete="off"><button data-act="wifiPair">จับคู่</button></div>

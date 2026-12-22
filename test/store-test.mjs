@@ -10,6 +10,7 @@ import { MON_SCHEMA, monReport, monApi } from "../worker/monitor.js";
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
 const db = new DatabaseSync(":memory:"); MON_SCHEMA.forEach((q) => db.exec(q));
+db.exec("CREATE TABLE devices (serial TEXT, wifi_addr TEXT)");
 const prepare = (sql) => { const mk = (a) => ({ bind: (...b) => mk(b),
   all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) || null,
   run: async () => ({ meta: { changes: db.prepare(sql).run(...a).changes } }) }); return mk([]); };

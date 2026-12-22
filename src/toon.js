@@ -310,6 +310,18 @@ export function start(host, cb) {
     const all = (k) => l[k].length; pods.textContent = "ที่ชาร์จ" + (all("chg") ? " " + all("chg") : ""); queue.textContent = "คิวชาร์จ " + all("low"); wait.textContent = "รอลบ" + (all("full") ? " " + all("full") : "");
     const quiet = l.in.filter((d) => d.k !== "ok").length; denEl.textContent = `ห้องพัก · ปกติ ${l.in.length - quiet}` + (quiet ? ` · ดับ ${quiet}` : ""); bin.visible = !!den && !l.del.length;
   }
+  // footprints of the ones changing zone: they show where it came from and fade by themselves. One draw call, the oldest print is reused, so it never grows
+  const PRINTS = 400, STAY = 20, born = new T.InstancedBufferAttribute(new Float32Array(PRINTS).fill(-99), 1), sole = join([[0, .16, .15, .2], [0, -.2, .11, .13]].map(([x, z, a, b]) => new T.CircleGeometry(1, 10).rotateX(-PI / 2).scale(a, 1, b).translate(x, 0, z)));
+  sole.setAttribute("born", born);
+  const prints = new T.InstancedMesh(sole, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { now: { value: 0 } },
+    vertexShader: `attribute float born; uniform float now; varying float a; void main() { a = clamp(1. - (now - born) / ${STAY}., 0., 1.); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }`,
+    fragmentShader: "varying float a; void main() { if (a <= 0.) discard; gl_FragColor = vec4(.23, .16, .5, a * .8); }" }), PRINTS);
+  prints.frustumCulled = false; prints.renderOrder = 2; scene.add(prints); let nPrint = 0; const foot = new T.Object3D();
+  const tread = (d, now) => {
+    if (!d.trip) { d.trod = null; return; } const gap = .75 * d.sz * (d.sp > 2.6 ? 1.5 : 1); if (d.trod && Math.hypot(d.pos[0] - d.trod[0], d.pos[1] - d.trod[1]) < gap) return;
+    d.trod = d.pos; d.odd = !d.odd; const side = (d.odd ? .26 : -.26) * d.sz, i = nPrint++ % PRINTS;
+    foot.position.set(d.pos[0] + Math.cos(d.dir) * side, .21, d.pos[1] - Math.sin(d.dir) * side); foot.rotation.y = d.dir; foot.scale.setScalar(d.sz * 1.45); foot.updateMatrix(); prints.setMatrixAt(i, foot.matrix); born.array[i] = now; prints.instanceMatrix.needsUpdate = born.needsUpdate = true;
+  };
   function step(d, t, dt) {
     const floor = d.ap ? d.spot === "full" && !d.path.length ? .48 : .18 : -.5;
     if (d.slot && !d.path.length && d.k !== "truck") { const goal = d.slot, there = Math.hypot(goal[0] - d.pos[0], goal[1] - d.pos[1]) < .05; if (d.spot === "in") { if (!there) { if (Math.hypot(den.door[0] - d.pos[0], den.door[1] - d.pos[1]) > .1) d.path = [den.door]; else d.pos = goal; } } else if (!there) { if (d.spot === "pile" && !d.trip && d.inside) d.pos = goal; else d.path = [goal]; } }
@@ -383,13 +395,14 @@ export function start(host, cb) {
   let live = false, last = 0, pr = Math.min(1.5, devicePixelRatio), seenN = 0, from = 0, slow = 0;
   /** every 2 seconds: tell how smooth it is, and draw fewer pixels when the computer is slow */
   function speed(ms) { seenN++; if (ms - from < 2000) return; const f = Math.round(seenN / (ms - from) * 1000); seenN = 0; from = ms; cb.speed(f); slow = !saver && f < 18 ? slow + 1 : 0; if (slow > 1 && pr > .75) { pr = pr > 1 ? 1 : .75; W = 0; slow = 0; } }
+  let clock = 0;
   function frame(ms) {
     if (!cb.on()) { live = false; return; }
     requestAnimationFrame(frame); if (document.hidden) { from = ms; seenN = 0; last = ms; return; } if (ms - last < (saver ? 98 : 30)) return; speed(ms);
     const dt = Math.min(.1, (ms - last) / 1000), t = ms / 1000, w = cv.clientWidth, h = cv.clientHeight; last = ms; if (!w || !h) return;
     if (w !== W || h !== H) { W = w; H = h; ren.setPixelRatio(pr); ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fresh = true; }
     trucks.forEach((x, i) => { x.visible = x.userData.load.length > 0; const u = x.userData, o = still ? 0 : .7 - .7 * Math.cos(t * .5 + i); x.position.set(u.x + Math.sin(u.r) * o, -.35 + (still ? 0 : Math.sin(t * .9 + i) * .16), u.z + Math.cos(u.r) * o); });
-    for (const d of D.values()) step(d, t, dt);
+    prints.material.uniforms.now.value = clock += dt; for (const d of D.values()) { step(d, t, dt); tread(d, clock); }
     if (belt[0].visible) belt.forEach((b, i) => { const [x, y] = w2(46 + ((t * .06 + i / 5) % 1) * 118, 82.5); b.position.set(x, .82, y); });
     const one = sel.size === 1 && D.get([...sel][0]); const all = fit(); Object.assign(aim, all, one ? { x: one.pos[0], z: one.pos[1] - .3, s: Math.max(1.6, Math.min(2.6, 2.4 * all.far / 168)), ox: 0, oy: 0 } : {}); if (fresh) { fresh = false; Object.assign(view, aim); } for (const k in view) view[k] += (aim[k] - view[k]) * (still ? 1 : Math.min(1, dt * 3.5)); place();
     const mark = [...D.values()].filter((d) => sel.has(d.r.s) || (found && found.has(d.r.s)) || d.r.s === hover || d.r.s === hot); while (rings.length < mark.length) { const r = ring0.clone(); rings.push(r); const g = new T.Mesh(GEM, GEMS.ok); g.renderOrder = 6; gems.push(g); scene.add(r, g); }

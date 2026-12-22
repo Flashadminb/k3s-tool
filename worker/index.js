@@ -28,6 +28,7 @@
  * Device history + lost-device alerts: worker/monitor.js (tables mon_*).
  */
 import { MON_SCHEMA, monReport, monApi } from "./monitor.js";
+import { tgTick } from "./telegram.js";
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
 const VERIFY_MS = 8 * 3600e3;            // "remember verification for 8 hours"
@@ -767,6 +768,8 @@ async function publicApi(req, env, url, body) {
 const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/sw.js"]);
 
 export default {
+  // once a minute (wrangler.toml [triggers]): Telegram alerts
+  async scheduled(ev, env) { await ensureSchema(env); await tgTick(env); },
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname, m = req.method;

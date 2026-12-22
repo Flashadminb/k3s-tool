@@ -17,6 +17,7 @@
  * With the secrets SUPA_URL + SUPA_KEY set, events and snapshots go to Supabase (scripts/supabase-history.sql) and D1
  * keeps only the state. If Supabase is full or does not answer, they go to D1 as before; reading joins both places.
  */
+import { tgApi, tgView } from "./telegram.js";
 export const MON_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS mon_state(k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS mon_ev(serial TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, v TEXT, PRIMARY KEY(serial, at, kind)) WITHOUT ROWID`,
@@ -130,7 +131,7 @@ async function loadAll(env) {
   const m = new Map(((await env.DB.prepare("SELECT k, v FROM mon_state").all()).results || []).map((r) => [r.k, r.v]));
   const base = parse(m.get("base"), {});
   const jobs = [...m].filter(([k]) => k.startsWith("job:")).map(([k, v]) => ({ s: k.slice(4), ...parse(v, {}) }));
-  return { jobs, st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
+  return { jobs, tg: parse(m.get("tg"), {}), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
 }
 const put = (env, k, v) => env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, JSON.stringify(v));
 /** the comparison runs inside the database: 150 long lists are too much for the Worker's 10 ms */
@@ -241,12 +242,12 @@ export async function monReport(req, env, body, json, now = Date.now()) {
 export async function monApi(env, url, m, body, who, json, bad, logAct, now = Date.now()) {
   const p = url.pathname;
   if (p === "/api/mon" && m === "GET") {
-    const { st, cfg, base, jobs } = await loadAll(env);
+    const { st, cfg, base, jobs, tg } = await loadAll(env);
     const quiet = st.at ? now - st.at : 0, silent = !st.at || quiet > cfg.silent * MIN;
     return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
       store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
-      jobs: jobs.filter((j) => now - j.at < JOB_MS),
+      tg: tgView(env, tg), jobs: jobs.filter((j) => now - j.at < JOB_MS),
       devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null,
         at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
   }
@@ -292,6 +293,7 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     await put(env, "keys", keys.filter((x) => x !== k)).run(); await logAct("ยกเลิกตัวกลาง · " + k.name);
     return json({ ok: true });
   }
+  if (/^\/api\/mon\/tg(\/|$)/.test(p) && m === "POST") return tgApi(env, url, body, json, bad, logAct, now);
   if (p === "/api/mon/cfg" && m === "POST") {
     const cfg = cleanCfg(body); await put(env, "cfg", cfg).run(); await logAct("ตั้งค่าเตือนเครื่องหาย"); return json({ ok: true, cfg });
   }

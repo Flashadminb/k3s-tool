@@ -5,13 +5,17 @@ import { unstable_dev } from "wrangler";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { rmSync } from "node:fs";
+const require0 = createRequire(import.meta.url);
 
 execFileSync("node", ["build.mjs"], { stdio: "ignore" });
 execFileSync("node", ["scripts/make-site.mjs"], { stdio: "ignore" });
 rmSync(".wrangler/state", { recursive: true, force: true });
 
 const SETUP = "first-owner-code-123", MONT = "monitor-token-".padEnd(40, "x");
-const w = await unstable_dev("worker/index.js", { config: "wrangler.toml", vars: { SETUP_CODE: SETUP, PBKDF2_ITER: "10000", MON_TOKEN: MONT }, ip: "localhost", experimental: { disableExperimentalWarning: true }, logLevel: "warn" });
+// a small fake Telegram
+const tgSent = [], tgSrv = require0("node:http").createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { const m = q.url.split("/").pop(); if (m === "sendMessage") tgSent.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, result: m === "getUpdates" ? [{ my_chat_member: { chat: { id: -77, type: "group", title: "ทีมฮับ" }, new_chat_member: { status: "member" } } }] : { username: "hub_bot" } })); }); });
+await new Promise((r) => tgSrv.listen(0, "localhost", r));
+const w = await unstable_dev("worker/index.js", { config: "wrangler.toml", vars: { SETUP_CODE: SETUP, PBKDF2_ITER: "10000", MON_TOKEN: MONT, TG_TOKEN: "123456789:" + "A".repeat(35), TG_API: `http://localhost:${tgSrv.address().port}` }, ip: "localhost", experimental: { disableExperimentalWarning: true }, logLevel: "warn" });
 const base = `http://localhost:${w.port}`;
 
 let pass = 0, fail = 0;
@@ -434,6 +438,14 @@ try {
   await page.fill('#monCfg [data-k="lost"]', "7"); await page.click("#monCfgSave");
   await page.waitForFunction(() => document.querySelector('#monCfg [data-k="lost"]').value === "7" && document.getElementById("log").textContent.includes("บันทึกค่าเตือนแล้ว"), null, { timeout: 10000 });
   ok(true, "alert settings saved from the page");
+  // Telegram: find the group, pick it, a first message arrives, the switches appear
+  await page.click("#monTgFind"); await page.click("#monTgL button:has-text('ทีมฮับ')");
+  await page.waitForSelector("#monTgOn:has-text('ปิดแจ้งเตือน')", { timeout: 10000 });
+  ok(tgSent.length === 1 && tgSent[0].chat_id === -77 && tgSent[0].text.includes("เริ่มแจ้งเตือน") && (await page.textContent("#monTgS")).includes("เปิด · ทีมฮับ"), "Telegram group set up from the page");
+  await page.click('#monTg [data-tk="low"]');
+  await page.waitForFunction(() => document.getElementById("log").textContent.includes("บันทึก Telegram แล้ว"), null, { timeout: 10000 });
+  ok((await req("/api/mon", { cookie: nokC })).j.tg.k.low === false && !(await req("/api/mon", { cookie: nokC })).text.includes("AAAAAAAAAA"), "a kind switched off is saved; the token never leaves the server");
+  if (process.env.SHOT) await page.locator("#monCfg").screenshot({ path: process.env.SHOT + "-tg.png" });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#monSetup summary").then(() => page.click("#monManual summary")).then(() => page.click("#monTok"))]);
   ok(dl.suggestedFilename() === "adb-bridge.token" && !(await page.textContent("body")).includes(require("fs").readFileSync(await dl.path(), "utf8")), "the token is made as a file and never shown on the page");
   await page.fill("#monPc", "คอมลอง");
@@ -511,7 +523,7 @@ try {
   for (let i = 0; i < 22; i++) last = await post("/api/login", { username: "ghost" + i, password: "wrong" });
   ok(last.status === 429, "too many login tries from one place are blocked");
 } finally {
-  await w.stop();
+  await w.stop(); tgSrv.close();
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

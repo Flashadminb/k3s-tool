@@ -182,16 +182,37 @@ const storeText = (s) => !s.on ? "Cloudflare"
   : s.mb == null ? "Supabase · รอข้อมูลชุดแรก" : `Supabase · ใช้ ${s.mb} จาก ${s.cap} MB`;
 function drawCfg() {
   const el = X.el, box = $("monCfg"), c = data.cfg;
-  if (box.contains(document.activeElement)) return;       // being edited
+  if (box.contains(document.activeElement) && document.activeElement.matches("input")) return;       // being edited
   fill(box, el("h3", { text: "⚙️ ตั้งค่าเตือน" }),
     ...CF.map(([k, t, u]) => el("label", {}, t, el("span", {}, owner() ? el("input", { type: "number", "data-k": k, value: String(c[k]) }) : el("b", { text: String(c[k]) }), " " + u))),
     el("label", {}, "เตือนเมื่อพบแอปนอกรายการอนุญาต", owner() ? el("input", { type: "checkbox", "data-k": "app", ...(c.app ? { checked: "" } : {}) }) : el("b", { text: c.app ? "เปิด" : "ปิด" })),
-    el("label", {}, "Telegram", el("span", { class: "tnote", text: "ยังไม่เปิด (ทำเป็นขั้นถัดไป)" })),
+    el("label", {}, "Telegram", el("span", { class: "tnote", id: "monTgS", text: tgText(data.tg || {}) })),
     el("label", {}, "เก็บประวัติไว้ที่", el("span", { class: "tnote", id: "monStore", text: storeText(data.store || {}) })),
     owner() ? el("div", { class: "mrow" }, el("button", { id: "monCfgSave", text: "บันทึก", onclick: () => act(async () => {
       const b = {}; box.querySelectorAll("[data-k]").forEach((i) => (b[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value === "" ? null : Number(i.value)));
       await X.auth.apiPost("/api/mon/cfg", b);
-    }, "บันทึกค่าเตือนแล้ว") })) : null);
+    }, "บันทึกค่าเตือนแล้ว") })) : null, owner() ? el("div", { id: "monTg" }) : null);
+  if (owner()) drawTg();
+}
+/* ---------- Telegram alerts (worker/telegram.js) ---------- */
+const TGK = [["back", "🟢 กลับมาแล้ว"], ["app", "🆕 แอปนอกรายการ"], ["low", "🪫 แบตต่ำ"], ["hot", "🌡 เครื่องร้อน"], ["full", "💾 พื้นที่ใกล้เต็ม"]];
+const tgText = (t) => t.err ? "⚠️ " + t.err : t.on ? "เปิด · " + t.chat : t.chat ? "ปิดอยู่" : "ยังไม่ได้ตั้ง";
+let tgFound = null;
+function drawTg() {
+  const el = X.el, box = $("monTg"), t = data.tg || {}, post = (p, b, done) => act(() => X.auth.apiPost("/api/mon/tg" + p, b), done);
+  if (t.ready !== "ok") return fill(box, el("details", {}, el("summary", { text: "📨 วิธีเปิดแจ้งเตือน Telegram" }), el("ol", { class: "mtg" },
+    ...[t.ready === "bad" ? "⚠️ TG_TOKEN ที่ใส่ไว้ไม่ครบ คัดลอกจาก BotFather ใหม่ทั้งบรรทัด" : null, "ใน Telegram ค้นหา @BotFather พิมพ์ /newbot แล้วตั้งชื่อ จะได้รหัสบอท (ห้ามส่งให้ใคร รวมถึงในแชต)",
+      "เปิด Cloudflare › Workers & Pages › idata-tools › Settings › Variables and Secrets › Add · Type เลือก Secret · ชื่อ TG_TOKEN · วางรหัส แล้วกด Deploy", "สร้างกลุ่ม แล้วเชิญบอทเข้ากลุ่ม", "กลับมาหน้านี้แล้วรีเฟรช จะมีปุ่มเลือกกลุ่มให้"].filter(Boolean).map((x) => el("li", { text: x })))));
+  const k = () => Object.fromEntries([...box.querySelectorAll("[data-tk]")].map((i) => [i.dataset.tk, i.checked]));
+  const find = () => act(async () => { tgFound = await X.auth.apiPost("/api/mon/tg/find", {}); });
+  fill(box, el("h3", { text: "📨 แจ้งเตือน Telegram" }),
+    t.chat ? null : el("div", { class: "tnote", text: "เชิญบอทเข้ากลุ่มก่อน แล้วกดหากลุ่ม · ถ้าเชิญไว้นานแล้วไม่เจอ ให้พิมพ์ /start ในกลุ่ม 1 ครั้ง" }),
+    ...(t.chat ? TGK.map(([id, n]) => el("label", {}, n, el("input", { type: "checkbox", "data-tk": id, ...(t.k[id] ? { checked: "" } : {}), onchange: () => post("", { on: t.on, k: k() }, "บันทึก Telegram แล้ว") }))) : []),
+    t.chat ? el("div", { class: "tnote", text: "เครื่องต่อไม่ได้และตัวกลางเงียบ แจ้งเสมอ · คนในกลุ่มเห็นชื่อและที่อยู่เครื่อง เชิญเฉพาะทีม" }) : null,
+    tgFound ? el("div", { class: "mrow", id: "monTgL" }, ...(tgFound.l.length ? tgFound.l.map((c) => el("button", { text: "ใช้กลุ่ม " + c.title, onclick: () => { tgFound = null; post("/chat", { id: c.id }, "ตั้งกลุ่ม Telegram แล้ว"); } })) : [el("span", { class: "tnote", text: "ยังไม่เจอกลุ่ม · บอทชื่อ @" + tgFound.bot })])) : null,
+    el("div", { class: "mrow" }, el("button", { id: "monTgFind", text: t.chat ? "เปลี่ยนกลุ่ม" : "หากลุ่ม", onclick: find }),
+      t.chat ? el("button", { id: "monTgOn", text: t.on ? "ปิดแจ้งเตือน" : "เปิดแจ้งเตือน", onclick: () => post("", { on: !t.on, k: k() }, t.on ? "ปิด Telegram แล้ว" : "เปิด Telegram แล้ว") }) : null,
+      t.chat ? el("button", { text: "ส่งทดสอบ", onclick: () => post("/test", {}, "ส่งข้อความทดสอบแล้ว") }) : null));
 }
 function drawApps() {
   const el = X.el, box = $("monApps"), models = [...new Set(data.devs.map((d) => d.m).filter(Boolean))].sort();

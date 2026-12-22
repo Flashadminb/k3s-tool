@@ -8,6 +8,10 @@ workers_dev = true
 # SUPA_URL is a plain variable set in the dashboard: without this line every deploy would delete it
 keep_vars = true
 
+# once a minute: Telegram alerts (worker/telegram.js; does nothing until the TG_TOKEN secret and a group are set)
+[triggers]
+crons = ["* * * * *"]
+
 [assets]
 directory = "site"
 binding = "ASSETS"

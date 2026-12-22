@@ -12,11 +12,11 @@ export function wsConnector(url = BRIDGE_URL, timeoutMs = 8000) {
         ws.onopen = () => { clearTimeout(t); ok(); };
         ws.onerror = () => { clearTimeout(t); bad(new Error("NO_BRIDGE")); };
       });
-      let done; const closed = new Promise((r) => { done = r; });
+      let done, code = 0; const closed = new Promise((r) => { done = r; });
       const readable = new ReadableStream({
         start(c) {
           ws.onmessage = (e) => c.enqueue(new Uint8Array(e.data));
-          ws.onclose = () => { try { c.close(); } catch (e) {} done(undefined); };
+          ws.onclose = (e) => { code = e.code; try { c.close(); } catch (e) {} done(undefined); };
           ws.onerror = () => { try { c.error(new Error("BRIDGE_ERROR")); } catch (e2) {} done(undefined); };
         },
         cancel() { try { ws.close(); } catch (e) {} }
@@ -31,7 +31,7 @@ export function wsConnector(url = BRIDGE_URL, timeoutMs = 8000) {
         close() { try { ws.close(); } catch (e) {} },
         abort() { try { ws.close(); } catch (e) {} }
       });
-      return { readable, writable, closed, close: () => { try { ws.close(); } catch (e) {} } };
+      return { readable, writable, closed, code: () => code, close: () => { try { ws.close(); } catch (e) {} } };
     },
     addReverseTunnel() { throw new Error("NOT_SUPPORTED"); },
     removeReverseTunnel() {},

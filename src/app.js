@@ -4032,7 +4032,7 @@ function trkRegDraw() {
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
-const wifi = { going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4058,11 +4058,18 @@ async function wifiLoadDirect(autoConnect) {
   wifiKnown();
   wifi.list = [...wifi.denied].filter((s) => wifi.addrs.has(s) && !devices.has(s)).map((s) => ({ serial: wifi.addrs.get(s), state: "unauthorized", model: st.nameOf(s) || s.slice(-6) }));
   if (!autoConnect) return;
-  const used = new Set(wifiDevs().filter((d) => d.via === "wifi").map((d) => d.addr));
-  for (const [s, a] of wifi.addrs) {
-    if (wifi.going.size >= 6) break;      // the rest gets its turn in 6 s
-    if (!wifi.going.has(s) && !devices.has(s) && !used.has(a) && Date.now() - (wifi.tried.get(a) || 0) > (wifi.denied.has(s) ? 300000 : Date.now() < (wifi.soon.get(s) || 0) ? 8000 : 30000)) wifiOpen(s, a);
-  }
+  wifiNext();
+}
+/** Call the next devices. The installed bridge from before 2026-12-22 afternoon answers a call only after it reached the device, and
+ *  the browser makes one call at a time: one device that is away holds up all others. So with it one by one, likely ones first */
+function wifiNext() {
+  if (!wifi.direct || !document.body.classList.contains("mode-wifi") || wifi.add.run.size) return;      // adding by cable goes first
+  const lanes = wifi.fast ? 6 : 1, now = Date.now(), up = new Set(mon.monDevs().filter((d) => d.up).map((d) => d.s));
+  const used = new Set(wifiDevs().filter((d) => d.via === "wifi").map((d) => d.addr)), soon = (s) => now < (wifi.soon.get(s) || 0), bad = (s) => wifi.fails.get(s) || 0;
+  const wait = (s) => (wifi.denied.has(s) ? 300000 : soon(s) ? 8000 : wifi.fast || up.has(s) ? 30000 : 30000 * Math.min(4, Math.max(1, bad(s))));
+  const rank = (s) => (soon(s) ? 0 : up.has(s) ? 1 : 2 + bad(s));
+  const todo = [...wifi.addrs].filter(([s, a]) => !wifi.going.has(s) && !devices.has(s) && !used.has(a) && now - (wifi.tried.get(a) || 0) > wait(s)).sort((x, y) => rank(x[0]) - rank(y[0]));
+  while (todo.length && wifi.calls < lanes) wifiOpen(...todo.shift());
 }
 /** why a device did not come over Wi-Fi: into the log once per reason, so a photo of the log tells what is wrong */
 function wifiWhy(s, e) {
@@ -4077,7 +4084,9 @@ async function wifiOpen(s, a) {
   const limit = sleep(OPEN_MS).then(() => { throw new Error("TIMEOUT"); }); limit.catch(() => {});
   try {
     const open = adb.openDirect(a); open.then((x) => { if (over) x.close(); }, () => {});
-    d = await Promise.race([open, limit]);
+    wifi.calls++;
+    try { d = await Promise.race([open, limit]); } finally { wifi.calls--; }
+    wifi.fails.delete(s); setTimeout(wifiNext, 0);      // the line is free: the next device
     wifi.denied.delete(s); wifi.miss.clear(); st.updateRegistry(d.serial, { wifiAddr: a, wifiAddrAt: Date.now() });
     // on the list = connected; reading its details and counting files goes on by itself
     const add = addDevice(d); add.catch(() => {});
@@ -4085,11 +4094,12 @@ async function wifiOpen(s, a) {
     wifi.why.delete(s); wifi.soon.delete(s);
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
   } catch (e) {
+    if (!d) wifi.fails.set(s, (wifi.fails.get(s) || 0) + 1);
     wifiWhy(s, e);
     if (d && devices.get(d.serial) !== d) { Promise.resolve(d.close()).catch(() => {}); }
     if (e.message !== "NEEDS_ALLOW") wifi.miss.set(s, Date.now());
     else { wifi.miss.clear(); if (!wifi.denied.has(s)) wfSay((st.nameOf(s) || s.slice(-6)) + ": ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่ปุ่ม ＋ เพิ่มเครื่อง 1 ครั้ง", true); wifi.denied.add(s); }
-  } finally { over = true; wifi.going.delete(s); wifiDraw(); }
+  } finally { over = true; wifi.going.delete(s); wifiDraw(); wifiNext(); }
 }
 
 /* ---------- adding a device to the wireless system: only here, never by itself on the cable page ---------- */
@@ -4137,14 +4147,15 @@ async function wifiAddStep(d) {
     bridgeSync(true).catch(() => {});      // the always-on bridge looks for it at once
     renderAll();
   } catch (e) { wifiAddSay(s, 2, "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }
-  finally { A.run.delete(s); }
+  finally { A.run.delete(s); wifiNext(); }
 }
 async function wifiLoad(autoConnect) {
   if (wifi.loading) return;
   wifi.loading = true;
   try {
-    wifi.direct = !!(await bridgeSync());
-    wifi.up = wifi.direct || await adb.bridgeUp();
+    const h = await bridgeSync();
+    // undefined = no answer in time: nothing has changed, and it is certainly no reason to call it the old bridge
+    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.up = wifi.direct || await adb.bridgeUp(); }
     wifi.list = [];
     if (wifi.direct) await wifiLoadDirect(autoConnect);
     else if (wifi.up) {

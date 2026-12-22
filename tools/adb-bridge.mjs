@@ -60,7 +60,7 @@ function wsRead(sock, onData, end) {
   });
 }
 
-export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, onNoAdb = null, hub = newHub(), addrOk = devAddr } = {}) {
+export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, onNoAdb = null, hub = newHub(), addrOk = devAddr, dial = dialDev } = {}) {
   const say = (...a) => { if (!quiet) console.log(...a); };
   const server = http.createServer((req, res) => { res.writeHead(426, { "content-type": "text/plain" }); res.end("IDATA TOOLS ADB bridge"); });
   server.on("upgrade", (req, sock) => {
@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -101,7 +101,21 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
       wsRead(sock, (d) => tcp.write(d), end);
     };
     // the page stops the adb server to give the USB cable back; the next connection starts it again (here)
-    if (direct) dialDev(addr).then((t) => piped(null, t), piped); else openAdb(adbPort, onNoAdb, piped);
+    // straight to a device: take the page's call first, dial afterwards. A browser opens one WebSocket at a time to the same
+    // address, so a device that is away would keep every other device (and the hello) waiting until its dial gives up
+    if (direct) {
+      accept(); let tcp = null, gone = false; const early = [];
+      const end = () => { if (gone) return; gone = true; try { sock.destroy(); } catch (e) {} if (tcp) tcp.destroy(); };
+      wsRead(sock, (d) => (tcp ? tcp.write(d) : early.push(d)), end);
+      const away = () => { if (!gone) { gone = true; sock.end(frame(8, Buffer.from([4502 >> 8, 4502 & 255]))); } };      // 4502 = not reached
+      return dial(addr).then((t) => {
+        if (gone) return t.destroy();
+        tcp = t; for (const d of early) t.write(d);
+        t.on("data", (d) => { if (!sock.destroyed) sock.write(frame(2, d)); });
+        t.on("error", end); t.on("close", () => { if (!sock.destroyed) { try { sock.write(frame(8, Buffer.alloc(0))); } catch (e) {} } end(); });
+      }, away);
+    }
+    openAdb(adbPort, onNoAdb, piped);
   });
   return new Promise((ok, bad) => { server.once("error", bad); server.listen(port, "127.0.0.1", () => ok(server)); });
 }

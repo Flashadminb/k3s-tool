@@ -263,17 +263,33 @@ let serverClient = null;
 const server = () => serverClient || (serverClient = new AdbServerClient(wsConnector()));
 /** Say hello to the bridge on this computer: { mon, key } (mon = it keeps the device history and needs the shared key, which
  *  is handed over here and stays in its memory), or null = no bridge, or one from before 2026-12-22 that only knows adb. */
+let hubWs = null;      // the one line kept open to the bridge: { ws, last, wait: Set }
 export function bridgeHello(give) {
+  // undefined = no answer in time, so nothing is known (a browser opens one WebSocket at a time to the bridge: this one may be in line)
   return new Promise((done) => {
-    let ws, last = null; const end = () => { clearTimeout(t); try { ws.close(); } catch (e) {} done(last); }, t = setTimeout(end, 2500);
-    try { ws = new WebSocket(BRIDGE_URL + "/hub"); } catch (e) { return end(); }
-    ws.onerror = ws.onclose = end;
-    ws.onmessage = (e) => {
-      let j; try { j = JSON.parse(e.data); } catch (x) { return end(); }
-      if (j.v !== 2) return end();
-      const first = !last; last = j;
-      if (first && j.mon && sharedKeys.length && (give || !j.key)) ws.send(JSON.stringify({ keys: sharedKeys.map(b64u) })); else end();
+    let h = hubWs;
+    if (!h) {
+      h = { last: null, wait: new Set() };
+      try { h.ws = new WebSocket(BRIDGE_URL + "/hub"); } catch (e) { return done(null); }
+      hubWs = h;
+      const off = () => { if (hubWs === h) hubWs = null; for (const f of [...h.wait]) f(null); try { h.ws.close(); } catch (e) {} };
+      h.off = off; h.ws.onerror = h.ws.onclose = off;
+      h.ws.onmessage = (e) => {
+        let j; try { j = JSON.parse(e.data); } catch (x) { return off(); }
+        if (!j || j.v !== 2) return off();
+        h.last = j; for (const f of [...h.wait]) f(j);
+      };
+    } else if (h.ws.readyState === 1 && h.last) h.ws.send(JSON.stringify({ keys: [] }));      // still there? it answers with its state
+    let sent = false;
+    const fin = (v) => { clearTimeout(t); h.wait.delete(got); done(v); };
+    const got = (j) => {
+      if (j && !sent && j.mon && sharedKeys.length && (give || !j.key)) { sent = true; h.ws.send(JSON.stringify({ keys: sharedKeys.map(b64u) })); } else fin(j);
     };
+    const t = setTimeout(() => {
+      if (h.ws.readyState === 0) return fin(undefined);
+      const v = h.last ? undefined : null; h.off(); fin(v);      // open but silent: never said hello = a bridge that only knows adb
+    }, 2500);
+    h.wait.add(got);
   });
 }
 /** One device over Wi-Fi, straight to its fixed port (the bridge only passes the bytes on), signed with the hub's shared key
@@ -296,7 +312,9 @@ export async function openDirect(addr, ms = 12000) {
     dev.via = "wifi"; dev.addr = addr;
     dev.serial = (await Promise.race([dev.sh("getprop ro.serialno"), late])).out.trim() || addr;
     return dev;
-  } catch (e) { c.close(); throw /NEEDS_ALLOW/.test(String(e && e.message)) ? new Error("NEEDS_ALLOW") : e; }
+  } catch (e) {
+    c.close(); if (c.code() === 4502) throw new Error("NO_BRIDGE");      // the bridge could not reach the device
+    throw /NEEDS_ALLOW/.test(String(e && e.message)) ? new Error("NEEDS_ALLOW") : e; }
   finally { clearTimeout(tm); }
 }
 /** is the fixed Wi-Fi port open on this device now? (it closes when the device restarts) */

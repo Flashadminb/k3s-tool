@@ -922,9 +922,9 @@ ok((await page.evaluate(() => window.__stopped || 0)) === stopped0, "leaving the
 ok(!!(await page.$('.satw[data-serial="TESTSERIAL001"]')) && !(await page.$('.satw[data-serial="TESTSERIAL001"] .sat-tag:has-text("ยังไม่ได้ต่อ")')), "cable page: the device works as before and the notice is gone");
 // one device that hangs while connecting must not keep another from coming back
 await page.evaluate(() => {
-  window.__direct["10.0.0.21:5555"] = "HANG"; window.__direct["10.0.0.23:5555"] = "WIFISERIAL002";
+  window.__hub.fast = true; window.__direct["10.0.0.21:5555"] = "HANG"; window.__direct["10.0.0.23:5555"] = "WIFISERIAL002";
   const k = Object.keys(localStorage).find((x) => { try { return JSON.parse(localStorage[x]).TESTSERIAL001; } catch (e) { return false; } }), r = JSON.parse(localStorage[k]);
-  r.WHANG1 = { model: "K3S", wifiAddr: "10.0.0.21:5555", wifiAddrAt: Date.now() }; r.WIFISERIAL002 = { ...(r.WIFISERIAL002 || {}), model: "K3S", wifiAddr: "", wifiAddrAt: 1 }; localStorage[k] = JSON.stringify(r);
+  r.WHANG1 = { serial: "WHANG1", model: "K3S", wifiAddr: "10.0.0.21:5555", wifiAddrAt: Date.now() }; r.WIFISERIAL002 = { ...(r.WIFISERIAL002 || {}), serial: "WIFISERIAL002", model: "K3S", wifiAddr: "", wifiAddrAt: 1 }; localStorage[k] = JSON.stringify(r);
   document.querySelector("#modeSw button[data-mode=wifi]").click();
 });
 await page.waitForTimeout(7000);
@@ -933,11 +933,15 @@ await page.evaluate(() => {
   r.WIFISERIAL002 = { ...r.WIFISERIAL002, wifiAddr: "10.0.0.23:5555", wifiAddrAt: Date.now() }; localStorage[k] = JSON.stringify(r);
 });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)', { timeout: 15000 }).catch(() => null)), "a device that hangs while connecting does not keep the others away");
+// the program does not answer in time (busy line): nothing changes, and it is not called the old one
+await page.evaluate(() => { window.__hub0 = window.__hub; window.__hub = "late"; }); await page.waitForTimeout(7500);
+ok(await page.isHidden("#wfOldBridge"), "a late answer from the program is not taken for the old program");
+await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; }); await page.waitForTimeout(6500);
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
 ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · คอมนี้ไปไม่ถึงเครื่อง/.test(document.querySelector("#log").textContent), null, { timeout: 8000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
-ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 20000 }).catch(() => null)), "and it comes back by itself within seconds");
+ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 

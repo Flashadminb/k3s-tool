@@ -417,7 +417,7 @@ try {
     const res = await route.fetch(), j = await res.json(), set = (s, o) => Object.assign(j.devs.find((x) => x.s === s), o);
     j.devs = j.devs.slice(0, 24); j.silent = !!globalThis.__silent;
     j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; }); if (globalThis.__ip) j.devs.forEach((d, i) => { d.ip = "127.0.0.1:55" + (61 + i); });
-    set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); if (globalThis.__need) set("M3", { e: "ref" }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 });
+    set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); if (globalThis.__need) set("M3", { e: "ref" }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 }); set("BULK5", { fl: 2, c: 1, t: j.now - 60e3 }); set("BULK6", { fl: 2, c: 0, t: j.now - 21 * 60e3 });
     await route.fulfill({ response: res, json: j }).catch((e) => { if (!/already handled/.test(e.message)) throw e; });      // the answer came while the page was already being left
   });
   await page.click("#modeSw button[data-mode=trk]");
@@ -511,6 +511,8 @@ try {
   await page.waitForFunction(() => document.querySelector('#wToon .nm[data-s="M3"]').style.opacity === "1", null, { timeout: 20000 });
   const tn = await page.evaluate(() => ({ n: document.querySelectorAll("#wToon .nm[data-s]").length, zones: [...document.querySelectorAll("#wToon .zn")].map((e) => e.textContent).join(), aps: [...document.querySelectorAll("#wToon .ap")].map((e) => e.textContent).join(), lost: document.querySelector('#wToon .nm[data-s="M3"]').textContent, dots: getComputedStyle(document.querySelector(".wdots")).display, pin: [...document.querySelectorAll("#wT1 tr[data-s]")].slice(0, 2).map((x) => x.dataset.s).sort().join(), all: document.getElementById("wallApp").textContent }));
   ok(tn.n === 24 && tn.zones.includes("5,12") && /21AP9\d+/.test(tn.aps) && tn.lost.includes("อาจไปกับรถฝั่งล่าง") && tn.dots === "none", "cartoon hub: every device, the owner's zones and access points " + JSON.stringify([tn.n, tn.zones, tn.aps, tn.lost]));
+  const both = await page.evaluate(() => ["BULK5", "BULK6"].map((s) => document.querySelector(`#wToon .nm[data-s="${s}"] i`).textContent));
+  ok(both[0].includes("กำลังชาร์จ · หลุดๆ ติดๆ") && !both[1].includes("หลุด"), "charging and dropping show together; steady for 21 minutes = no longer dizzy " + both);
   ok(tn.pin === "M2,M3" && !/null|undefined|NaN/.test(tn.all), "problems stay pinned beside it");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-toon.png", timeout: 60000 });
   await page.evaluate(() => document.querySelector('#wT1 tr[data-s="M2"]').click());

@@ -933,6 +933,11 @@ await page.evaluate(() => {
   r.WIFISERIAL002 = { ...r.WIFISERIAL002, wifiAddr: "10.0.0.23:5555", wifiAddrAt: Date.now() }; localStorage[k] = JSON.stringify(r);
 });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)', { timeout: 15000 }).catch(() => null)), "a device that hangs while connecting does not keep the others away");
+// the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
+await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
+ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · คอมนี้ไปไม่ถึงเครื่อง/.test(document.querySelector("#log").textContent), null, { timeout: 8000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");
+await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
+ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 20000 }).catch(() => null)), "and it comes back by itself within seconds");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 

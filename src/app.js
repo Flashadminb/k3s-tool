@@ -4032,7 +4032,7 @@ function trkRegDraw() {
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
 const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
-const wifi = { going: new Set(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4061,8 +4061,14 @@ async function wifiLoadDirect(autoConnect) {
   const used = new Set(wifiDevs().filter((d) => d.via === "wifi").map((d) => d.addr));
   for (const [s, a] of wifi.addrs) {
     if (wifi.going.size >= 6) break;      // the rest gets its turn in 6 s
-    if (!wifi.going.has(s) && !devices.has(s) && !used.has(a) && Date.now() - (wifi.tried.get(a) || 0) > (wifi.denied.has(s) ? 300000 : 30000)) wifiOpen(s, a);
+    if (!wifi.going.has(s) && !devices.has(s) && !used.has(a) && Date.now() - (wifi.tried.get(a) || 0) > (wifi.denied.has(s) ? 300000 : Date.now() < (wifi.soon.get(s) || 0) ? 8000 : 30000)) wifiOpen(s, a);
   }
+}
+/** why a device did not come over Wi-Fi: into the log once per reason, so a photo of the log tells what is wrong */
+function wifiWhy(s, e) {
+  const m = String(e && e.message), w = m === "NEEDS_ALLOW" ? "" : m === "NO_BRIDGE" ? "คอมนี้ไปไม่ถึงเครื่อง (Wi-Fi ที่เครื่องหลับ/หลุด หรือพอร์ตไร้สายปิดไปแล้ว)" : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่เครื่องไม่ตอบ (อาจมีคอมอื่นใช้อยู่ รุ่น 95W ต่อได้ทีละคอม)" : m;
+  if (!w || wifi.why.get(s) === w) return;
+  wifi.why.set(s, w); log((st.nameOf(s) || s.slice(-6)) + ": ต่อไร้สายยังไม่ได้ · " + w + " · จะลองใหม่ให้เอง");
 }
 /** one device, on its own and never without a limit: a device that hangs half-way must not keep the others from coming back */
 async function wifiOpen(s, a) {
@@ -4076,8 +4082,10 @@ async function wifiOpen(s, a) {
     // on the list = connected; reading its details and counting files goes on by itself
     const add = addDevice(d); add.catch(() => {});
     await Promise.race([add, limit, (async () => { while (!over && !devices.has(d.serial)) await sleep(200); })()]);
+    wifi.why.delete(s); wifi.soon.delete(s);
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
   } catch (e) {
+    wifiWhy(s, e);
     if (d && devices.get(d.serial) !== d) { Promise.resolve(d.close()).catch(() => {}); }
     if (e.message !== "NEEDS_ALLOW") wifi.miss.set(s, Date.now());
     else { wifi.miss.clear(); if (!wifi.denied.has(s)) wfSay((st.nameOf(s) || s.slice(-6)) + ": ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่ปุ่ม ＋ เพิ่มเครื่อง 1 ครั้ง", true); wifi.denied.add(s); }
@@ -5699,6 +5707,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     // the info card and the device list are cleared now, even if the old connection never reports that it ended
     dropDevice(d);
     renderKnown();
+    // in the wireless system: go on over Wi-Fi at once, and try often for the first two minutes
+    if (wifi.addrs.has(sn)) { wifi.soon.set(sn, Date.now() + 120000); wifi.why.delete(sn); wifi.tried.delete(wifi.addrs.get(sn)); if (document.body.classList.contains("mode-wifi")) setTimeout(() => wifiLoad(true), 1000); }
   });
   autoConnect();
 });

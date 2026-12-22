@@ -534,9 +534,11 @@ try {
   await page.click("#modeSw button[data-mode=wall]");
   // the usual look: every device is a cartoon animal
   await page.waitForSelector("#wToon .nm[data-s]", { state: "attached", timeout: 20000 });
+  // asked at once: without a graphics card it steps down by itself a few seconds later
+  ok(await page.evaluate(() => document.querySelector('#wMove [aria-pressed="true"]').dataset.m === "full" && localStorage.getItem("wallMotion") === null), "full movement is the usual one");
   await page.waitForFunction(() => document.querySelector('#wToon .nm[data-s="M3"]').style.opacity === "1", null, { timeout: 20000 });
-  const tn = await page.evaluate(() => ({ n: document.querySelectorAll("#wToon .nm[data-s]").length, zones: [...document.querySelectorAll("#wToon .zn")].map((e) => e.textContent).join(), aps: [...document.querySelectorAll("#wToon .ap")].map((e) => e.textContent).join(), lost: document.querySelector('#wToon .nm[data-s="M3"]').textContent, dots: getComputedStyle(document.querySelector(".wdots")).display, pin: [...document.querySelectorAll("#wT1 tr[data-s]")].slice(0, 2).map((x) => x.dataset.s).sort().join(), all: document.getElementById("wallApp").textContent }));
-  ok(tn.n === 24 && tn.zones.includes("5,12") && /21AP9\d+/.test(tn.aps) && tn.lost.includes("อาจไปกับรถฝั่งล่าง") && tn.dots === "none", "cartoon hub: every device, the owner's zones and access points " + JSON.stringify([tn.n, tn.zones, tn.aps, tn.lost]));
+  const tn = await page.evaluate(() => ({ n: document.querySelectorAll("#wToon .nm[data-s]").length, zones: document.querySelector("#wToon canvas").getAttribute("aria-label"), aps: [...document.querySelectorAll("#wToon .ap")].map((e) => e.textContent).join(), lost: document.querySelector('#wToon .nm[data-s="M3"]').textContent, dots: getComputedStyle(document.querySelector(".wdots")).display, pin: [...document.querySelectorAll("#wT1 tr[data-s]")].slice(0, 2).map((x) => x.dataset.s).sort().join(), all: document.getElementById("wallApp").textContent }));
+  ok(tn.n === 24 && tn.zones.includes("5, 12") && /21AP9\d+/.test(tn.aps) && tn.lost.includes("อาจไปกับรถฝั่งล่าง") && tn.dots === "none", "cartoon hub: every device, the owner's zones and access points " + JSON.stringify([tn.n, tn.zones, tn.aps, tn.lost]));
   const both = await page.evaluate(() => ["BULK5", "BULK6"].map((s) => document.querySelector(`#wToon .nm[data-s="${s}"] i`).textContent));
   ok(both[0].includes("กำลังชาร์จ · หลุดๆ ติดๆ") && !both[1].includes("หลุด"), "charging and dropping show together; steady for 21 minutes = no longer dizzy " + both);
   ok(tn.pin === "M2,M3" && !/null|undefined|NaN/.test(tn.all), "problems stay pinned beside it");
@@ -554,6 +556,24 @@ try {
   const f1 = await find("21ap14"), f2 = await find("BULK3"), f3 = await find("ไม่มีแน่"); await find("");
   ok(await page.evaluate(() => !!document.querySelector(".wlist #wNow") && !document.querySelector(".wmapb #wNow")), "the detail card sits in the list, never over the hub");
   ok(f1[0] >= 2 && f2[0] === 1 && f3[0] === 0 && f3[2] === false && (await page.isHidden("#wNow")), "search by access point, by serial number, and nothing found " + JSON.stringify([f1, f2, f3]));
+  // signs and words can be put away; the piles and the device that is looked at stay
+  const lit = (q) => page.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.style.opacity === "1").length, q), press = (id) => page.evaluate((id) => document.querySelector(id).click(), id);
+  await page.waitForFunction(() => [...document.querySelectorAll("#wToon .ap")].some((e) => e.style.opacity === "1"), null, { timeout: 15000 });
+  await press("#wApOn"); await page.waitForFunction(() => ![...document.querySelectorAll("#wToon .ap")].some((e) => e.style.opacity === "1"), null, { timeout: 15000 });
+  ok(await lit('#wToon .nm[data-s="M3"]') === 1, "one button hides the access point signs, the states stay");
+  await press("#wWords"); await page.waitForFunction(() => ![...document.querySelectorAll("#wToon .nm, #wToon .den.s")].some((e) => e.style.opacity === "1"), null, { timeout: 15000 });
+  ok(await page.evaluate(() => localStorage.getItem("wallAp") === "0" && localStorage.getItem("wallWords") === "0" && document.getElementById("wNames").hidden), "another hides the states over the heads; both are remembered");
+  await page.evaluate(() => document.querySelector('#wT1 tr[data-s="M3"]').click()); await page.waitForFunction(() => document.querySelector('#wToon .nm[data-s="M3"]').style.opacity === "1", null, { timeout: 15000 });
+  ok(true, "a chosen device still tells its state"); await press("#wClr"); await press("#wApOn"); await press("#wWords");
+  // full movement until somebody chooses the light one; the whole screen moves fully, and the list stands beside the map
+  const pressed = () => page.evaluate(() => document.querySelector('#wMove [aria-pressed="true"]').dataset.m);
+  await page.click('#wMove [data-m="light"]'); ok(await pressed() === "light" && (await page.evaluate(() => localStorage.getItem("wallMotion"))) === "light", "the light one is remembered once somebody chooses it");
+  await page.click("#wBig"); await page.waitForTimeout(700);
+  const fs = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), m = b("#wToon"), l = b(".wlist"), a = b("#wallApp"); return { m: m.right, l: l.left, lr: l.right, top: Math.abs(m.top - l.top), a: [a.width - innerWidth, a.height - innerHeight], share: m.width / innerWidth, low: Math.max(m.bottom, l.bottom) - innerHeight, rows: document.querySelectorAll(".wlist tr[data-s]").length, w: innerWidth }; });
+  ok(await pressed() === "full" && fs.m <= fs.l && fs.lr <= fs.w && fs.a.every((v) => Math.abs(v) < 2) && fs.share > .6 && fs.low <= 0 && fs.rows > 5, "whole screen: full movement, the list on the right and never over the map " + JSON.stringify(fs));
+  if (process.env.SHOT) { await page.waitForTimeout(4000); await page.screenshot({ path: process.env.SHOT + "-toonfull.png", timeout: 60000 }); }
+  await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : document.getElementById("wBig").click())); await page.waitForFunction(() => !document.body.classList.contains("wall-full"), null, { timeout: 15000 });
+  ok(await pressed() === "light", "leaving it goes back to the light movement that was chosen");
   await page.evaluate(() => { document.getElementById("wHelp").open = true; }); await page.waitForSelector("#wPose figure", { timeout: 15000 });
   ok((await page.$$("#wPose figure")).length === 13, "the sheet explains 13 poses");
   if (process.env.SHOT) await page.locator("#wHelp").screenshot({ path: process.env.SHOT + "-toonhelp.png", timeout: 60000 });

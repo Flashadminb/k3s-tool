@@ -131,7 +131,7 @@ async function loadAll(env) {
   const m = new Map(((await env.DB.prepare("SELECT k, v FROM mon_state").all()).results || []).map((r) => [r.k, r.v]));
   const base = parse(m.get("base"), {});
   const jobs = [...m].filter(([k]) => k.startsWith("job:")).map(([k, v]) => ({ s: k.slice(4), ...parse(v, {}) }));
-  return { jobs, tg: parse(m.get("tg"), {}), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
+  return { jobs, tg: parse(m.get("tg"), {}), main: parse(m.get("main"), ""), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
 }
 const put = (env, k, v) => env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, JSON.stringify(v));
 /** the comparison runs inside the database: 150 long lists are too much for the Worker's 10 ms */
@@ -177,17 +177,22 @@ async function rpc(S, fn, p) {
 const KEYS = 5, KEYFORM = /^idb_[\w-]{43}$/;
 const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 const loadKeys = async (env) => parse((await env.DB.prepare("SELECT v FROM mon_state WHERE k='keys'").first() || {}).v, []);
+const wifiAddrs = async (env) => ((await env.DB.prepare("SELECT wifi_addr a, serial s FROM devices WHERE wifi_addr IS NOT NULL LIMIT 1000").all()).results || []).map((r) => [r.a, r.s]);
 /** POST /api/mon/report. The token is the Worker secret MON_TOKEN or one from the installer; one of the wrong shape costs no database work. */
 export async function monReport(req, env, body, json, now = Date.now()) {
   const want = String(env.MON_TOKEN || "").trim(), got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  let pc = "token";      // which computer: its installer's key, or the one set up by hand with the Worker secret
   if (KEYFORM.test(got)) {
-    const h = await hex(got);
+    const h = await hex(got); pc = h.slice(0, 12);
     if (!(await loadKeys(env)).some((k) => k.h === h)) return json({ error: "token นี้ถูกยกเลิกแล้ว โหลดตัวติดตั้งใหม่จากเว็บ" }, 401);
   } else if (want.length < 24 || !got || !(await eq(got, want))) return json({ error: "token ไม่ตรง" }, 401);
-  const { st, cfg, base } = await loadAll(env);
+  const { st, cfg, base, main } = await loadAll(env);
   const id = String(body.id || "").slice(0, 40);
-  if (st.by && id !== st.by && now - (st.at || 0) < OTHER_MS) return json({ error: "มีตัวกลางอีกเครื่องส่งข้อมูลอยู่" }, 409);
-  st.by = id;
+  // one computer at a time. The others stand by (they get the addresses, so they are ready) and one of them goes on when the
+  // working one falls silent; the one the owner chose as the main computer takes the work back as soon as it reaches a device
+  if (st.by && id !== st.by && now - (st.at || 0) < OTHER_MS && !(pc === main && st.pc !== main && Array.isArray(body.d) && body.d.some((x) => x && x.up)))
+    return json({ error: "มีตัวกลางอีกเครื่องส่งข้อมูลอยู่", addrs: await wifiAddrs(env) }, 409);
+  st.by = id; st.pc = pc;
   const evs = applyReport(st, body, cfg, now);
   let used = 1;
   // app lists: only the ones that changed are sent, a few per report
@@ -234,8 +239,7 @@ export async function monReport(req, env, body, json, now = Date.now()) {
   st.rows[1] += used;
   await env.DB.batch([...q, put(env, "state", st)]);
   // devices added to the wireless system on any computer
-  const addrs = ((await env.DB.prepare("SELECT wifi_addr a, serial s FROM devices WHERE wifi_addr IS NOT NULL LIMIT 1000").all()).results || []).map((r) => [r.a, r.s]);
-  return json({ ok: true, read: cfg.read, took, addrs });
+  return json({ ok: true, read: cfg.read, took, addrs: await wifiAddrs(env) });
 }
 
 /** everything under /api/mon for logged-in people; null = not one of these */
@@ -278,7 +282,17 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
   }
   if (!p.startsWith("/api/mon")) return null;
   if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
-  if (p === "/api/mon/key" && m === "GET") return json((await loadKeys(env)).map((k) => ({ id: k.h.slice(0, 12), at: k.at, by: k.by, name: k.name })));
+  if (p === "/api/mon/key" && m === "GET") {
+    const [keys, { st, main }] = await Promise.all([loadKeys(env), loadAll(env)]), l = keys.map((k) => ({ id: k.h.slice(0, 12), at: k.at, by: k.by, name: k.name }));
+    if (st.pc === "token" || main === "token") l.push({ id: "token", at: 0, by: "", name: "คอมที่ตั้งเอง (ไฟล์ token)" });
+    return json(l.map((k) => ({ ...k, main: k.id === main, on: k.id === st.pc && now - (st.at || 0) < OTHER_MS })));
+  }
+  if (p === "/api/mon/main" && m === "POST") {
+    const id = String(body.id || ""), k = (await loadKeys(env)).find((x) => x.h.slice(0, 12) === id);
+    if (!k && id !== "token") return bad("ไม่พบ", 404);
+    await put(env, "main", id).run(); await logAct("ตั้งคอมหลัก · " + (k ? k.name : "คอมที่ตั้งเอง"));
+    return json({ ok: true });
+  }
   if (p === "/api/mon/key" && m === "POST") {
     const keys = await loadKeys(env), name = String(body.name || "").trim().slice(0, 40) || "คอม";
     if (keys.length >= KEYS) return bad(`มีครบ ${KEYS} เครื่องแล้ว ยกเลิกเครื่องที่ไม่ใช้ก่อน`);

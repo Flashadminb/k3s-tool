@@ -276,9 +276,10 @@ export async function secondPc() {
 async function drawKeys() {
   const el = X.el, box = $("monKeys"); if (!box) return;
   let l; try { l = await X.auth.apiGet("/api/mon/key"); } catch (e) { return; }
-  fill(box, l.length ? el("div", { class: "tnote", text: "คอมที่โหลดตัวติดตั้งไว้ · ยกเลิกได้ถ้าไฟล์หลุดหรือเลิกใช้" }) : null, ...l.map((k) => el("div", { class: "mapp" },
-    el("span", {}, el("b", { text: k.name }), " ", el("small", { text: new Date(k.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) + " · " + k.by })),
-    el("button", { text: "ยกเลิก", onclick: async () => {
+  fill(box, l.length ? el("div", { class: "tnote", text: "คอมที่เก็บประวัติได้ · ทำงานทีละเครื่อง ที่เหลือเป็นสำรอง · คอมหลักที่เลือกไว้เปิดเมื่อไหร่ จะกลับมาเก็บเองเสมอ" }) : null, ...l.map((k) => el("div", { class: "mapp" },
+    el("span", {}, el("b", { text: k.name }), k.main ? el("em", { class: "mpc", text: "คอมหลัก" }) : null, k.on ? el("em", { class: "mpc on", text: "กำลังเก็บประวัติ" }) : null, " ", el("small", { text: !k.at ? "" : new Date(k.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) + " · " + k.by })),
+    k.main ? null : el("button", { "data-main": k.id, text: "ตั้งเป็นคอมหลัก", onclick: async () => { await act(() => X.auth.apiPost("/api/mon/main", { id: k.id }), k.name + " เป็นคอมหลักแล้ว · ถ้าเปิดอยู่ จะเริ่มเก็บแทนใน 1-2 นาที"); drawKeys(); } }),
+    k.id === "token" ? null : el("button", { class: "r", "data-del": k.id, text: "ยกเลิก", onclick: async () => {
       if (!(await X.confirmBox(`ยกเลิก ${k.name}?\nตัวกลางที่คอมนั้นจะส่งข้อมูลไม่ได้อีก จนกว่าจะโหลดตัวติดตั้งใหม่`))) return;
       await act(() => X.auth.apiDel("/api/mon/key?id=" + k.id), "ยกเลิก " + k.name + " แล้ว"); drawKeys();
     } }))));
@@ -301,7 +302,7 @@ function drawSetup() {
       step("3", "วางไฟล์ token ในโฟลเดอร์ platform-tools ข้างตัวกลาง และโหลดตัวกลางตัวใหม่ทับของเดิม: ", el("a", { href: "/wifi/adb-bridge.mjs", download: "", text: "adb-bridge.mjs" }), " · ", el("a", { href: "/wifi/adb-bridge.cmd", download: "", text: "adb-bridge.cmd" })),
       step("4", "ดับเบิลคลิก adb-bridge.cmd เปิดค้างไว้ตลอด (ตั้งคอมไม่ให้หลับ) · ประมาณ 2 นาที เครื่องจะขึ้นในหน้านี้")),
     step("+", "เก็บประวัติที่ Supabase: รัน scripts/supabase-history.sql ในโปรเจกต์ แล้วใส่ Secret 2 ตัวใน Cloudflare ที่เดียวกับข้อ 2: ", el("code", { text: "SUPA_URL" }), " (Project URL) และ ", el("code", { text: "SUPA_KEY" }), " (Secret key ห้ามส่งในแชต) · ไม่ใส่ = เก็บที่ Cloudflare"),
-    el("div", { class: "tnote", text: "เปิดเว็บและล็อกอินที่คอมนี้ 1 ครั้ง เพื่อให้ตัวกลางได้กุญแจกลาง · คอมรีสตาร์ต หน้าเว็บจะเปิดขึ้นมาเองให้ · ใช้คอมหลักเครื่องเดียวพอ" }));
+    el("div", { class: "tnote", text: "เปิดเว็บและล็อกอินที่คอมนี้ 1 ครั้ง เพื่อให้ตัวกลางได้กุญแจกลาง · คอมรีสตาร์ต หน้าเว็บจะเปิดขึ้นมาเองให้ · คอมหลัก 1 เครื่อง สำรองอีก 1 เครื่องก็พอ" }));
   if (!data.at) fold.open = true;
   fill(box, fold); drawKeys();
 }

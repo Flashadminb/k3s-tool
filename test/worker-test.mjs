@@ -463,7 +463,16 @@ try {
   ok((await rep(tk)).status !== 401 && (await rep("idb_" + "A".repeat(43))).status === 401, "its token is accepted, an invented one is not");
   ok((await req("/api/mon/key", { cookie: nokC })).status === 403 && (await post("/api/mon/key", {}, nokC)).status === 403, "members cannot get an installer");
   if (process.env.SHOT) await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-monsetup.png" });
-  await page.click("#monKeys button"); await page.click("#dlgOk"); await page.waitForSelector("#monKeys .mapp", { state: "detached" });
+  // the owner chooses which computer is the main one: it takes the work back from another one, but only once it reaches a device
+  const rep2 = (t, id, d) => post("/api/mon/report", { id, now: Date.now(), d, pk: [] }, null, { authorization: "Bearer " + t }), one1 = [{ s: "M1", m: "K3S", up: 1, b: 74, c: 0, at: Date.now(), tr: [] }];
+  await rep2(MONT, "pc1", one1);
+  const wait1 = await rep2(tk, "spare", one1);
+  ok(wait1.status === 409 && Array.isArray(wait1.j.addrs), "a spare computer stands by and still gets the addresses");
+  await page.click("#monKeys [data-main]"); await page.waitForFunction(() => /คอมหลัก/.test((document.querySelector("#monKeys .mpc") || {}).textContent || ""));
+  ok((await rep2(tk, "spare", [])).status === 409 && (await rep2(tk, "spare", one1)).status === 200 && (await rep2(MONT, "pc1", one1)).status === 409, "chosen as the main one: takes over at once when it reaches a device, the other stands by");
+  const kl = (await req("/api/mon/key", { cookie: owner2 })).j;
+  ok(kl.length === 1 && kl[0].main && kl[0].on && (await post("/api/mon/main", { id: kl[0].id }, nokC)).status === 403 && (await post("/api/mon/main", { id: "nope" }, owner2)).status === 404, "the list says which is main and working; members cannot choose");
+  await page.click("#monKeys [data-del]"); await page.click("#dlgOk"); await page.waitForSelector("#monKeys .mapp", { state: "detached" });
   ok((await rep(tk)).status === 401, "a cancelled computer can no longer report");
   // status centre: problems pinned on top, the rest turns page by page, the picked device blinks on the small map
   await page.click("#modeSw button[data-mode=wall]");

@@ -443,6 +443,10 @@ const label = (d) => { const n = st.nameOf(d.serial); return (n || d.info.model 
 const shortName = (d) => st.nameOf(d.serial) || d.serial.slice(-6);
 
 // has this device ever been reached over Wi-Fi from this hub (so no setup is needed any more)?
+// Locking over Wi-Fi is only for a device that has been on a cable at least once (someone had it in hand and pressed Allow):
+// usbAt = plugged in, wifiSince = added with the cable through "＋ เพิ่มเครื่อง". Unlocking is never held back.
+const cabled = (serial) => !!registryRows().find((x) => x.serial === serial && (x.usbAt || x.wifiSince));
+const NO_CABLE = "ยังไม่เคยเสียบสาย ล็อกผ่าน Wi-Fi ไม่ได้ · เสียบสาย USB กับเว็บ 1 ครั้งก่อน";
 const wifiReady = (serial) => { try { const r = registryRows().find((x) => x.serial === serial); return !!(r && (r.wifiAddr || r.wifiOkAt)); } catch (e) { return false; } };
 // the "not in the wireless system yet" tag on the cable page: over to the Wi-Fi page, which adds the plugged device
 function wifiGuide(d) { setMode("wifi"); wifiAddMode(true); wifiAddStep(d); }
@@ -498,7 +502,7 @@ async function addDevice(d) {
   d.info.profile = st.profileFor(d.info.model);
   await learnProfile(d).catch(() => {});
   devices.set(d.serial, d);
-  try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : {})); } catch (e) {}
+  try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : { usbAt: Date.now() })); } catch (e) {}
   if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
   if (d.via !== "wifi") { d.wifiPort = await adb.wifiPortOpen(d).catch(() => null); if (wifi.add.on) wifiAddStep(d); }
   if (d.usbIds) {
@@ -1872,6 +1876,7 @@ async function readLockState(d) {
 }
 // force: { mode: "suspend" | "disable" } = Settings handled that way whatever the lock options say
 async function lockDevice(d, force) {
+  if (d.via === "wifi" && !cabled(d.serial)) { await loadCloudDevs(); if (!cabled(d.serial)) throw new Error(label(d) + ": " + NO_CABLE); }
   if (!d.info.apps) await loadApps(d);
   const full = lockPlan(d);
   let plan = full.filter((x) => x.block && !(force && x.isSettings));
@@ -3249,8 +3254,8 @@ st.onRegistry((serial) => {
     cloudPush.delete(serial);
     const r = st.registry()[serial] || {}, d = devices.get(serial);
     const body = { serial, name: st.nameOf(serial) || r.name || "", model: r.model, android: r.android, battery: r.battery,
-      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, wifiMac: r.wifiMac, wifiMacUsed: r.wifiMacUsed, macSeenAt: r.macSeenAt, wifiAddr: r.wifiAddr, wifiAddrAt: r.wifiAddrAt, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null };
-    const sig = JSON.stringify({ ...body, macSeenAt: 0, wifiAddrAt: 0 }), was = cloudSent.get(serial), c = cloudDevs.find((x) => x.serial === serial);
+      storage: r.storage, flash: r.flash, fieldLock: r.fieldLock, wifiMac: r.wifiMac, wifiMacUsed: r.wifiMacUsed, macSeenAt: r.macSeenAt, wifiAddr: r.wifiAddr, wifiAddrAt: r.wifiAddrAt, usbAt: r.usbAt, hubKey: d && typeof d.hubKey === "boolean" ? d.hubKey : null };
+    const sig = JSON.stringify({ ...body, macSeenAt: 0, wifiAddrAt: 0, usbAt: !!body.usbAt }), was = cloudSent.get(serial), c = cloudDevs.find((x) => x.serial === serial);
     const moved = c && was && r.wifiAddr && c.wifi_addr !== r.wifiAddr && (r.wifiAddrAt || 0) > Math.max(c.wifi_at || 0, was.t);
     if (was && was.sig === sig && !moved && Date.now() - was.t < 12 * 3600e3) return;
     cloudSent.set(serial, { sig, t: Date.now() });
@@ -3267,7 +3272,7 @@ function registryRows() {
   const local = st.registry(), byS = new Map();
   for (const c of cloudDevs) byS.set(c.serial, { serial: c.serial, name: c.name, model: c.model, android: c.android, battery: c.battery, storage: c.storage,
     flash: c.flash, fieldLock: c.field_lock, hubKey: c.hub_key === 1 ? true : c.hub_key === 0 ? false : null, lastSeen: c.last_seen, firstSeen: c.first_seen, lastUser: c.last_user,
-    wifiMac: c.wifi_mac || undefined, wifiMacUsed: c.wifi_mac_used || undefined, macSeenAt: c.mac_seen_at || undefined, macHist: jsonList(c.mac_hist), wifiAddr: c.wifi_addr || undefined, wifiAddrAt: c.wifi_at || undefined, wifiSince: c.wifi_since || undefined, cloud: true });
+    wifiMac: c.wifi_mac || undefined, wifiMacUsed: c.wifi_mac_used || undefined, macSeenAt: c.mac_seen_at || undefined, macHist: jsonList(c.mac_hist), wifiAddr: c.wifi_addr || undefined, wifiAddrAt: c.wifi_at || undefined, wifiSince: c.wifi_since || undefined, usbAt: c.usb_at || undefined, cloud: true });
   for (const x of Object.values(local)) {
     const c = byS.get(x.serial);
     const row = { ...(c || {}), ...x, lastSeen: Math.max(x.lastSeen || 0, (c && c.lastSeen) || 0), here: true, hereSeen: x.lastSeen,
@@ -4516,7 +4521,11 @@ async function wifiAwake(serials, on) {
 setInterval(() => { if (document.hidden) return; for (const d of wifiDevs()) if (!d.busy) d.sh("echo 1").catch(() => {}); }, 20000);
 function wifiLockDo(mode0, serials) {
   return wifiOnTicked(() => run("ล็อกออกงาน", async () => {
-    const ts = targets(), mode = mode0 === "disable" ? "disable" : "suspend";
+    const picked = targets();      // read before any await: wifiOnTicked puts the selection back right away
+    await loadCloudDevs();
+    const mode = mode0 === "disable" ? "disable" : "suspend", ts = picked.filter((d) => d.via !== "wifi" || cabled(d.serial));
+    for (const d of picked) if (!ts.includes(d)) wfSay(label(d) + ": " + NO_CABLE, true);
+    if (!ts.length) return false;
     const what = mode === "disable" ? "ล็อกปกติ: ปิดแอปที่เลือก และปิด Settings ทั้งหมด (ไอคอน Settings หายไป)\n⚠️ ถ้าเครื่องรีสตาร์ตจะค้างหน้าแฟลช ต้องเสียบสาย USB แล้วกด ปลดล็อก (หน้า USB)" : "พัก Settings: ปิดแอปที่เลือก และพัก Settings (ไอคอนเป็นสีเทา กดเข้าไม่ได้ เครื่องเปิดติดปกติ) · Android 9 ขึ้นไป";
     if (!(await confirmBox(`ล็อกออกงาน ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])} ผ่าน Wi-Fi?\n${what}\nไม่ได้ถอนแอป กด ปลดล็อก แล้วกลับมาเหมือนเดิม`))) return false;
     const fails = [];

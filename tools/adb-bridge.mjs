@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true, w95: true }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -315,11 +315,11 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
 
   const ask = (addr, l, cmd, ms) => (l.dev ? l.dev.sh(cmd, ms) : adbAsk(adbPort, ["host:transport:" + addr, "shell:" + cmd], { ms }));
   const watchLink = (a, l) => { l.dev.onclose = () => { if (links.get(a) !== l) return; links.delete(a); lose(l, Date.now(), "cut"); }; };
-  /** Silent to a second caller while the first link answers, twice in a row: that is the model. Silent once is only bad Wi-Fi */
+  /** Silent to a second caller while the first link answers, twice in a row: that is the model. Silent once is only bad Wi-Fi (null = cannot tell, ask again later) */
   async function takesOne(addr, l) {
     for (let i = 0; i < 2; i++) {
-      try { (await openDevice(addr, hub.keys, 5000)).close(); return false; } catch (e) { if (e.message !== "BUSY") return false; }
-      try { await l.dev.sh("getprop ro.serialno", 3000); } catch (e) { return false; }
+      try { (await openDevice(addr, hub.keys, 5000)).close(); return false; } catch (e) { if (e.message !== "BUSY") return null; }
+      try { await l.dev.sh("getprop ro.serialno", 3000); } catch (e) { return null; }
     }
     return true;
   }
@@ -345,11 +345,15 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
         const t = await ask(addr, l, "pm list packages", 20000), pk = [...t.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]).sort();
         d.pkAt = now; if (pk.length > 5) d.pk = pk.join(" ");      // a device still starting up answers with nothing
       }
+      if (/^95W/i.test(x.m) && !mem.one[x.s]) { mem.one[x.s] = 1; save(); }      // known model: never hold it, or no page gets in
       if (l.solo && !mem.one[x.s] && l.dev) { l.solo = false; watchLink(addr, l); }      // it was only silent for a moment: stay on it
       if (l.dev && !l.solo && !l.tried) {      // once per link: does it take a second computer?
         l.tried = true;
         if (mem.one[x.s]) visit(l);
-        else if (await takesOne(addr, l) && links.get(addr) === l) { mem.one[x.s] = 1; visit(l); save(); }
+        else {
+          const one = await takesOne(addr, l); l.asks = (l.asks || 0) + 1; if (one === null && l.asks < 5) l.tried = false;
+          if (one && links.get(addr) === l) { mem.one[x.s] = 1; visit(l); save(); }
+        }
       }
     } catch (e) {
       // adb can go on listing a device that has lost its power: three readings without an answer = gone since the first

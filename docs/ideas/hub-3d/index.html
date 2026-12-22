@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ฮับ 3 มิติแบบใหม่</title>
+<meta name="claude:search" content="ม็อกอัปแผนที่ฮับ 3 มิติที่หมุนดูได้รอบตัว ลอยอยู่เหนือหลุมดำ มีเป็ด นาก กระต่าย หมี เดินทำงานอยู่ใน 14 โซน ลากเพื่อหมุน กดที่ตัวเพื่อซูม และเปิดดูท่าทางทั้งหมดได้ An interactive 3D warehouse diorama with animal characters, orbit camera and a pose gallery.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#080a1c;--glass:rgba(13,17,44,.91);--line:#2c376b;--ink:#f2f5ff;--mut:#b4bfe0;--on:#35e0d0;--am:#ffc65c;--bad:#ff7180;--off:#a9b6cf;--pick:#5b46d8}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Anuphan,"Leelawadee UI","Noto Sans Thai",system-ui,sans-serif;height:100vh;height:100dvh;overflow:hidden}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+#stage{position:fixed;inset:0}#cv{width:100%;height:100%;display:block;touch-action:none;cursor:grab}#cv:active{cursor:grabbing}
+#over{position:absolute;inset:0;overflow:hidden;pointer-events:none}#over>*{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;transition:opacity .18s}
+.nm{pointer-events:auto;background:#fff;color:#2a2140;border-radius:11px;padding:3px 10px 4px;font-size:13px;line-height:1.25;text-align:center;box-shadow:0 3px 10px rgba(10,8,40,.35)}.nm b,.nm i{display:block;font-style:normal}.nm i{font-size:12.5px;font-weight:600;color:#12705f}.nm.am i{color:#9a5700}.nm.bad i{color:#c4183a}.nm.off i{color:#4b5a78}
+.ap{background:#fffdf6;color:#3b2c20;border-radius:8px;padding:0 7px;font-size:12px;line-height:19px;font-weight:600}.ap b{background:#177d6d;color:#fff;border-radius:6px;padding:0 5px;margin:0 -4px 0 5px}.ap.no{background:rgba(255,253,246,.62)}
+.den{background:#2b2360;color:#fff;border:1px solid #9a8ff8;border-radius:9px;padding:1px 9px;font-size:13px;font-weight:600;line-height:20px}
+header,.ctl,#side{z-index:3}header{position:fixed;left:20px;top:14px;right:calc(var(--sw) + 36px);display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;background:var(--glass);border:1px solid var(--line);border-radius:15px;padding:8px 16px;width:fit-content}:root{--sw:384px}
+h1{font:700 23px/1.1 "Chakra Petch",Anuphan,sans-serif;margin:0}
+.sum{display:flex;gap:16px;align-items:baseline;color:var(--mut);font-size:15px;white-space:nowrap}.sum b{font:700 25px/1 "Chakra Petch",Anuphan,sans-serif;color:var(--ink);margin-right:4px}.sum .on{color:var(--on)}.sum .on b{color:inherit}.sum .bad,.sum .bad b{color:var(--bad)}
+.bar{flex:1 1 220px;display:flex;gap:4px;max-width:420px}.bar i{height:8px;border-radius:9px;flex:1 1 0;background:var(--on)}.bar i+i{background:#8290ad}.bar i+i+i{background:var(--bad)}
+.seg{display:inline-flex;background:var(--glass);border:1px solid var(--line);border-radius:13px;padding:3px}.seg button,.ctl button{min-height:40px;padding:0 13px;border-radius:10px;font-weight:600;font-size:15px;white-space:nowrap}[aria-pressed=true]{background:var(--pick);color:#fff}
+.ctl{position:fixed;left:20px;bottom:18px;right:calc(var(--sw) + 36px);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:none}.ctl>div{pointer-events:auto;display:flex;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:3px}.ctl svg{width:22px;height:22px;display:block}.ctl button:hover,.seg button:hover{background:#27316a}.ctl [aria-pressed=true]:hover,.seg [aria-pressed=true]:hover{background:#6a55e8}
+#side{position:fixed;right:16px;top:14px;bottom:16px;width:var(--sw);background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px}
+#side .seg{align-self:stretch}#side .seg button{flex:1}
+#q{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:#0b1030;padding:0 14px;font-size:16px}#q::placeholder{color:#98a4c9}
+.scroll{flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#46539a transparent;margin-right:-6px;padding-right:6px}
+h2{font-size:17px;margin:8px 0 4px}h2.r{color:var(--bad)}
+.row{display:grid;grid-template-columns:.95fr .8fr 1.35fr;gap:8px;width:100%;text-align:left;padding:7px 8px;border-bottom:1px solid #1f2a56;line-height:1.25;border-radius:8px}.row:hover{background:#1a2350}.row.sel{background:#1d4a45}.row small{display:block;color:var(--mut);font-size:13.5px}.row em{display:block;font-style:normal;font-weight:600;color:var(--on)}.row.am em{color:var(--am)}.row.bad em{color:var(--bad)}.row.off em{color:var(--off)}
+#card{background:#141d48;border:1px solid #44549a;border-radius:15px;padding:11px 14px;position:relative}#card h3{margin:0;font-size:20px;line-height:1.2;padding-right:44px}#card p{margin:2px 0 7px;color:var(--mut);font-size:14.5px}#cX{position:absolute;right:5px;top:4px;width:44px;height:44px;font-size:22px;color:var(--mut)}
+.tag{display:inline-block;border-radius:8px;padding:2px 10px;font-weight:600;background:#12463f;color:#7cf3e4}.tag.am{background:#4a3510;color:#ffd488}.tag.bad{background:#571a2c;color:#ffb0b9}.tag.off{background:#2b3658;color:#d5def0}
+.bat{display:flex;align-items:center;gap:10px;margin-top:9px}#cBat{display:flex;gap:2px;border:2px solid #aebbe0;border-radius:6px;padding:2px}#cBat i{width:10px;height:13px;border-radius:2px;background:#26325f}#cBat .f{background:var(--on)}#cBat .lo{background:var(--bad)}
+.foot{margin:0;color:var(--mut);font-size:14px}
+#poses{display:none}.gal #poses{display:block}.gal #hubL,.gal .only{display:none}body:not(.gal) .gon{display:none}#hubL{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0 14px}.chips button{min-height:42px;padding:0 13px;border-radius:11px;background:#1b2552;border:1px solid #33407a;font-weight:600;font-size:15px}.chips button:hover{background:#27316a}.chips [aria-pressed=true]{background:var(--pick);border-color:#8d7cff}
+#poseBox{position:fixed;left:20px;right:calc(var(--sw) + 36px);top:74px;text-align:center;pointer-events:none}#poseBox b{display:block;font-size:34px;line-height:1.2}#poseBox span{color:var(--mut)}
+#say,#hint{position:fixed;left:calc((100% - var(--sw) - 16px)/2);transform:translateX(-50%);bottom:84px;background:#2b2360;border:1px solid #9a8ff8;border-radius:12px;padding:6px 14px;font-weight:600;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}#say.on{opacity:1}#hint{opacity:1;background:var(--glass);border-color:var(--line);bottom:130px}#hint.gone{opacity:0}
+#load{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:var(--bg);font-size:18px;z-index:9}
+@media(max-width:1000px){:root{--sw:0px}body{height:auto;overflow:auto}#stage{position:relative;height:54vh;height:54svh;inset:auto}header{position:static;width:auto;border-width:0;border-radius:0;padding:12px 14px 10px;gap:6px 14px}.bar{flex-basis:100%;max-width:none}h1{font-size:20px}.sum{gap:12px;font-size:14px}.sum b{font-size:21px}#side{position:static;width:auto;border-width:1px 0 0;border-radius:18px 18px 0 0;min-height:60vh}.scroll{overflow:visible}.ctl{position:static;padding:8px 6px;gap:6px}.ctl button{padding:0 10px;min-height:44px;font-size:14.5px}#poseBox{position:absolute;top:10px;left:0;right:0}#poseBox b{font-size:24px}#say,#hint{position:absolute;left:50%;bottom:12px;font-size:14px}#hint{bottom:12px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <h1>ศูนย์สถานะ</h1>
+  <div class="sum only"><span><b id="n-all">0</b>เครื่อง</span><span class="on"><b id="n-on">0</b>ต่ออยู่</span><span><b id="n-off">0</b>เพิ่งดับ</span><span class="bad"><b id="n-bad">0</b>หาย</span></div>
+  <div class="bar only" aria-hidden="true"><i id="b-on"></i><i id="b-off"></i><i id="b-bad"></i></div>
+</header>
+<main id="stage"><canvas id="cv" role="img" aria-label="แผนที่ฮับ 3 มิติ แต่ละเครื่องเป็นตัวการ์ตูนในโซนของตัวเอง"></canvas><div id="over"></div>
+  <div id="poseBox" class="gon"><b id="poseT"></b><span id="poseS"></span></div><div id="say" role="status"></div><div id="hint">ลากเพื่อหมุน · เลื่อนล้อหรือถ่างนิ้วเพื่อซูม · กดที่ตัวเพื่อดูใกล้ๆ</div></main>
+<nav class="ctl" aria-label="มุมมอง">
+  <div><button id="left" aria-label="หมุนซ้าย"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8.5 8.5 0 1 1-.6 6"/><path d="M4 3.5V9h5.5"/></svg></button><button id="spin" aria-pressed="false">หมุนเอง</button><button id="right" aria-label="หมุนขวา"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8.5 8.5 0 1 0 .6 6"/><path d="M20 3.5V9h-5.5"/></svg></button></div>
+  <div><button id="home">มุมเอียง</button><button id="front">มุมหน้า</button><button id="topv">มุมบน</button></div>
+  <div><button id="night" aria-pressed="false">กะดึก</button><button id="saver" aria-pressed="false">โหมดประหยัด</button></div>
+</nav>
+<aside id="side">
+  <div class="seg"><button id="mHub" aria-pressed="true">แผนที่ฮับ</button><button id="mPose" aria-pressed="false">ท่าทางทั้งหมด</button></div>
+  <div id="hubL">
+    <input id="q" type="search" placeholder="ค้นหา ชื่อ / โซน / AP / อาการ" aria-label="ค้นหาเครื่อง" autocomplete="off">
+    <div class="seg" id="names" role="group" aria-label="ป้ายชื่อ"><button data-v="bad" aria-pressed="true">ป้ายที่มีปัญหา</button><button data-v="all" aria-pressed="false">ทุกเครื่อง</button><button data-v="sel" aria-pressed="false">ซ่อน</button></div>
+    <div id="card" hidden><button id="cX" aria-label="ปิด">×</button><h3 id="cName"></h3><p id="cSub"></p><span id="cW" class="tag"></span><div class="bat"><div id="cBat"></div><b id="cPc"></b></div></div>
+    <div class="scroll"><h2 class="r" id="badH">ต้องดู</h2><div id="bad"></div><h2 id="restH">เครื่องอื่น</h2><div id="rest"></div><p id="none" hidden>ไม่เจอเครื่องที่ค้นหา</p></div>
+    <p class="foot">ชื่อเครื่องและตัวเลขในหน้านี้เป็นข้อมูลสมมติ</p>
+  </div>
+  <div id="poses" class="scroll"><h2>ท่าทำงาน (ภาพประกอบ)</h2><div class="chips" id="play"></div><h2>ท่าบอกสถานะจริง</h2><div class="chips" id="real"></div><div class="chips"><button id="coat">เปลี่ยนสีตัวละคร</button></div></div>
+</aside>
+<div id="load">กำลังปั้นตัวละครและฮับ…</div>
+<script type="module" src="./hub.js"></script>
+</body>
+</html>

@@ -4359,6 +4359,8 @@ function wfStateOf(r) {
   if (wifi.released.has(r.serial)) return ["off", "พักโหมด Wi-Fi (ใช้สาย USB)"];
   const l = wifi.lost.get(r.serial);
   if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
+  // added with the cable a moment ago, not reached over the air yet: that is not "dropped"
+  if (wifi.up && wifi.addrs.has(r.serial) && Date.now() - Math.max(r.wifiAddrAt || 0, r.viaAt || 0) < 120000) return ["found", "กำลังต่อไร้สาย ..."];
   if (r.via === "wifi" || wifi.addrs.has(r.serial)) return ["lost", "Wi-Fi หลุด"];
   return ["off", "ไม่ได้ต่อ"];
 }
@@ -4368,7 +4370,7 @@ function wfWhere(r) {
   return (m ? m.ap.name + " · " + zoneName(trkZ(m.ap.zone)) : "AP " + r.apBssid) + " · " + (live ? "ปัจจุบัน " : "ก่อนหลุด ") + fmtTime(r.apAt);
 }
 function wifiAllRows() {
-  const rows = registryRows().map((r) => { const [k, t] = wfStateOf(r); return { k, t, r, name: st.nameOf(r.serial) || r.name || r.model || "เครื่อง", addr: (devices.get(r.serial) || {}).addr || (wifi.lost.get(r.serial) || {}).addr || r.addr || "", seen: r.viaAt || r.lastSeen || 0 }; });
+  const rows = registryRows().map((r) => { const [k, t] = wfStateOf(r); return { k, t, r, name: st.nameOf(r.serial) || r.name || r.model || "เครื่อง", addr: (devices.get(r.serial) || {}).addr || (wifi.lost.get(r.serial) || {}).addr || wifi.addrs.get(r.serial) || r.addr || r.wifiAddr || "", seen: r.viaAt || r.lastSeen || 0 }; });
   // devices the computer's adb sees on the network that are not connected here yet
   const have = new Set(wifiDevs().map((d) => d.addr));
   for (const x of wifi.list.filter((y) => !have.has(y.serial)))

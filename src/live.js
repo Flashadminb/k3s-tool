@@ -34,8 +34,8 @@ function build() {
   const el = X.el, key = (t, k) => el("button", { "data-key": String(k), text: t, onclick: () => send("input keyevent " + k) });
   document.head.append(el("style", { text: CSS }));
   const img = el("img", { id: "screenImg", alt: "หน้าจอเครื่อง", draggable: "false" });
-  const point = (e) => { const r = img.getBoundingClientRect(), f = (v, a, size, n) => Math.min(n - 1, Math.max(0, Math.round(((v - a) / size) * n))); return [f(e.clientX, r.left, r.width, img.naturalWidth), f(e.clientY, r.top, r.height, img.naturalHeight)]; };
-  img.addEventListener("mousedown", (e) => { e.preventDefault(); if (img.naturalWidth) live.down = { p: point(e), t: Date.now() }; });
+  const point = (e) => { const r = img.getBoundingClientRect(), f = (v, a, size, n) => Math.min(n - 1, Math.max(0, Math.round(((v - a) / size) * n))); return [f(e.clientX, r.left, r.width, live.w), f(e.clientY, r.top, r.height, live.h)]; };
+  img.addEventListener("mousedown", (e) => { e.preventDefault(); if (live.w) live.down = { p: point(e), t: Date.now() }; });
   // released anywhere: a swipe that ends outside the picture still counts, up to its edge
   window.addEventListener("mouseup", (e) => {
     if (!live.down || !live.on) { live.down = null; return; }
@@ -97,7 +97,7 @@ export async function startLive(d) {
     if (X.auth.me.role !== "local") id = (await X.auth.apiPost("/api/live/start", { serial: d.serial, name: X.st.nameOf(d.serial) || d.info.model || "" })).id;
   } catch (e) { X.say("เปิดจอสดไม่ได้: " + e.message, true); return false; } finally { live.starting = false; }
   build();
-  Object.assign(live, { dev: d, on: true, log: id, bytes: null, down: null, msg: "" }); used();
+  Object.assign(live, { dev: d, on: true, log: id, bytes: null, down: null, msg: "", w: 0, h: 0 }); used();
   if (d.closed) { stopLive("เครื่องหลุดไปแล้ว เปิดจอสดไม่ได้"); return false; }
   $("liveName").textContent = X.st.nameOf(d.serial) || d.info.model || "เครื่อง";
   $("liveInfo").textContent = [d.info.model, d.serial.slice(-6), d.info.battery && d.info.battery.level !== "" ? "🔋" + d.info.battery.level + "%" : "", d.via === "wifi" ? "ไร้สาย" : "เสียบสาย"].filter(Boolean).join(" · ");
@@ -112,7 +112,11 @@ async function loop(d) {
     try {
       const bytes = await capture(d); if (!mine()) break;
       miss = 0; live.bytes = bytes;
-      const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" })); $("screenImg").src = url;
+      const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+      // read completely first: an <img> has no size for a moment while its picture changes, and a tap then would land elsewhere
+      const next = new Image(); next.src = url; await next.decode();
+      if (!mine()) { URL.revokeObjectURL(url); break; }
+      live.w = next.naturalWidth; live.h = next.naturalHeight; $("screenImg").src = url;
       if (live.url) URL.revokeObjectURL(live.url);
       live.url = url;
     } catch (e) { if (mine() && ++miss >= 3) { stopLive("จอสดหยุด: อ่านภาพจากเครื่องไม่ได้"); break; } }

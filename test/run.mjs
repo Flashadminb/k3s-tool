@@ -888,6 +888,16 @@ await page.waitForFunction(() => window.__awake === 1, null, { timeout: 5000 });
 await page.evaluate(() => document.querySelector('button[data-act=wifiAwakeOff]').click());
 await page.waitForFunction(() => window.__awake === 0, null, { timeout: 5000 });
 ok(true, "keep-awake on and off reach the connected devices");
+// a device that was never on a cable is not locked over Wi-Fi; after one plug it is
+await page.evaluate(() => { document.querySelector('button[data-act=wifiAll]').click(); document.querySelector('button[data-act=wifiLock]').click(); });
+await page.waitForFunction(() => document.getElementById("wfMsg").textContent.includes("ยังไม่เคยเสียบสาย"), null, { timeout: 8000 });
+ok(await page.isHidden("#dlg"), "never cabled: locking over Wi-Fi is refused, nothing is asked or sent");
+await page.evaluate(() => { const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.WIFISERIAL001.usbAt = Date.now(); localStorage.setItem("k3s-tool:registry", JSON.stringify(r)); document.querySelector('button[data-act=wifiNone]').click(); });
+await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
+await page.evaluate(() => document.querySelector('button[data-act=wifiLock]').click());
+await page.waitForSelector("#dlg:not([hidden])", { timeout: 8000 });
+ok((await page.textContent("#dlgText")).includes("ล็อกออกงาน"), "cabled once: locking over Wi-Fi is offered");
+await page.click("#dlgNo");
 await page.evaluate(() => document.querySelector('button[data-act=wifiNone]').click());
 ok((await page.$$("#wfList .wfdev .wfbd span.s")).length >= 1 && (await page.$$("#wfList .wfdev .wfb.map")).length >= 1, "each Wi-Fi device row shows S/T/F counts and a map pin");
 await click("wifiViewAll");

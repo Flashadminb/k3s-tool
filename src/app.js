@@ -4229,7 +4229,7 @@ async function wifiLoad(autoConnect) {
   try {
     const h = await bridgeSync();
     // undefined = no answer in time: nothing has changed, and it is certainly no reason to call it the old bridge
-    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); wifi.calm = !!(h && h.calm); 
+    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); wifi.calm = !!(h && h.calm && (!h.mon || h.w95)); 
       // this computer has had the new program: never go back to adb, which signs with this computer's own key and makes every device ask "Allow"
       wifi.up = wifi.direct || (!st.load("bridgeV2", false) && await adb.bridgeUp());
       if (wifi.direct) { st.save("bridgeV2", true); adbLeftover(); }

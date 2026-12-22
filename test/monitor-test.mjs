@@ -183,9 +183,17 @@ mon.stop();
   ok(await until(steady, 8000), "silent for one call: afterwards it is held again, not visited like a 95W");
   m.stop(); clearInterval(tick); cutAll(); air.close(); srv.close(); K.srv.close(); K.log.live.forEach((s) => s.destroy());
 }
+/* ---------- 4c) a 95W is let go right after reading: a page must always be able to get in ---------- */
+{
+  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W9", m: "95W Series" })) }), a = "127.0.0.1:" + await listen(W.srv);
+  const srv = http.createServer((q, r) => { q.resume(); q.on("end", () => r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "W9"]] }))); }), hub = newHub(); hub.keys = [key.privateKey];
+  const m = startMonitor({ url: "http://127.0.0.1:" + await listen(srv), token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 60, graceMs: 50, readMs: 5000, dialMs: 100, hub, addrOk: () => true, startAdb: () => {} }); hub.on();
+  ok(await until(() => [...m.links.values()].some((l) => l.s === "W9" && l.solo && !l.dev) && W.log.live.size === 0, 2500), "a 95W is known by its model: read, then let go at once");
+  m.stop(); srv.close(); W.srv.close(); W.log.live.forEach((s) => s.destroy());
+}
 /* ---------- 5) a model that serves one computer at a time (95W), two computers in the hub ---------- */
 {
-  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W1", m: "95W" })) }), pw = await listen(W.srv), a = "127.0.0.1:" + pw;
+  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W1", m: "X1" })) }), pw = await listen(W.srv), a = "127.0.0.1:" + pw;
   const start = async (id) => { const got = [], srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { got.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "W1"]] })); }); }), p = await listen(srv), hub = newHub(); hub.keys = [key.privateKey];
     const m = startMonitor({ url: "http://127.0.0.1:" + p, token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 100, graceMs: 100, readMs: 400, dialMs: 150, hub, addrOk: () => true, startAdb: () => {} }); hub.on(); const w = () => { const x = got[got.length - 1]; return x && x.d.find((y) => y.s === "W1"); }; return { m, w, got, srv }; };
   const one = await start(); ok(await until(() => one.w() && one.w().b === 80), "one computer reads it");

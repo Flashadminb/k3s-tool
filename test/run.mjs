@@ -974,6 +974,11 @@ await outBtn(); ok(await rowOf("กำลังต่อไร้สาย", "�
 await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");
+// the link breaks for a moment: "being called again", not "lost", and it is back without anybody pressing
+await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); delete window.__direct["10.0.0.9:5555"]; window.__wdevs.TESTSERIAL001.close(); });
+ok(await rowOf("สะดุด · กำลังต่อกลับ", "ลองต่อเลย"), "a link that just broke says that it is being called again, not lost");
+await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
+ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && r.textContent.includes("Wi-Fi ต่ออยู่")), null, { timeout: 14000 }).then(() => true, () => false), "and it is back within seconds");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 

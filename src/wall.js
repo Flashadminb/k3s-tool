@@ -102,7 +102,7 @@ function trOf(r) {
   tr.dataset.s = r.d.s; return tr;
 }
 const wide = () => $("wT2").clientWidth > 540;     // room for one more column
-const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 9, 31, 17] : [29, 21, 15, 35]) : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
+const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 9, 31, 17] : [32, 20, 13, 35]) : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
 /** height left for the map and the table on this screen (the line that explains the poses stays in sight below) */
 const room = () => { if (big) return Math.max(300, innerHeight - $("wCen").getBoundingClientRect().top - 14); const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 72); };
 function tables() {

@@ -166,13 +166,30 @@ mon.stop();
   ok(!(await import("node:fs")).readFileSync(f, "utf8").includes("PRIVATE") && !/key/i.test((await import("node:fs")).readFileSync(f, "utf8")), "the shared key is never written to disk");
   m2.stop(); (await import("node:fs")).unlinkSync(f); A.srv.close(); B.srv.close(); C.srv.close(); site2.close(); adb.close(); [A, B, C].forEach((x) => x.log.live.forEach((s) => s.destroy()));
 }
+/* ---------- 4b) bad Wi-Fi for a moment is not a drop, and does not turn a K3S into a one-computer model ---------- */
+{
+  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), K = fakeAdbd({ trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "K1" })) }), pk = await listen(K.srv);
+  let mode = "ok"; const open = new Set(), cutAll = () => { for (const s of open) s.destroy(); open.clear(); };
+  const air = net.createServer((s) => { s.on("error", () => {}); open.add(s); if (mode === "slam") return s.destroy(); if (mode === "hush") return s.resume(); const t = net.connect(pk, "127.0.0.1"); t.on("error", () => {}); s.pipe(t).pipe(s); s.on("close", () => t.destroy()); t.on("close", () => s.destroy()); }), a = "127.0.0.1:" + await listen(air);
+  const got = [], srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { got.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "K1"]] })); }); }), hub = newHub(); hub.keys = [key.privateKey];
+  const m = startMonitor({ url: "http://127.0.0.1:" + await listen(srv), token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 60, graceMs: 50, readMs: 100, dialMs: 60000, blipMs: 1500, hub, addrOk: () => true, startAdb: () => {} }); hub.on();
+  const tick = setInterval(() => { if (!m.links.size && !got.some((r) => r.d.length)) hub.on(); }, 100), downs = () => got.flatMap((r) => r.d).flatMap((d) => d.tr).filter((x) => x[1] === 0), k1 = () => (got[got.length - 1] || { d: [] }).d.find((d) => d.s === "K1"), steady = () => [...m.links.values()].some((l) => l.s === "K1" && l.dev && !l.solo && l.tried);
+  ok(await until(() => k1() && k1().up && steady()), "a K3S is held on one link"); clearInterval(tick);
+  mode = "slam"; cutAll(); await new Promise((r) => setTimeout(r, 500)); mode = "ok";
+  ok(await until(steady, 3000) && downs().length === 0 && k1().up === 1, "its Wi-Fi breaks for half a second: called back at once, no drop is written down");
+  mode = "slam"; const t0 = Date.now(); cutAll();
+  ok(await until(() => k1().up === 0, 4000) && downs().length === 1 && Math.abs(downs()[0][0] - t0) < 400 && Date.now() - t0 >= 1400, "it stays away: written down as gone, from the moment it broke");
+  mode = "hush"; hub.on(); await until(() => [...m.links.values()].some((l) => l.solo), 12000); mode = "ok"; cutAll();
+  ok(await until(steady, 8000), "silent for one call: afterwards it is held again, not visited like a 95W");
+  m.stop(); clearInterval(tick); cutAll(); air.close(); srv.close(); K.srv.close(); K.log.live.forEach((s) => s.destroy());
+}
 /* ---------- 5) a model that serves one computer at a time (95W), two computers in the hub ---------- */
 {
   const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W1", m: "95W" })) }), pw = await listen(W.srv), a = "127.0.0.1:" + pw;
   const start = async (id) => { const got = [], srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { got.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "W1"]] })); }); }), p = await listen(srv), hub = newHub(); hub.keys = [key.privateKey];
     const m = startMonitor({ url: "http://127.0.0.1:" + p, token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 100, graceMs: 100, readMs: 400, dialMs: 150, hub, addrOk: () => true, startAdb: () => {} }); hub.on(); const w = () => { const x = got[got.length - 1]; return x && x.d.find((y) => y.s === "W1"); }; return { m, w, got, srv }; };
   const one = await start(); ok(await until(() => one.w() && one.w().b === 80), "one computer reads it");
-  ok(await until(() => [...one.m.links.values()].some((l) => l.solo), 9000), "it finds out that the device serves one computer at a time");
+  ok(await until(() => [...one.m.links.values()].some((l) => l.solo), 16000), "it finds out that the device serves one computer at a time");
   const two = await start(); ok(await until(() => two.w() && two.w().b === 80, 12000), "a second computer gets its turn");
   const n1 = one.got.length, at1 = one.w().at; await until(() => one.w().at > at1 + 1000 && two.w().at > at1 + 1000, 12000);
   ok(one.w().at > at1 && one.got.slice(n1).every((r) => r.d.find((y) => y.s === "W1").up === 1), "both go on reading, neither calls it lost");

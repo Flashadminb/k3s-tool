@@ -520,7 +520,8 @@ async function addDevice(d) {
     if (d.dropped) return;
     if (d.released) { dropDevice(d); return; }   // let go on purpose (cable mode), not a drop
     log("หลุดการเชื่อมต่อ: " + label(d));
-    if (d.via === "wifi") { wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); wfSay("Wi-Fi หลุด: " + label(d) + (wifi.direct ? " · จะต่อให้เองเมื่อเครื่องกลับมา ถ้าเครื่องรีสตาร์ตต้องเสียบสายเพิ่มใหม่" : " · ไปเปิด Wireless debugging ที่เครื่องใหม่"), true); }
+    if (d.via === "wifi") { wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
+      wfSay((wifi.direct ? "Wi-Fi สะดุด: " : "Wi-Fi หลุด: ") + label(d) + (wifi.direct ? " · กำลังต่อกลับให้เอง" : " · ไปเปิด Wireless debugging ที่เครื่องใหม่"), !wifi.direct); }
     // The page cannot tell a pulled cable from a device that switched USB debugging off (e.g. entering iLauncher)
     if (!d.rebooting && !d.unplugged && !(d.via === "wifi" && wifi.direct)) showHelp("DROPPED", label(d), true);
     dropDevice(d);
@@ -4051,6 +4052,7 @@ const wifi = { drops: [], again: new Set(), ask: new Set(), whyS: new Map(), cal
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
 const NEW_MS = 24 * 3600000;
+const BLIP_MS = 90000;      // a link that broke this short ago is being called again, not lost yet
 /** every device of the wireless system -> where it was reached last (this computer, another one, or the always-on bridge: newest wins) */
 function wifiKnown() {
   const best = new Map(), put = (s, a, t) => { if (a && /:55[5-8]\d$/.test(a) && !(best.has(s) && best.get(s)[1] >= t)) best.set(s, [a, t]); };
@@ -4226,7 +4228,7 @@ async function wifiLoad(autoConnect) {
   try {
     const h = await bridgeSync();
     // undefined = no answer in time: nothing has changed, and it is certainly no reason to call it the old bridge
-    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); 
+    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); wifi.calm = !!(h && h.calm); 
       // this computer has had the new program: never go back to adb, which signs with this computer's own key and makes every device ask "Allow"
       wifi.up = wifi.direct || (!st.load("bridgeV2", false) && await adb.bridgeUp());
       if (wifi.direct) { st.save("bridgeV2", true); adbLeftover(); }
@@ -4344,7 +4346,7 @@ function wifiDraw(force) {
   pill.className = "wpill " + (wifi.up === null ? "wn" : wifi.up ? "ok" : "bd");
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfSetup").hidden = !wifi.setupOpen;
-  $("wfUpd").hidden = !(wifi.up && wifi.direct && !wifi.clear);
+  $("wfUpd").hidden = !(wifi.up && wifi.direct && !wifi.calm);
   $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
   wifiGate();
   $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";
@@ -4478,6 +4480,7 @@ function wfStateOf(r) {
   if (wifiOut(r)) return ["off", "เอาออกแล้ว"];
   if (wifi.ask.has(r.serial)) return ["found", "กำลังลองต่อ ..."];
   const l = wifi.lost.get(r.serial);
+  if (l && wifi.direct && Date.now() - l.at < BLIP_MS) return ["found", "สะดุด · กำลังต่อกลับ ..."];
   if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
   // added with the cable a moment ago, not reached over the air yet: that is not "dropped"
   if (wifi.up && wifi.addrs.has(r.serial) && Date.now() - Math.max(r.wifiAddrAt || 0, r.viaAt || 0) < 120000) return ["found", "กำลังต่อไร้สาย ..."];

@@ -13,12 +13,13 @@ const $ = (id) => document.getElementById(id);
 const on = () => document.body.classList.contains("mode-wall");
 const NS = "http://www.w3.org/2000/svg";
 const svg = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-const SIGN = { appx: ["appx", "bad", "แอปแปลกปลอม"], job: ["down", "info dl", "กำลังลงแอป"], chg: ["bolt", "on", "กำลังชาร์จ"], low: ["low", "pick", "แบตใกล้หมด"], hot: ["hot", "bad", "เครื่องร้อน"], full: ["disk", "pick", "พื้นที่ใกล้เต็ม"], del: ["trash", "info", "กำลังลบไฟล์"], gone: ["nowifi", "bad", "หลุด"], truck: ["truck", "off", "อาจไปกับรถ"] };
+const SIGN = { appx: ["appx", "bad", "แอปแปลกปลอม"], job: ["down", "info dl", "กำลังลงแอป"], chg: ["bolt", "on", "กำลังชาร์จ"], low: ["low", "pick", "แบตใกล้หมด"], hot: ["hot", "bad", "เครื่องร้อน"], full: ["disk", "pick", "พื้นที่ใกล้เต็ม"], del: ["trash", "info", "กำลังลบไฟล์"], gone: ["nowifi", "bad", "หลุด"], truck: ["truck", "off", "อาจไปกับรถ"], flap: ["nowifi", "pick", "หลุดๆ ติดๆ"] };
 const icon = (k) => { const [id, c, t] = SIGN[k], s = svg("svg", { class: "wi " + c, role: "img", "aria-label": t }), h = svg("title", {}); h.textContent = t; s.append(h, svg("use", { href: "#w-" + id })); return s; };
 const STATE = { on: "ต่ออยู่", off: "เพิ่งดับ", bad: "หาย", unk: "ไม่รู้" };
 const PIN_MAX = 8;       // more problems than this turn with the rest (still sorted first), so the table always fits
 const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "เมื่อกี้" : m < 60 ? m + " นาที" : m < 1440 ? Math.floor(m / 60) + " ชม. " + (m % 60 ? m % 60 + " น." : "") : Math.floor(m / 1440) + " วัน"; };
 
+const DIZZY = 10 * 60000;   // back for this long without another drop = steady again, not "on and off" any more
 /** one device of /api/mon -> one row: state (colour), signs, one line of words. rank 0 = nothing to look at */
 function rowOf(d, data) {
   const z = X.zoneOf(d.a), den = isOffice(z), s = d.st === "unk" ? "unk" : d.up ? "on" : d.st === "lost" && !den ? "bad" : "off", ap = (d.a && X.apOf(d.a)) || "", i = [], w = [], job = (data.jobs || []).find((j) => j.s === d.s);
@@ -38,7 +39,7 @@ function rowOf(d, data) {
     if (job && job.k === "install") say(0, "job", "กำลังลงแอป");
     if (job && job.k === "del") say(0, "del", "กำลังลบไฟล์");
     if (d.c) say(0, "chg", "กำลังชาร์จ");
-    if (d.fl) say(0, "", `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.`);
+    if (d.fl && data.now - d.t < DIZZY) say(0, "flap", "หลุดๆ ติดๆ");
   }
   if (d.w.includes("full") && !i.includes("del")) say(0, "full", den ? "พื้นที่ใกล้เต็ม รอลบ" : "พื้นที่ใกล้เต็ม");
   return { d, s, z, i, rank, den, side, ap, w: w.join(" · ") || (s === "unk" ? "ตัวกลางเงียบ" : den ? "ปกติ พักในออฟฟิศ" : "ปกติ"), name: X.nameOf(d) === d.m ? d.m + " · " + d.s.slice(-6) : X.nameOf(d), t: d.t ? dur(data.now - d.t) : "-" };
@@ -50,7 +51,7 @@ function mood(r) {
   if (s === "unk") return ["off", "off"];
   if (s === "bad") return [i.includes("low") ? "flat" : i.includes("truck") ? "truck" : "gone", "bad"];
   if (s === "off") return r.den && i.includes("low") ? ["flat", "am"] : ["off", "off"];
-  const k = i.includes("del") ? "del" : r.den && i.includes("full") ? "full" : i.includes("appx") ? "app" : i.includes("hot") ? "hot" : i.includes("low") ? "low" : i.includes("job") ? "job" : i.includes("full") ? "full" : d.fl ? "flap" : i.includes("chg") ? "chg" : "ok";
+  const k = i.includes("del") ? "del" : r.den && i.includes("full") ? "full" : i.includes("appx") ? "app" : i.includes("hot") ? "hot" : i.includes("low") ? "low" : i.includes("job") ? "job" : i.includes("full") ? "full" : i.includes("flap") ? "flap" : i.includes("chg") ? "chg" : "ok";
   return [k, ["app", "hot", "low", "full", "flap"].includes(k) ? "am" : "ok"];
 }
 const POSES = [["ok", "ปกติ", "เดินเล่นในโซน"], ["run", "ย้ายโซน", "เดินหรือวิ่งไปโซนใหม่"], ["chg", "กำลังชาร์จ", "ออร่าสายฟ้าบนหัว"], ["job", "กำลังลงแอป", "ของขวัญลอยลงมา"], ["del", "กำลังลบไฟล์", "กระโดดลงถังขยะ"], ["flap", "หลุดๆ ติดๆ", "มึน ดาวหมุน"], ["low", "แบตใกล้หมด", "เดินหมดแรง แล้วนั่งพัก"],
@@ -61,14 +62,25 @@ const PLACE = { in: "ห้องพัก", chg: "ที่ชาร์จ", lo
 const inFocus = (r) => !focus || (!!r.z && r.z.n === focus.n && (!focus.k || !TOON || !isToon() || TOON.who(focus.k).includes(r.d.s)));
 const shown = () => D.filter((r) => hit(r) && inFocus(r));
 function zone(n, k = "") { focus = focus && focus.n === n && focus.k === k ? null : { n, k }; if (focus && sel.size) { sel.clear(); mem("wallSel", ""); if (TOON) TOON.select(sel); } cur = 0; page = 0; draw(); if (focus && innerWidth < 900) $("wZoneB").scrollIntoView({ block: "start", behavior: "smooth" }); }
+/** battery with its cells, room left, S/F photo counts and every status: the same block on the card and in the zone list */
+function detail(r) {
+  const el = X.el, d = r.d, on = r.s === "on", f = X.files ? X.files(d.s) : null, low = d.b != null && d.b < 15, gb = (kb) => (kb >= 1048576 ? (kb / 1048576).toFixed(1) + " GB" : Math.round(kb / 1024) + " MB");
+  const left = f && f.total ? Math.round((1 - f.used / f.total) * 100) : d.f, full = d.w.includes("full"), num = (k) => (f && f[k] ? f[k][0].toLocaleString() : "-");
+  return el("div", { class: "wdt" },
+    el("div", { class: "wsts" }, ...r.w.split(" · ").map((t) => el("span", { class: t === "กำลังชาร์จ" ? "ok" : mood(r)[1], text: (t === "กำลังชาร์จ" ? "⚡ " : "") + t }))),
+    el("div", { class: "wln" }, el("em", { text: "แบต" }), el("span", { class: "wcell" + (low ? " bad" : on && d.c ? " chg" : "") }, ...Array.from({ length: 10 }, (_, i) => el("i", { class: d.b != null && d.b > i * 10 ? "on" : "" }))), el("strong", { class: low ? "bad" : "", text: d.b == null ? "-" : d.b + "%" }), on && d.c ? el("span", { class: "zap", text: "⚡ กำลังชาร์จ" }) : ""),
+    el("div", { class: "wln" }, el("em", { text: "พื้นที่" }), el("strong", { class: full ? "am" : "", text: left == null ? "-" : "เหลือ " + (f && f.total ? gb(f.total - f.used) + " " : "") + (f && f.total ? `(${left}%)` : left + "%") }), f && f.total ? el("small", { text: "จาก " + gb(f.total) }) : ""),
+    el("div", { class: "wln" }, el("em", { text: "รูป" }), el("span", { class: "sf s", title: "รูปที่ส่งแล้ว (success)" }, el("b", { text: "S" }), num("success")), el("span", { class: "sf f" + (f && f.fail && f.fail[0] ? " has" : ""), title: "ยังไม่ส่ง (fail)" }, el("b", { text: "F" }), num("fail")),
+      el("small", { text: !f ? "คอมนี้ยังไม่ได้นับ (ต้องต่อเครื่องนี้ในหน้าไร้สาย)" : f.success ? "นับเมื่อ " + (Date.now() - f.at < 60000 ? "กี้" : dur(Date.now() - f.at) + "ที่แล้ว") : "กำลังนับ ..." })));
+}
 /** everything about every device of the chosen zone, one under the other */
 function zoneList() {
   const el = X.el, box = $("wZone"), was = box.scrollTop, l = shown(), z = X.map().zones.find((q) => q.n === focus.n), bad = l.filter((r) => ["bad", "am"].includes(mood(r)[1])).length;
   $("wZoneT").textContent = (focus.k ? PLACE[focus.k] + " · " : "") + "โซน " + focus.n + (focus.n === 10 && !(z && z.name) ? " ป้อมยาม" : isOffice(z) ? " ออฟฟิศ" : z && z.name ? " " + z.name : ""); $("wZoneN").textContent = l.length + " เครื่อง" + (bad ? ` · ต้องดู ${bad}` : "");
   box.replaceChildren(...(l.length ? l.map((r) => {
-    const d = r.d, g = mood(r)[1], c = el("div", { class: "wzc", onclick: () => pick(d.s), title: "กดเพื่อซูมไปหา" }, el("b", {}, r.name, el("small", { text: [d.m, d.s.slice(-6)].filter(Boolean).join(" · ") })), el("span", { class: "wtx " + g, text: r.w }),
-      el("p", { text: [r.ap || "ไม่รู้ AP", d.h != null ? "ร้อน " + d.h + "°" : "", d.f != null ? "พื้นที่ว่าง " + d.f + "%" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t].filter(Boolean).join(" · ") }),
-      d.b == null ? "" : el("div", { class: "wbig" }, el("u", {}, el("i", { class: d.b < 15 ? "bad" : "", style: "width:" + d.b + "%" })), d.b + "%"), el("button", { text: "Tracker ›", onclick: (e) => { e.stopPropagation(); X.open(d.s); } }));
+    const d = r.d, g = mood(r)[1], c = el("div", { class: "wzc", onclick: () => pick(d.s), title: "กดเพื่อซูมไปหา" }, el("b", {}, r.name, el("small", { text: [d.m, d.s.slice(-6)].filter(Boolean).join(" · ") })),
+      el("p", { text: [r.ap || "ไม่รู้ AP", d.h != null ? d.h + "°" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t, r.s === "on" && r.d.fl ? `หลุด ${r.d.fl} ครั้งใน 1 ชม.` : ""].filter(Boolean).join(" · ") }),
+      detail(r), el("button", { text: "Tracker ›", onclick: (e) => { e.stopPropagation(); X.open(d.s); } }));
     c.dataset.s = d.s; c.dataset.g = g; c.classList.toggle("sel", sel.has(d.s)); return c;
   }) : [el("p", { class: "mu", text: query ? "ไม่พบเครื่องที่ค้นหาในโซนนี้" : "ตอนนี้ไม่มีเครื่องอยู่ตรงนี้" })])); box.scrollTop = was;
 }
@@ -77,7 +89,7 @@ function pages() { const l = shown().filter((r) => !r.pin); return Math.max(1, M
 function trOf(r) {
   const el = X.el, b = r.d.b;
   if (isToon()) {
-    const [, g] = mood(r), tr = el("tr", { onclick: () => pick(r.d.s), title: "กดเพื่อซูมไปหา" }, el("td", {}, r.name, el("small", { text: r.name.startsWith(r.d.m || "-") ? r.d.s.slice(-6) : r.d.m || "" })), el("td", {}, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", el("small", { text: r.ap || "-" })), el("td", { class: b != null && b < 15 ? "bad" : "", text: b == null ? "-" : b + "%" }), el("td", { class: "wtx " + g, text: r.w, title: r.w }), wide() ? el("td", { class: "mu", text: r.t }) : "");
+    const [, g] = mood(r), tr = el("tr", { onclick: () => pick(r.d.s), title: "กดเพื่อซูมไปหา" }, el("td", {}, r.name, el("small", { text: r.name.startsWith(r.d.m || "-") ? r.d.s.slice(-6) : r.d.m || "" })), el("td", {}, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", el("small", { text: r.ap || "-" })), el("td", { class: b != null && b < 15 ? "bad" : "", text: b == null ? "-" : b + "%" }), el("td", { class: "wtx " + g, title: r.w }, el("span", { class: "n" + Math.min(3, r.w.split(" · ").length), text: r.w })), wide() ? el("td", { class: "mu", text: r.t }) : "");
     tr.dataset.s = r.d.s; tr.dataset.g = g; tr.classList.toggle("sel", sel.has(r.d.s)); return tr;
   }
   const tr = el("tr", { onclick: () => X.open(r.d.s), title: "กดเพื่อดูบนแผนที่" }, el("td", {}, r.name, el("small", { text: r.d.m && r.name.startsWith(r.d.m) ? "" : r.d.m })), el("td", {}, el("span", { class: "wls " + r.s, text: STATE[r.s] })),
@@ -139,7 +151,7 @@ function toonDraw() {
   const h = innerWidth > 1100 ? room() : Math.min(560, $("wToon").clientWidth * .82); $("wToon").style.setProperty("--wh", Math.round(h) + "px"); $("wToon").style.setProperty("--wl", innerWidth > 1100 ? Math.min(0, 10 - Math.round($("wCen").getBoundingClientRect().left)) + "px" : "0px"); hole();
   if (!TOON) { toonLoad(); return; }
   const gone = [...sel].filter((s) => !D.some((r) => r.d.s === s)); if (gone.length) { gone.forEach((s) => sel.delete(s)); TOON.select(sel); }
-  TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap, den: r.den, side: r.side }; }), X.map().zones.map((z) => ({ ...z, office: isOffice(z) })), X.aps());
+  TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, also: ["chg", "flap"].filter((x) => x !== k && r.s === "on" && r.i.includes(x)).join(), ap: r.ap, den: r.den, side: r.side }; }), X.map().zones.map((z) => ({ ...z, office: isOffice(z) })), X.aps());
   TOON.zone(focus ? focus.n : 0);
   TOON.find(query ? new Set(shown().map((r) => r.d.s)) : null);
 }
@@ -152,9 +164,8 @@ function card() {
   const el = X.el, r = isToon() && sel.size ? D.find((x) => x.d.s === [...sel].pop()) : null, box = $("wNow");
   $("wClr").hidden = !isToon() || !sel.size; $("wClr").textContent = `เลือก ${sel.size} เครื่อง · ดูทั้งหมด`;
   box.hidden = !r || !!focus; if (box.hidden) return;
-  const b = r.d.b;
-  box.replaceChildren(el("h3", {}, r.name, el("small", { text: [r.d.m, animal(r.d.m), r.d.s.slice(-6)].filter(Boolean).join(" · ") })), el("p", { class: "wtx " + mood(r)[1], text: r.w }), el("p", { text: [r.z ? "โซน " + r.z.n + (r.z.name ? " " + r.z.name : "") : "ไม่รู้โซน", r.ap, r.d.h != null ? r.d.h + "°" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t].filter(Boolean).join(" · ") }),
-    b == null ? "" : el("div", { class: "wbig" }, el("u", {}, el("i", { class: b < 15 ? "bad" : "", style: "width:" + b + "%" })), b + "%"), el("button", { text: "ดูใน Tracker ›", onclick: () => X.open(r.d.s) }));
+  box.replaceChildren(el("h3", {}, r.name, el("small", { text: [r.d.m, animal(r.d.m), r.d.s.slice(-6)].filter(Boolean).join(" · ") })), el("p", { text: [r.z ? "โซน " + r.z.n + (r.z.name ? " " + r.z.name : "") : "ไม่รู้โซน", r.ap, r.d.h != null ? r.d.h + "°" : "", r.t === "-" ? "" : (r.s === "on" ? "ต่อมาแล้ว " : r.s === "unk" ? "" : "หลุดมา ") + r.t, r.s === "on" && r.d.fl ? `หลุด ${r.d.fl} ครั้งใน 1 ชม.` : ""].filter(Boolean).join(" · ") }),
+    detail(r), el("button", { text: "ดูใน Tracker ›", onclick: () => X.open(r.d.s) }));
 }
 function tools() {
   const toon = isToon();

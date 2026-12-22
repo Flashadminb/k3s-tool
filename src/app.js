@@ -1115,6 +1115,7 @@ async function refreshStorage(d) {
   wfCountRun++;
   try { return await refreshStorageNow(d); } finally { wfCountRun--; const n = wfCountQ.shift(); if (n) n(); }
 }
+const filesOf = new Map();      // serial -> last count made on this computer, kept after the link closes (status centre)
 async function refreshStorageNow(d) {
   const p = d.info.profile;
   const s = await df(d);
@@ -1133,6 +1134,7 @@ async function refreshStorageNow(d) {
   if (!d.info.storage.success[0] && !d.info.storage.fail[0]) {
     try { const [p1, p2] = await Promise.all([d.sh(statCmd(d, "/sdcard/DCIM")), d.sh(statCmd(d, "/sdcard/Pictures"))]); const x = num(p1), y = num(p2); d.info.storage.photo = [x[0] + y[0], x[1] + y[1]]; } catch (e) { /* skip */ }
   }
+  if (d.serial && s.total) filesOf.set(d.serial, d.info.storage);
   if (counting && d.status && d.status.title === "กำลังนับไฟล์") setStatus(d, null);
   st.updateRegistry(d.serial, { model: d.info.model, storage: `${human(s.used)} / ${human(s.total)}` });
   renderStorage(devices.get(selected)); renderDevices();
@@ -4591,7 +4593,7 @@ function trkInit() {
   mon.initMonitor({ linked: (s) => { const d = devices.get(s); return !!d && !d.closed; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
     openPane: async () => { if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); },
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
-  wall.initWall({ el, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
+  wall.initWall({ el, files: (s) => filesOf.get(s) || (devices.get(s) && devices.get(s).info.storage) || null, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
     apOf: (b) => { const m = trkAp(b); return m ? m.ap.name : ""; }, aps: () => [...trkApPos()].map(([a, [x, y]]) => ({ name: a.name, zone: a.zone, x, y, own: a.x != null })),
     open: async (s) => { setMode("trk"); await trkLoad(true); trkSelect(s); } });
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", () => goMode(b.dataset.mode)));

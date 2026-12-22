@@ -69,11 +69,11 @@ const G = { bin: join(cyl("#4c8df0", .62, .5, 1.15, [0, .6, 0], null, 20), cyl("
   gift: join(box("#ff6f91", [.52, .4, .52], [0, 0, 0]), box("#ffffff", [.1, .41, .53], [0, 0, 0]), box("#ffffff", [.53, .41, .1], [0, 0, 0]), col(new T.SphereGeometry(1, 16, 8, 0, PI * 2, 0, PI / 2), "#58c7ff", { s: [.6, .45, .6], p: [0, .75, 0] }), ...[-1, 1].map((s) => cyl("#ffffff", .012, .012, .75, [s * .36, .48, 0], [0, 0, -s * .62]))) };
 
 /** one animal with its parts and the effects of its state */
-function creature(model, kind, coat = 0) {
+function creature(model, kind, coat = 0, also = "") {
   const A = look(model, kind === "gone" ? -1 : coat, MOOD[kind]), root = new T.Group(), rig = new T.Group(), head = new T.Group(), m = mats[kind] || (kind === "truck" ? mats.ok : mats.ok), mk = (g, p, par = rig, mm = m) => { const x = new T.Mesh(g, mm); if (p) x.position.set(...p); par.add(x); return x; };
   root.add(rig); head.position.y = 1.02; rig.add(head);
   const o = { root, rig, head, body: mk(A.body), aL: mk(A.armL, [-.5, .98, .04]), aR: mk(A.armR, [.5, .98, .04]), fL: mk(A.foot, [-.23, 0, 0]), fR: mk(A.foot, [.23, 0, 0]), fx: [], kind, t: rnd(0, 9) };
-  mk(A.head, null, head); o.eyes = mk(kind === "flap" ? A.dizzy : A.eyes, null, head); o.shut = mk(kind === "flat" ? A.cross : A.shut, null, head); const asleep = kind === "off" || kind === "flat"; o.eyes.visible = !asleep; o.shut.visible = asleep;
+  mk(A.head, null, head); o.eyes = mk(kind === "flap" || also.includes("flap") ? A.dizzy : A.eyes, null, head); o.shut = mk(kind === "flat" ? A.cross : A.shut, null, head); const asleep = kind === "off" || kind === "flat"; o.eyes.visible = !asleep; o.shut.visible = asleep;
   o.shadow = mk(G.disc, [0, .03, 0], root, FX.shadow); o.shadow.renderOrder = 1;
   const sp = (s, z = .7) => { const x = new T.Sprite(SP[s]); x.scale.set(z, z, 1); root.add(x); return x; };
   if (kind === "hot") { o.back = new T.Group(); root.add(o.back); [[-.98, .1, -.1, 1.7], [-.66, .1, -.4, 2.5], [-.3, .15, -.55, 3.1], [.08, .15, -.6, 3.6], [.42, .15, -.55, 2.9], [.74, .1, -.4, 2.4], [1.02, .1, -.1, 1.6], [-.62, 0, .5, .8], [.62, 0, .5, .8]].forEach(([x, y, z, k]) => { const g = mk(flame, [x, y, z], o.back, FX.f1); g.scale.set(k * .95, k, k * .5); g.userData.k = k; o.fx.push(g); }); }
@@ -90,6 +90,9 @@ function creature(model, kind, coat = 0) {
   if (kind === "full") o.fx.push(mk(G.boxes, [0, 1.0, 0], head));
   if (kind === "app") o.fx.push(mk(G.alien, [0, 1.02, 0], head));
   if (kind === "job") o.fx.push(mk(G.gift, null, root));
+  // a second state shows on top of the first: bolts beside the body while it charges, stars around the head while it drops in and out
+  if (also.includes("chg")) o.zap = [1.15, .6, .6, .6].map((k) => { const b = mk(bolt, null, root, FX.bolt); b.scale.setScalar(k); return b; });
+  if (also.includes("flap")) o.daze = [0, 1, 2, 3].map(() => sp("star", .34));
   for (let i = 0; i < 3; i++) { const p = mk(G.puff, null, root, FX.dust); p.visible = false; (o.puffs = o.puffs || []).push(p); }
   return o;
 }
@@ -110,6 +113,8 @@ function pose(o, t, v) {
   if (o.red) { const a = q * .75 % 1; o.red.scale.setScalar(.7 + a * 1.5); o.red.material.opacity = .85 * (1 - a); }
   if (k === "flat") { o.fL.position.set(-.23, 0, .25); o.fR.position.set(.23, .12 + S(q * 5) * .06, .3); o.rig.rotation.set(-.35, 0, PI / 2); o.rig.position.set(.95, .5, 0); o.aL.rotation.set(-.9, 0, -.2); o.aR.rotation.set(-1.2, 0, .5); o.head.rotation.set(-.1, 0, .12); o.fx[0].position.set(0, 1.75 + S(q * 3) * .05, 0); o.fx[0].visible = q % 1 < .7; [1, 2].forEach((i) => o.fx[i].position.set(-.65 + Math.cos(q * 3 + i * PI) * .5, 1.35, S(q * 3 + i * PI) * .25)); o.shadow.scale.set(1.8, 1, 1); }
   if (k === "off") { sit(o, q); o.head.rotation.set(.16, 0, .2 + S(q * 1.5) * .02); o.fx.forEach((z, i) => { const a = (q * .4 + i / 3) % 1; z.position.set(.5 + a * .5 + S(a * 6) * .1, 1.9 + a * 1.1, 0); z.scale.setScalar(.3 + a * .42); }); }
+  if (o.zap) o.zap.forEach((b, i) => { if (!i) { b.position.set(-1, 2.1 + S(q * 4) * .06, .2); b.rotation.y = S(q * 1.8) * .4; b.scale.setScalar(1.15 + (S(q * 17) > .6 ? .2 : 0)); return; } const a = q * 1.6 + i * 2.09; b.position.set(Math.cos(a) * 1, .8 + i * .3, S(a) * .6); b.visible = S(q * 9 + i * 2) > -.55; });
+  if (o.daze) o.daze.forEach((s2, i) => s2.position.set(Math.cos(q * 3.4 + i * PI / 2) * .75, 2.05 + S(q * 6 + i) * .06, S(q * 3.4 + i * PI / 2) * .5));
   if (k === "flap") { o.rig.rotation.z = S(q * 3.2) * .16; o.head.rotation.z = S(q * 3.2 + 1) * .2; o.fx.forEach((s2, i) => s2.position.set(Math.cos(q * 3.4 + i * PI / 2) * .75, 2.25 + S(q * 6 + i) * .06, S(q * 3.4 + i * PI / 2) * .5)); }
   // deleting: it leaps into the bin, the bin shakes, out it comes again until the job is over
   if (k === "del") { const u = q % 3 / 3, a = Math.min(1, Math.max(0, (u - .2) / .25)), b = Math.min(1, Math.max(0, (u - .78) / .2)), x = a - b, inn = a === 1 && b === 0; o.rig.position.set(-.75 + 1.6 * x, S(x * PI) * 1.5 + (inn ? .1 : x * .5), 0); o.rig.rotation.z = -S(x * PI) * .5; o.rig.scale.setScalar(1 - x * .55); o.rig.visible = !inn; o.aL.rotation.set(0, 0, -2.6); o.aR.rotation.set(0, 0, 2.6); o.shadow.position.x = -.75; o.fx[0].rotation.z = inn ? S(q * 30) * .07 : 0; }
@@ -262,7 +267,7 @@ export function start(host, cb) {
     const p = [...OUT[a.z.n]], q = [...OUT[b.z.n]].reverse(), mid = (p[p.length - 1][1] === 250) !== (q[0][1] === 250) ? [[214, 250]] : []; return [...[...p, ...mid, ...q].map((c) => w2(...c)), to];
   }
   const len = (from, l) => l.reduce((s, p) => { s.v += Math.hypot(p[0] - s.p[0], p[1] - s.p[1]); s.p = p; return s; }, { p: from, v: 0 }).v;
-  const dress = (d, size) => { if (d.c) scene.remove(d.c.root); d.c = creature(modelOf(d.r.m), d.k, coatOf(d.r.s)); d.c.root.scale.setScalar(size); d.sz = size; scene.add(d.c.root); };
+  const dress = (d, size) => { if (d.c) scene.remove(d.c.root); d.c = creature(modelOf(d.r.m), d.k, coatOf(d.r.s), d.r.also); d.c.root.scale.setScalar(size); d.sz = size; scene.add(d.c.root); };
   let sayT = 0; const tell = (t) => { say.textContent = t; say.classList.add("on"); clearTimeout(sayT); sayT = setTimeout(() => say.classList.remove("on"), 6000); };
 
   /** rows: {s, m, name, k (what it does), g (colour), w (words), ap (access point name or "")} */
@@ -280,7 +285,7 @@ export function start(host, cb) {
         const to = spot(a, d), l = way(d.ap, a, to), from = d.ap; d.apn = r.ap; d.ap = a;
         if (first || still || document.hidden || !from || !a || r.k === "truck") { d.pos = to; d.path = []; d.trip = false; } else { d.path = l; const m = len(d.pos, l), fast = m > 20 && !["off", "flat", "gone", "truck"].includes(d.k); d.sp = fast ? Math.min(8, Math.max(3.6, m / 7)) : Math.min(2.4, Math.max(1.2, m / 11)); d.trip = true; if (from.z !== a.z) moves.push(`${r.name} ${d.sp > 2.6 ? "วิ่ง" : ""}ย้ายจากโซน ${from.z.n} ไปโซน ${a.z.n}`); }
       }
-      const look = [k, r.m, size, q0].join(); d.r = r; if (d.look !== look) { d.look = look; d.k = k; dress(d, size); }
+      const look = [k, r.m, size, q0, r.also].join(); d.r = r; if (d.look !== look) { d.look = look; d.k = k; dress(d, size); }
       d.el.className = "nm " + r.g; d.el.firstChild.textContent = r.name; d.el.lastChild.textContent = d.trip ? (d.sp > 2.6 ? "กำลังวิ่งไปโซน " : "กำลังเดินไปโซน ") + a.z.n : r.w;
     }
     Q = 1; homes(rows, size);
@@ -293,7 +298,7 @@ export function start(host, cb) {
   /** who goes where in the office: fine ones into the room, low battery in the queue, nearly full ones on the stage */
   function homes(rows, size) {
     const l = { in: [], nap: [], chg: [], low: [], look: [], full: [], del: [] };
-    for (const r of rows) { const d = D.get(r.s); if (!den || !r.den) { d.slot = null; d.spot = ""; continue; } const g = { ok: "in", job: "look", off: "nap", gone: "nap", flat: "low", hot: "look", app: "look", flap: "look" }[d.k] || d.k; l[g === "nap" && l.nap.length > 3 ? "in" : g].push(d); }
+    for (const r of rows) { const d = D.get(r.s); if (!den || !r.den) { d.slot = null; d.spot = ""; continue; } const g = { ok: "in", job: "look", off: "nap", gone: "nap", flat: "low", hot: "look", app: "look", flap: "look" }[d.k] || d.k, at = g === "look" && (r.also || "").includes("chg") ? "chg" : g; l[at === "nap" && l.nap.length > 3 ? "in" : at].push(d); }
     piles.forEach((p) => (p.used = false)); const ozn = (Z.find((z) => z.office) || {}).n, was = new Map([...D.values()].map((d) => [d, [d.slot, d.spot]])), CAP = { chg: 4, low: 5, look: 5, full: 3, del: 2 };
     for (const k in l) { const cap = CAP[k] || 1e9, n = Math.min(l[k].length, cap + 1), more = l[k].length > cap ? l[k].slice(cap) : []; l[k].forEach((d, i) => { d.spot = d.group = k; d.slot = den[k](Math.min(i, cap), n); }); if (more.length) pile("o" + k, den[k](cap, n), more, ozn, k); }
     // the other zones: as many as the floor around one access point takes; the ones with a problem are always among those that are drawn
@@ -361,7 +366,7 @@ export function start(host, cb) {
     for (const d of l.sort((a, b) => top(b) - top(a))) {
       const s = d.r.s, p = d.c.root.position, [x, y] = scr(p.x, p.y + tall(d), p.z), mine = sel.has(s) || s === hover || s === hot;
       d.el.classList.toggle("sel", sel.has(s) || s === hot); const up = d.gem || 0; d.sx = x; d.sy = d.inside ? -999 : scr(p.x, p.y + 1.2 * d.sz, p.z)[1];
-      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : 112, 36, mine || d.r.g === "bad" || d.spot === "full" || d.spot === "del");
+      put(d.el, x, y - up, (!found || found.has(s) || mine) && (mine || !!found || d.trip || d.spot === "full" || d.spot === "del" || !d.inside && ( show === "all" || (show === "bad" && d.r.g !== "ok"))) && (!nar || mine || d.r.g === "bad" || view.s > 1.4), nar ? 96 : Math.max(112, Math.min(250, 20 + d.r.w.length * 5.6)), 36, mine || d.r.g === "bad" || d.spot === "full" || d.spot === "del");
     }
   }
   const at = (e) => { const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let m = "", s = 34 * Math.max(1, view.s * .8); for (const d of D.values()) { const l = Math.hypot(d.sx - x, d.sy - y); if (l < s) { s = l; m = d.r.s; } } return m; };

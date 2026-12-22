@@ -15,6 +15,8 @@ const prepare = (sql) => { const mk = (a) => ({ bind: (...b) => mk(b),
   all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) || null,
   run: async () => ({ meta: { changes: db.prepare(sql).run(...a).changes } }) }); return mk([]); };
 const DB = { prepare, batch: (l) => Promise.all(l.map((s) => s.run())) };
+// the drops are kept in D1 always (the page "why do they drop"); everything else only when Supabase cannot take it
+const nOwn = () => db.prepare("SELECT (SELECT COUNT(*) FROM mon_ev WHERE kind NOT IN ('down','up','boot','gap')) + (SELECT COUNT(*) FROM mon_snap) n").get().n;
 const nD1 = () => db.prepare("SELECT (SELECT COUNT(*) FROM mon_ev) + (SELECT COUNT(*) FROM mon_snap) n").get().n;
 
 const KEY = "sb_secret_" + "k".repeat(30), PG = process.env.PGDB;
@@ -56,17 +58,19 @@ await send(); await send();
 ok(calls === c0 + 1 && nD1() === 4 && (await store()).why === "err", "Supabase silent: D1 takes over, and it is not asked again every minute");
 h = await hist(); ok(h.miss && h.l.length === 2, "reading while it is silent: what D1 has, marked as incomplete");
 ok((await send(false)).status === 200 && (await api("/api/mon?serial=D1", "DELETE")).status === 502 && (await hist()).l.length === 4, "a device is not dropped while half of its history cannot be deleted");
-mode = "ok"; now += 5 * 60e3; const d1 = nD1();
+mode = "ok"; now += 5 * 60e3; const d1 = nOwn();
 await send(); h = await hist();
-ok(nD1() === d1 && !(await store()).why && !h.miss && h.l.length >= 7 && h.l.every((e, i) => !i || h.l[i - 1].at >= e.at), "back again: Supabase carries on by itself, both places are read as one list");
+ok(nOwn() === d1 && !(await store()).why && !h.miss && h.l.length >= 7 && h.l.every((e, i) => !i || h.l[i - 1].at >= e.at), "back again: Supabase carries on by itself, both places are read as one list");
 
 mode = "lost"; await send(); const n = (await hist()).l;
 ok(n.length === h.l.length + 1 && n.length === new Set(n.map((e) => e.at + e.k)).size, "kept in both places because the answer was lost: shown once");
 mode = "full"; now += 6 * 60e3; const d2 = nD1(); await send();
 st = await store(); ok(st.why === "full" && st.mb === 401 && nD1() > d2, "Supabase at the limit: D1 takes over");
 mode = "ok"; now += 10 * 60e3; const c1 = calls; await send(); ok(calls === c1, "a full one is asked once an hour");
-now += 61 * 60e3; const d3 = nD1(); await send(); ok(nD1() === d3 && !(await store()).why, "space again: back to Supabase");
-await send(false); ok((await api("/api/mon?serial=D1", "DELETE")).status === 200 && (await hist()).l.length === 0, "dropping a device clears both places");
+now += 61 * 60e3; const d3 = nOwn(); await send(); ok(nOwn() === d3 && !(await store()).why, "space again: back to Supabase");
+await send(false); const dg = (await api("/api/mon/diag")).j.l;
+ok(dg.some((e) => e.s === "D1" && e.k === "down" && e.v.b === 50) && dg.some((e) => e.k === "gap") && dg.every((e) => ["down", "up", "boot", "gap"].includes(e.k)) && !(await store()).why, "drops can be read for every device at once although Supabase keeps the history");
+ok((await api("/api/mon?serial=D1", "DELETE")).status === 200 && (await hist()).l.length === 0, "dropping a device clears both places");
 
 const good = env.SUPA_KEY; env.SUPA_KEY = "sb_publishable_" + "k".repeat(30);
 const c2 = calls, d4 = nD1(); await send(); ok(calls === c2 && nD1() > d4 && (await store()).why === "bad", "the public key by mistake: not used, said on the page, history kept in D1");

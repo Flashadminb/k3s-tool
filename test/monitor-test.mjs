@@ -6,6 +6,7 @@ import { applyReport, applyOdd, statusOf, cleanCfg, DEV_EVENTS } from "../worker
 import crypto from "node:crypto";
 import { startMonitor, parseRead, newHub } from "../tools/adb-bridge.mjs";
 import { fakeAdbd } from "./fake-adbd.mjs";
+import { diagnose, CAUSES } from "../src/diag.js";
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
@@ -45,6 +46,20 @@ ok(n <= DEV_EVENTS && st.d.A1.a === AP1, "a device jumping between two access po
 st = { d: {} }; rep(dev());
 ok(applyOdd(st, { A1: ["com.game"] }, t).length === 1 && applyOdd(st, { A1: ["com.game"] }, t).length === 0 && applyOdd(st, { A1: [] }, t).length === 0 && !st.d.A1.od.length, "a strange app is reported once and goes away when allowed");
 ok(applyReport(st, { d: [null, 5, { s: "bad serial!", up: 1 }, { s: "Z", up: 1, tr: "x", b: "<b>", a: 1, g: "<script>" }] }, cfg, t).length >= 1 && !st.d["bad serial!"] && st.d.Z.b === undefined, "broken input is dropped");
+
+// why it is away, and what the link looked like
+{ st = { d: {} }; t = T0; rep(dev({ r: -80, g: "com.flash.kit" })); t += MIN; e = applyReport(st, { now: t, d: [{ s: "A1", up: 0, tr: [[t - 9e3, 0, "cut"]] }], x: [["A1", "ref"], ["NOPE", "off"], 5, ["A1x"]] }, cfg, t);
+  ok(kinds(e) === "down" && e[0][3].r === -80 && e[0][3].y === "cut" && e[0][3].g === "com.flash.kit" && st.d.A1.e === "ref" && !st.d.NOPE, "a drop keeps signal, app and how the link ended; the bridge says why it cannot be reached");
+  t += MIN; applyReport(st, { now: t, d: [], x: [["A1", "<b>"]] }, cfg, t); ok(st.d.A1.e === "ref", "an unknown reason is ignored");
+  t += MIN; e = rep(dev({ a: AP2 })); ok(kinds(e).startsWith("up") && e[0][3].e === "ref" && e[0][3].a === AP2 && st.d.A1.e === undefined, "the return says where it came back, the reason is cleared"); }
+{ const H = 3600e3, N = T0 + 9 * H, ev = [], D = (s, at, v, ms, u = {}) => { ev.push({ s, at, k: "down", v: { b: 60, c: 0, a: AP1, r: -55, ...v } }); if (ms) ev.push({ s, at: at + ms, k: "up", v: { ms, a: AP1, ...u } }); };
+  D("low", T0, { b: 5 }, H); D("weak", T0 + H, { r: -82 }, MIN); D("nap", T0 + 2 * H, {}, MIN); D("walk", T0 + 3 * H, {}, MIN, { a: AP2 }); D("ref", T0 + 4 * H, {}, H, { e: "ref" }); D("gone", T0 + 5 * H, {}, 0);
+  D("re", T0 + 5.5 * H, {}, 3 * MIN); ev.push({ s: "re", at: T0 + 5.5 * H + 2 * MIN, k: "boot", v: {} });
+  for (let i = 0; i < 5; i++) { D("ap" + i, T0 + 6 * H + i * 1e3, {}, MIN); D("net" + i, T0 + 7 * H + i * 1e3, { a: "AA:00:00:00:01:0" + i }, MIN); D("pc" + i, T0 + 8 * H, {}, MIN); }
+  ev.push({ s: "", at: T0 + 8 * H, k: "gap", v: { ms: 20 * MIN } });
+  const g = diagnose(ev, N), why = (s) => g.drops.find((x) => x.s === s).why;
+  ok(["low", "weak", "nap", "walk", "ref", "gone", "re", "ap0", "net4", "pc1"].map(why).join() === "low,weak,sleep,move,off,away,boot,ap,net,pc" && g.by.pc === 5 && !g.devs.some((x) => x.s.startsWith("pc")) && g.drops.every((x) => CAUSES[x.why]) && !g.drops.find((x) => x.s === "gone").back, "the reasons for a drop are told apart; a silent computer is not blamed on a device");
+  ok(diagnose([], N).drops.length === 0, "nothing kept yet: an empty answer"); }
 
 /* ---------- 2) reading a device ---------- */
 const answer = (d) => [d.s, d.m || "K3S", `Current Battery Service state:\n  AC powered: false\n  USB powered: ${!!d.c}\n  status: 2\n  level: ${d.b ?? 80}\n  temperature: 312`,
@@ -124,7 +139,10 @@ mon.stop();
   ok(A.log.signed === 1 && B.log.signed === 0 && A.log.asked + B.log.asked === 0 && !L("D2"), "a device that does not know the shared key is left alone: no Allow window pops up");
   listed.push([at(pc), "D3"]); ok(await until(() => L("D3") && L("D3").up), "a device added on another computer is picked up by itself");
   A.log.live.forEach((s) => s.destroy()); await new Promise((r) => A.srv.close(r)); ok(await until(() => L("D1").up === 0), "a device that goes away is reported as gone");
+  const X = (s) => ((reports[reports.length - 1].x || []).find((y) => y[0] === s) || [])[1];
+  ok(await until(() => X("D1") === "ref") && X("D2") === "key" && reports.some((q) => q.d.some((y) => y.s === "D1" && y.tr.some((z) => z[1] === 0 && z[2] === "cut"))), "and why: Wi-Fi debugging is off, or it does not know the key");
   await listen(A.srv, pa); ok(await until(() => L("D1").up === 1), "and found again when it is back");
+  ok(await until(() => !X("D1")), "the reason goes away with it");
   ok([...A.log.cmds, ...C.log.cmds].every((c) => /^shell:(getprop ro\.serialno|pm list packages$)/.test(c)), "still only reading commands");
   m.stop();
   const f = "/tmp/idt-mon-" + process.pid + ".json"; (await import("node:fs")).writeFileSync(f, JSON.stringify({ direct: true, addrs: { [at(pa)]: ["D1", Date.now()] } }));

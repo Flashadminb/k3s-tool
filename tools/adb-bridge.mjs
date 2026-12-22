@@ -227,6 +227,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   const devs = new Map();     // serial -> what is known now
   const links = new Map();    // adb name (ip:port, adb-…, USB serial) -> { s, fails, failAt, busy, dev = the straight link }
   const denied = new Map();   // address -> when it refused the shared key
+  const away = new Map();     // serial -> why it cannot be reached: "ref" = it is on but Wi-Fi debugging is off, "key" = does not know the shared key, "off" = no answer at all
   let mem = { id: crypto.randomUUID(), addrs: {} }, stop = false, track = null, readyAt = Infinity, every = readMs || 30000, lastSay = "", sending = false;
   try { if (file) mem = { ...mem, ...JSON.parse(readFileSync(file, "utf8")) }; } catch (e) { /* first start */ }
   // straight to the devices, or through adb? Once the shared key was handed over it is never adb again: adb signs with this
@@ -243,8 +244,8 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   const next = () => { while (running < atOnce && line.length) { running++; line.shift()(); } };
 
   const alive = (s) => [...links.values()].some((l) => l.s === s);
-  const turn = (d, up, at) => { if (d.up === up) return; d.up = up; d.tr.push([at, up ? 1 : 0]); if (d.tr.length > 60) d.tr.shift(); };
-  const lose = (l, at) => { const s = l.s; l.s = null; if (s && !alive(s)) turn(devs.get(s), false, at); };
+  const turn = (d, up, at, y) => { if (d.up === up) return; d.up = up; d.tr.push(y ? [at, 0, y] : [at, up ? 1 : 0]); if (d.tr.length > 60) d.tr.shift(); };
+  const lose = (l, at, y) => { const s = l.s; l.s = null; if (s && !alive(s)) turn(devs.get(s), false, at, y); };   // y: "cut" = the link closed, "mute" = no answer any more
 
   const ask = (addr, l, cmd, ms) => (l.dev ? l.dev.sh(cmd, ms) : adbAsk(adbPort, ["host:transport:" + addr, "shell:" + cmd], { ms }));
   async function read(addr, l) {
@@ -272,7 +273,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       // adb can go on listing a device that has lost its power: three readings without an answer = gone since the first
       if (links.get(addr) !== l) return;
       if (!l.fails++) l.failAt = Date.now();
-      if (l.fails >= 3) { lose(l, l.failAt); if (l.dev) l.dev.close(); }
+      if (l.fails >= 3) { lose(l, l.failAt, "mute"); if (l.dev) l.dev.close(); }
     } finally { l.busy = false; }
   }
   const readAll = () => { for (const [a, l] of links) if (!l.busy) queue(() => read(a, l)); };
@@ -326,9 +327,11 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
         try {
           const dev = await openDevice(a, hub.keys); if (stop) return dev.close();
           const k = { s: null, fails: 0, busy: false, dev }; links.set(a, k);
-          dev.onclose = () => { if (links.get(a) !== k) return; links.delete(a); lose(k, Date.now()); };
+          dev.onclose = () => { if (links.get(a) !== k) return; links.delete(a); lose(k, Date.now(), "cut"); };
           queue(() => read(a, k));
-        } catch (e) { if (e.message === "NEEDS_ALLOW") { denied.set(a, Date.now()); once("เครื่องที่ " + a + " ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่หน้าไร้สาย 1 ครั้ง"); } }
+        } catch (e) {
+          const s = (mem.addrs[a] || [])[0]; if (s) away.set(s, e.message === "NEEDS_ALLOW" ? "key" : e.code === "ECONNREFUSED" ? "ref" : "off");
+          if (e.message === "NEEDS_ALLOW") { denied.set(a, Date.now()); once("เครื่องที่ " + a + " ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่หน้าไร้สาย 1 ครั้ง"); } }
       } }));
       save();
     } finally { dialing = false; }
@@ -358,7 +361,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
     for (const [s, d] of devs) if (d.up && !alive(s)) turn(d, false, d.at || Date.now());
     const cut = new Map([...devs].map(([s, d]) => [s, d.tr.length]));
     const lists = [...devs].filter(([, d]) => d.pk && d.pk !== d.pkSent).slice(0, 10).map(([s, d]) => [s, d.pk]);
-    const body = { id: mem.id, now: Date.now(), d: [...devs].map(([s, d]) => ({ s, m: d.m, up: d.up ? 1 : 0, b: d.b, c: d.c, h: d.h, f: d.f, u: d.u, a: d.a, aT: d.aT, r: d.r, ip: (Object.entries(mem.addrs).filter(([a, x]) => x[0] === s && addrOk(a)).sort((p, q) => q[1][1] - p[1][1])[0] || [])[0], g: d.g, at: d.at, tr: d.tr })), pk: lists.map(([s, t]) => ({ s, pk: t.split(" ") })) };
+    const body = { id: mem.id, now: Date.now(), d: [...devs].map(([s, d]) => ({ s, m: d.m, up: d.up ? 1 : 0, b: d.b, c: d.c, h: d.h, f: d.f, u: d.u, a: d.a, aT: d.aT, r: d.r, ip: (Object.entries(mem.addrs).filter(([a, x]) => x[0] === s && addrOk(a)).sort((p, q) => q[1][1] - p[1][1])[0] || [])[0], g: d.g, at: d.at, tr: d.tr })), x: [...away].filter(([s]) => !alive(s)).slice(0, 500), pk: lists.map(([s, t]) => ({ s, pk: t.split(" ") })) };
     try {
       const r = await fetch(url + "/api/mon/report", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
       const j = await r.json().catch(() => ({}));

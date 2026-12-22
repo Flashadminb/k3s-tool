@@ -1,7 +1,8 @@
 // Device history + lost-device alerts (docs/ideas/device-history.md): the red/yellow bar on the Wi-Fi and Tracker pages
 // and the Tracker tab "🕒 ประวัติเครื่อง". The data comes from the always-on bridge through worker/monitor.js.
+import { diagnose, CAUSES } from "./diag.js";
 let X = null;            // helpers handed over by app.js
-let data = null, loading = false, err = "";
+let data = null, loading = false, err = "", loadedAt = 0;
 const ui = { filt: "all", q: "", serial: "", evs: [], more: false, model: "", review: null, seq: 0 };
 const MIN = 60000;
 const $ = (id) => document.getElementById(id);
@@ -12,15 +13,18 @@ const here = () => ["mode-trk", "mode-wifi", "mode-wall", "mode-set"].some((c) =
 export function initMonitor(deps) {
   X = deps;
   if (!$("monPane")) return;
+  $("monDiagGo").addEventListener("click", drops);
   $("monQ").addEventListener("input", () => { ui.q = $("monQ").value; draw(); });
-  setInterval(() => { if (here() && !document.hidden) load(); }, MIN);
+  // the cable page only shows the bar: it asks every 5 minutes, the other pages every minute
+  setInterval(() => { if (!document.hidden && (here() || Date.now() - loadedAt > 5 * MIN - 5000)) load(); }, MIN);
+  load();
 }
 /** the devices the bridge knows (for the Tracker map) */
 export const monData = () => data, monErr = () => err;
 export const monDevs = () => (data ? data.devs : []);
 export async function load() {
   if (!X || !$("monPane") || X.auth.me.role === "local" || loading) return;
-  loading = true;
+  loading = true; loadedAt = Date.now();
   try { data = await X.auth.apiGet("/api/mon"); err = ""; X.mapLoad().then(() => { draw(); X.onData(); }); } catch (e) { err = e.message; X.onData(); }
   loading = false;
   draw();
@@ -41,9 +45,11 @@ const appLabel = (p) => (X.appName(p) ? X.appName(p) + " (" + p + ")" : p);
 /** a guess only, and the page says so */
 function hint(d) {
   if (d.up) return d.fl ? `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.` : "";
+  if (d.e === "ref") return "เครื่องเปิดอยู่ แต่โหมดไร้สายปิด · เสียบสายเชื่อมใหม่";
+  if (d.e === "key") return "เครื่องยังไม่รู้จักกุญแจของฮับ · เสียบสายเชื่อมใหม่";
   if (d.b != null && d.b <= 10 && !d.c) return "น่าจะแบตหมด";
   const z = zoneOf(d.a);
-  return z && z.door ? "อาจออกไปกับรถ" : "";
+  return z && z.door ? "อาจออกไปกับรถ" : d.e === "off" ? "ปิดเครื่องหรืออยู่นอกสัญญาณ" : "";
 }
 const ST = { ok: ["ต่ออยู่", "g"], flap: ["ติดๆดับๆ", "y"], lost: ["ต่อไม่ได้", "r"], unk: ["ไม่รู้ (ตัวกลางเงียบ)", "m"] };
 const WARN = { low: "🪫 แบตต่ำ", hot: "🌡 ร้อน", full: "💾 พื้นที่น้อย" };
@@ -55,16 +61,18 @@ function bars() {
   if (data && data.at) {
     const lost = data.devs.filter((d) => d.st === "lost").sort((a, b) => b.t - a.t);
     const go = (f) => () => { ui.filt = f; X.openPane(); };
-    if (data.silent) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "ตัวกลางเงียบมา " + dur(data.quiet) }), el("span", { text: "เลยยังไม่รู้สถานะเครื่อง · ไปดูที่คอมตัวกลาง" })));
-    else if (lost.length) out.push(() => el("div", { class: "malert r" }, el("i"), el("b", { text: `${lost.length} เครื่องต่อไม่ได้นานกว่ากำหนด` }),
-      el("span", { text: lost.slice(0, 4).map((d) => nameOf(d) + " " + dur(nowT() - d.t)).join(" · ") + (lost.length > 4 ? ` · อีก ${lost.length - 4} เครื่อง` : "") }), el("button", { text: "ดูรายชื่อ ›", onclick: go("lost") })));
+    const names = (l) => l.slice(0, 4).map((d) => (nameOf(d) === d.m ? full(d) : nameOf(d)) + " " + dur(nowT() - d.t)).join(" · ") + (l.length > 4 ? ` · อีก ${l.length - 4} เครื่อง` : "");
+    const need = lost.filter((d) => d.e === "ref" || d.e === "key"), rest = lost.filter((d) => !need.includes(d)), was = data.silent ? data.devs.filter((d) => !d.up).sort((a, b) => b.t - a.t) : [];
+    if (data.silent) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "ตัวกลางเงียบมา " + dur(data.quiet) }), el("span", { text: "เลยยังไม่รู้สถานะเครื่อง · ไปดูที่คอมตัวกลาง" + (was.length ? ` · ก่อนเงียบมี ${was.length} เครื่องหลุดอยู่: ` + names(was) : "") }), was.length ? el("button", { text: "ดูรายชื่อ ›", onclick: go("lost") }) : ""));
+    else for (const [l, t] of [[need, "ต้องเสียบสายเชื่อมใหม่"], [rest, "หลุดไป ยังไม่กลับมา"]]) if (l.length) out.push(() => el("div", { class: "malert r" }, el("i"), el("b", { text: `${l.length} เครื่อง${t}` }),
+      el("span", { text: names(l) }), el("button", { text: "ดูรายชื่อ ›", onclick: go("lost") })));
     if (data.full) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "วันนี้หยุดจดประวัติชั่วคราว" }), el("span", { text: "ข้อมูลเยอะเกินโควตาที่กันไว้ · สถานะยังอัปเดต · เริ่มจดใหม่ 07:00 น." })));
   }
   document.querySelectorAll(".monbar").forEach((b) => b.replaceChildren(...out.map((f) => f())));
 }
 
 /* ---------- the tab ---------- */
-const FILT = [["all", "ทั้งหมด", () => true], ["ok", "ต่ออยู่", (d) => d.up && d.st !== "unk"], ["lost", "ต่อไม่ได้นาน", (d) => d.st === "lost"], ["flap", "ติดๆดับๆ", (d) => d.st === "flap"],
+const FILT = [["all", "ทั้งหมด", () => true], ["ok", "ต่ออยู่", (d) => d.up && d.st !== "unk"], ["lost", "ต่อไม่ได้นาน", (d) => d.st === "lost" || (d.st === "unk" && !d.up)], ["flap", "ติดๆดับๆ", (d) => d.st === "flap"],
   ["low", "🪫 แบตต่ำ", (d) => d.w.includes("low")], ["hot", "🌡 ร้อน", (d) => d.w.includes("hot")], ["full", "💾 พื้นที่น้อย", (d) => d.w.includes("full")], ["app", "🆕 แอปแปลก", (d) => d.od.length > 0]];
 function draw() {
   if (data) regBy = new Map(X.registryRows().map((r) => [r.serial, r]));
@@ -117,7 +125,7 @@ function line(e, d, first) {
   const v = e.v || {}, b = v.b != null ? " · แบต " + v.b + "%" : "";
   switch (e.k) {
     case "new": return ["", "🆔 เริ่มเก็บประวัติเครื่องนี้"];
-    case "down": return first && !d.up ? ["bad", "ต่อไม่ได้ ผ่านมา " + dur(nowT() - e.at), [v.b != null ? "แบตตอนนั้น " + v.b + "%" : "", v.a ? "อยู่ " + apName(v.a) : "", hint(d) && hint(d) + " (เดา)"].filter(Boolean).join(" · ")] : ["bad", "ต่อไม่ได้" + b, v.a ? "อยู่ " + apName(v.a) : ""];
+    case "down": return first && !d.up ? ["bad", "ต่อไม่ได้ ผ่านมา " + dur(nowT() - e.at), [v.b != null ? "แบตตอนนั้น " + v.b + "%" : "", v.a ? "อยู่ " + apName(v.a) : "", v.r != null ? "สัญญาณ " + v.r : "", hint(d) && hint(d) + " (เดา)"].filter(Boolean).join(" · ")] : ["bad", "ต่อไม่ได้" + b, [v.a ? "อยู่ " + apName(v.a) : "", v.r != null ? "สัญญาณ " + v.r : ""].filter(Boolean).join(" · ")];
     case "up": return ["ok", "🟢 กลับมาแล้ว (หายไป " + dur(v.ms) + ")"];
     case "boot": return ["ok", "🔄 เครื่องเปิดใหม่ (รีสตาร์ต)"];
     case "ap": return apName(v.a) === apName(v.b) ? null : ["", "📍 ย้าย " + apName(v.a) + " → " + apName(v.b)];   // the same box on another radio is not a move
@@ -166,6 +174,29 @@ function miniMap(d) {
   add("circle", { cx: cx(last), cy: cy(last), r: 7 });
   s.addEventListener("click", () => X.trkSelect(d.s));
   return X.el("div", { class: "mmapw" }, X.el("small", { text: "🗺 เส้นทางวันนี้ · " + zs.slice(-6).map((z) => X.zoneName(z)).join(" → ") + " · กดเพื่อเปิดแผนที่ใหญ่" }), s);
+}
+
+/* ---------- why do they drop (owner): the last 7 days, asked for only when pressed ---------- */
+async function drops() {
+  const el = X.el, box = $("monDiag"), btn = $("monDiagGo"); btn.disabled = true;
+  try {
+    const r = await X.auth.apiGet("/api/mon/diag"), g = diagnose(r.l, r.now), by = new Map(monDevs().map((d) => [d.s, d])), nm = (s) => (by.has(s) ? full(by.get(s)) : s);
+    const list = (h, l) => el("div", { class: "mdg" }, el("h4", { text: h }), ...(l.length ? l : [el("div", { class: "tnote", text: "ยังไม่มี" })]));
+    const row = (n, t, sub) => el("div", { class: "mapp" }, el("b", { text: n + " ครั้ง" }), el("span", {}, t, sub ? el("small", { text: " " + sub }) : ""));
+    fill(box, el("div", { class: "tnote", text: `7 วันล่าสุด · หลุด ${g.drops.length} ครั้ง · สาเหตุเป็นการเดาจากข้อมูลที่จดไว้` + (r.l.length >= 6000 ? " · ข้อมูลเยอะ แสดงเฉพาะช่วงล่าสุด" : "") }),
+      list("น่าจะเพราะอะไร", Object.entries(g.by).map(([k, n]) => row(n, CAUSES[k][0], CAUSES[k][1]))),
+      list("เครื่องที่หลุดบ่อย", g.devs.slice(0, 10).map((d) => row(d.n, nm(d.s), "ส่วนใหญ่: " + CAUSES[d.top][0]))),
+      list("AP ที่หลุดบ่อย", g.aps.slice(0, 8).map(([a, n]) => row(n, apName(a)))),
+      el("div", { class: "mrow" }, el("button", { id: "monDiagFile", text: "⬇ โหลดไฟล์อาการ (ส่งให้ Claude วิเคราะห์)", onclick: () => X.download(diagFile(g, nm), "idata-drops-" + new Date(r.now).toLocaleDateString("sv") + ".csv", "text/csv") })),
+      el("div", { class: "tnote", text: "ในไฟล์มีชื่อเครื่อง เลขเครื่อง และ AP · ไม่มีรหัสผ่านหรือกุญแจ" }));
+  } catch (e) { fill(box, el("div", { class: "tnote", text: "โหลดไม่ได้: " + e.message })); }
+  btn.disabled = false;
+}
+/** one line per drop; a name starting with = + - @ would run as a formula in Excel */
+function diagFile(g, nm) {
+  const q = (v) => { const t = String(v ?? ""); return '"' + (typeof v !== "number" && /^[=+\-@\t\r]/.test(t) ? "'" : "") + t.replace(/"/g, '""') + '"'; };
+  return "\ufeff" + [["time", "device", "serial", "gone_min", "back", "cause", "ap_before", "ap_after", "rssi", "battery", "charging", "app", "link", "reach"],
+    ...g.drops.map((d) => [new Date(d.at).toLocaleString("sv"), nm(d.s), d.s, Math.round(d.ms / 6000) / 10, d.back ? 1 : 0, d.why, d.a ? apName(d.a) : "", d.a2 ? apName(d.a2) : "", d.r, d.b, d.c, d.g, d.y, d.e])].map((r) => r.map(q).join(",")).join("\r\n");
 }
 
 /* ---------- owner's actions ---------- */

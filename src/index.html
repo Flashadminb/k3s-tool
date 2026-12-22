@@ -430,7 +430,7 @@ body.mode-wifi .brand{color:#7ee6e0}
 .mev time{flex:none;width:46px;color:var(--d);font-weight:400;font-variant-numeric:tabular-nums}.mev small{display:block;color:var(--d);font-weight:400;font-size:13px}
 .mrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}:is(#monPane,#setApp) :is(.mrow,.mapp,.mstep,.sethd) button{padding:6px 14px;border-radius:999px;border:1px solid var(--vi);background:rgba(124,58,237,.25);color:#fff;font:600 14px var(--body);cursor:pointer}
 :is(#monPane,#setApp) .mapp button.r{border-color:#ff4d5e;background:none;color:#ffb3bb}
-.mpc{font-style:normal;font-size:13px;font-weight:600;margin-left:8px;padding:2px 9px;border-radius:999px;background:#5b46d8;color:#fff}.mpc.on{background:#12664f}.mapp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--ln);font-size:15px}.mapp>span{flex:1;min-width:160px;overflow-wrap:anywhere}.mapp small,.mrev small,.mstep small{color:var(--d);font-size:13px}
+.mdg h4{margin:16px 0 4px;font-size:16px}@media(min-width:1101px) and (max-width:2050px){body:not(.mode-trk):not(.mode-wifi):not(.mode-wall):not(.mode-set) .top:has(#who:not([hidden])){flex-wrap:wrap;gap:8px 28px;justify-content:space-between}.top:has(#who:not([hidden])) .tabs{order:3;flex:1 1 100%;flex-wrap:nowrap;justify-content:center}}#usbBar{grid-column:1/-1}#usbBar .malert{margin:0 0 6px}#usbBar:empty{display:none}@media(min-width:1101px){main:has(#usbBar:not(:empty)){grid-template-rows:auto minmax(0,1fr)}}.mpc{font-style:normal;font-size:13px;font-weight:600;margin-left:8px;padding:2px 9px;border-radius:999px;background:#5b46d8;color:#fff}.mpc.on{background:#12664f}.mapp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--ln);font-size:15px}.mapp>span{flex:1;min-width:160px;overflow-wrap:anywhere}.mapp small,.mrev small,.mstep small{color:var(--d);font-size:13px}
 .mtg{margin:8px 0 0;padding-left:20px;font-size:14px;line-height:1.7}#monTg summary{cursor:pointer}.mcfg label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--ln);font-size:15px}.mcfg label>span{white-space:nowrap;color:var(--wn)}.mcfg input[type=number]{width:72px;padding:4px 8px;border-radius:8px;border:1px solid var(--ln2);background:var(--p2);color:var(--wn);font:600 15px var(--body);text-align:right}
 .mrevs{max-height:50vh;overflow:auto;margin-top:8px}.mrev{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--ln);font-size:14px;overflow-wrap:anywhere}.mrev.y{color:var(--wn)}.mrev input,.mcfg input[type=checkbox]{flex:none;width:18px;height:18px}
 .mstep{display:flex;gap:10px;padding:8px 0;font-size:15px;line-height:1.55}.mstep>b{flex:none;color:var(--vi)}.mstep a{color:var(--cy)}.mstep small{display:block}#monPc{padding:6px 12px;border-radius:999px;border:1px solid var(--ln);background:transparent;color:inherit;font:15px var(--body)}#monManual{margin:8px 0}#monSetup summary{cursor:pointer;font-weight:700}
@@ -458,7 +458,7 @@ body.mode-set main,body.mode-set .dock,body.mode-set .tabs,body.mode-set .flash-
 @media(max-width:1000px){.setg{grid-template-columns:minmax(0,1fr)}}
 /* status centre: a screen that stays on, read from across the room */
 #wallApp{display:none;--on:#35e0d0;--off:#7f90a3;--bad:#ff5c6c;--pick:#ffd23f;--info:#6fb4ff;--m2:#9db4c9;--l2:#1b3048;color:#e9f3fb;font-size:15px;padding:18px clamp(12px,2vw,28px) 28px}
-body.mode-wall #wallApp{display:block}#wallApp .malert.r{display:none}body.mode-wall{background:#050b16}
+body.mode-wall #wallApp{display:block}body.mode-wall{background:#050b16}
 body.mode-wall main,body.mode-wall .dock,body.mode-wall .tabs,body.mode-wall .flash-link{display:none}body.mode-wall .top{justify-content:space-between}body.mode-wall .brand{color:#7ee6e0}
 body.mode-wall .modesw button[data-mode=wall].on{background:#12324a;color:#fff}body.mode-wall .modesw button[data-mode=wall].on .wi{color:#35e0d0}
 #wallApp .on{color:var(--on)}#wallApp .off,#wallApp .unk{color:var(--off)}#wallApp .bad{color:var(--bad)}#wallApp .pick{color:var(--pick)}#wallApp .info{color:var(--info)}#wallApp .mu{color:var(--m2)}
@@ -896,6 +896,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   </header>
 
   <main>
+  <div class="monbar" id="usbBar"></div>
     <section class="stage" aria-label="เครื่องที่เชื่อมต่อ">
 
       <div id="devCard" class="glass" hidden>
@@ -1520,8 +1521,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
   </section>
   <section id="setApp" class="owner-only" aria-label="ตั้งค่า (เจ้าของ)"><div class="trk">
     <div class="tcard sethd"><h2>⚙️ ตั้งค่า</h2><span class="tnote">เห็นและแก้ได้เฉพาะเจ้าของ</span><button id="setZone">✏️ แก้โซน / AP</button></div>
+    <div class="monbar"></div>
     <div class="setg">
-      <div><div class="tcard mcfg" id="monCfg"></div><div class="tcard mcfg" id="monTg"></div></div>
+      <div><div class="tcard mcfg" id="monCfg"></div><div class="tcard mcfg" id="monTg"></div>
+        <div class="tcard"><h3>🩺 ทำไมเครื่องหลุด</h3><div class="mrow"><button id="monDiagGo">ดูสรุป 7 วัน</button></div><div id="monDiag"></div></div></div>
       <div><div class="tcard" id="monApps"></div><div class="tcard" id="monSetup"></div></div>
     </div>
     <div class="panel">

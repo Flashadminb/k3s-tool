@@ -410,12 +410,26 @@ try {
     const res = await route.fetch(), j = await res.json(), set = (s, o) => Object.assign(j.devs.find((x) => x.s === s), o);
     j.devs = j.devs.slice(0, 24); j.silent = !!globalThis.__silent;
     j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; }); if (globalThis.__ip) j.devs.forEach((d, i) => { d.ip = "127.0.0.1:55" + (61 + i); });
-    set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 });
+    set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); if (globalThis.__need) set("M3", { e: "ref" }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 });
     await route.fulfill({ response: res, json: j }).catch((e) => { if (!/already handled/.test(e.message)) throw e; });      // the answer came while the page was already being left
   });
   await page.click("#modeSw button[data-mode=trk]");
   await page.waitForSelector("#trkApp .malert.r", { timeout: 10000 });
-  ok((await page.textContent("#trkApp .monbar")).includes("2 เครื่องต่อไม่ได้นานกว่ากำหนด"), "Tracker shows the red bar");
+  ok((await page.textContent("#trkApp .monbar")).includes("2 เครื่องหลุดไป ยังไม่กลับมา"), "Tracker shows the red bar");
+  // the same bar on every page, split by what has to be done
+  globalThis.__need = true;
+  const bars = [];
+  for (const [m, box] of [["tools", "#usbBar"], ["wifi", "#wifiApp"], ["wall", "#wallApp"], ["set", "#setApp"], ["trk", "#trkApp"]]) {
+    await page.evaluate(() => window.dispatchEvent(new Event("x"))); await page.click(`#modeSw button[data-mode=${m}]`); await page.waitForTimeout(500);
+    const l = page.locator(box + " .malert.r"); bars.push((await l.count()) > 0 && (await l.first().isVisible()));
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-bar-" + m + ".png" });
+  }
+  await page.click("#modeSw button[data-mode=tools]"); await page.waitForTimeout(200);
+  ok(await page.evaluate(() => document.querySelector(".top").offsetHeight < 150), "cable page: the menu stays on one line under the header");
+  await page.click("#modeSw button[data-mode=trk]"); await page.waitForTimeout(300);
+  const split = await page.textContent("#trkApp .monbar");
+  ok(bars.every(Boolean) && split.includes("1 เครื่องต้องเสียบสายเชื่อมใหม่") && split.includes("1 เครื่องหลุดไป"), "every page shows who dropped, and who needs the cable again " + JSON.stringify(bars));
+  globalThis.__need = false; await page.click("#modeSw button[data-mode=wifi]"); await page.click("#modeSw button[data-mode=trk]"); await page.waitForTimeout(500);
   await page.click("#trkApp .malert.r button");
   await page.waitForSelector("#monTb tr", { timeout: 10000 });
   let mt = await page.textContent("#monTb");
@@ -463,6 +477,12 @@ try {
   ok((await rep(tk)).status !== 401 && (await rep("idb_" + "A".repeat(43))).status === 401, "its token is accepted, an invented one is not");
   ok((await req("/api/mon/key", { cookie: nokC })).status === 403 && (await post("/api/mon/key", {}, nokC)).status === 403, "members cannot get an installer");
   if (process.env.SHOT) await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-monsetup.png" });
+  // why devices drop: counted from what was kept
+  await page.click("#monDiagGo"); await page.waitForSelector("#monDiagFile");
+  const [dg] = await Promise.all([page.waitForEvent("download"), page.click("#monDiagFile")]), dgt = require("fs").readFileSync(await dg.path(), "utf8");
+  ok(/หลุด [1-9]\d* ครั้ง/.test(await page.textContent("#monDiag")) && /\.csv$/.test(dg.suggestedFilename()) && dgt.includes('"M2"') && dgt.split("\r\n").length > 1, "the owner sees why devices drop and can take the file");
+  if (process.env.SHOT) { await page.locator("#monDiag").scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + "-diag.png" }); }
+  ok((await req("/api/mon/diag", { cookie: nokC })).status === 403, "members cannot read the summary of drops");
   // the owner chooses which computer is the main one: it takes the work back from another one, but only once it reaches a device
   const rep2 = (t, id, d) => post("/api/mon/report", { id, now: Date.now(), d, pk: [] }, null, { authorization: "Bearer " + t }), one1 = [{ s: "M1", m: "K3S", up: 1, b: 74, c: 0, at: Date.now(), tr: [] }];
   await rep2(MONT, "pc1", one1);

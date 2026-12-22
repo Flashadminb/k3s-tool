@@ -45,7 +45,7 @@ const dayOf = (t) => Math.floor(t / DAY);
 /**
  * Pure: last state + one report -> new state (st is changed in place) and the events to keep.
  * Device: i id, m model, up, t since when up/down, b battery, c charging, h °C, f free %, u boot time, a AP, r dBm,
- * g app on screen, at last read, fl short drops in the last hour, w warnings on now, od apps outside the allowed list, ev [day, count]
+ * e why it cannot be reached (ref/key/off, see the bridge), g app on screen, at last read, fl short drops in the last hour, w warnings on now, od apps outside the allowed list, ev [day, count]
  */
 export function applyReport(st, body, cfg, now) {
   const evs = [], day = dayOf(now);
@@ -61,13 +61,13 @@ export function applyReport(st, body, cfg, now) {
   };
   if (st.at && now - st.at > cfg.silent * MIN) add("", now, "gap", { ms: now - st.at });
   const seen = new Set();
-  const turn = (s, d, up, at) => {
+  const turn = (s, d, up, at, x, y) => {
     if (!!d.up === up) return;
     at = Math.max(at, (d.t || 0) + 1);
     const ms = at - d.t;
     d.up = up ? 1 : 0; d.t = at;
-    if (up) { if (ms <= cfg.lost * MIN) d.fl = [...(d.fl || []), at].slice(-30); add(s, at, "up", { ms }); }
-    else add(s, at, "down", { b: d.b, c: d.c, a: d.a });
+    if (up) { if (ms <= cfg.lost * MIN) d.fl = [...(d.fl || []), at].slice(-30); add(s, at, "up", { ms, a: mac(x && x.a) || undefined, r: num(x && x.r, -127, 0) ?? undefined, e: d.e }); delete d.e; }
+    else add(s, at, "down", { b: d.b, c: d.c, a: d.a, r: d.r ?? undefined, g: d.g || undefined, y: ["cut", "mute"].includes(y) ? y : undefined });
   };
   for (const x of (Array.isArray(body.d) ? body.d : []).slice(0, 500)) {
     const s = x && String(x.s || "");
@@ -77,8 +77,8 @@ export function applyReport(st, body, cfg, now) {
     if (!d) { if (!x.up) continue; d = st.d[s] = { i: st.next++, up: 1, t: now, n: now }; add(s, now, "new", {}); }
     if (IPF.test(x.ip || "")) d.ip = x.ip;
     if (x.m) d.m = String(x.m).trim().slice(0, 40);
-    for (const [t, u] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) turn(s, d, !!u, when(t));
-    turn(s, d, !!x.up, now);
+    for (const [t, u, y] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) turn(s, d, !!u, when(t), x, y);
+    turn(s, d, !!x.up, now, x);
     if (!x.at || when(x.at) <= (d.at || 0)) continue;       // no newer reading than the one kept
     d.at = when(x.at);
     const b = num(x.b, 0, 100), c = x.c === 1 || x.c === 0 ? x.c : null, a = mac(x.a), u = Number(x.u) > 0 ? Math.round(Number(x.u) + skew) : null;
@@ -99,9 +99,11 @@ export function applyReport(st, body, cfg, now) {
     if (d.h != null) warn("hot", d.h >= cfg.hot, d.h <= cfg.hot - 3, { h: d.h });
     if (d.f != null) warn("full", d.f < cfg.full, d.f >= cfg.full + 3, { f: d.f });
   }
+  const far = new Map((Array.isArray(body.x) ? body.x : []).slice(0, 500).filter(Array.isArray));
   // the report is the whole truth: a device it does not name is not connected
   for (const [s, d] of Object.entries(st.d)) {
     if (!seen.has(s)) turn(s, d, false, now);
+    if (!d.up && ["ref", "key", "off"].includes(far.get(s))) d.e = far.get(s);
     d.fl = (d.fl || []).filter((t) => now - t < HOUR);
   }
   st.at = now;
@@ -177,6 +179,7 @@ async function rpc(S, fn, p) {
 const KEYS = 5, KEYFORM = /^idb_[\w-]{43}$/;
 const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 const loadKeys = async (env) => parse((await env.DB.prepare("SELECT v FROM mon_state WHERE k='keys'").first() || {}).v, []);
+const DIAG = ["down", "up", "boot", "gap"];
 const wifiAddrs = async (env) => ((await env.DB.prepare("SELECT wifi_addr a, serial s FROM devices WHERE wifi_addr IS NOT NULL LIMIT 1000").all()).results || []).map((r) => [r.a, r.s]);
 /** POST /api/mon/report. The token is the Worker secret MON_TOKEN or one from the installer; one of the wrong shape costs no database work. */
 export async function monReport(req, env, body, json, now = Date.now()) {
@@ -229,9 +232,11 @@ export async function monReport(req, env, body, json, now = Date.now()) {
       st.sb = kept ? { mb: a.mb } : { mb: a.mb ?? mb, why: a.full ? "full" : "err", until: now + (a.full ? RETRY.full : RETRY.err) };
     } catch (e) { st.sb = { mb, why: S.bad ? "bad" : "err", msg: String(e.message).slice(0, 60), until: S.bad ? now : now + RETRY.err }; }
   }
-  if (kept) st.full = 0;
+  const keep = (l) => { if (l.length) { q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT value->>0, value->>1, value->>2, value->>3 FROM json_each(?)").bind(JSON.stringify(l))); used += l.length; } };
+  // the drops are kept here as well: the "why do they drop" page needs every device at once (Supabase answers one at a time)
+  if (kept) { st.full = 0; if (room()) keep(evs.filter((e) => DIAG.includes(e[2]))); }
   else if (room()) {
-    if (evs.length) { q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT value->>0, value->>1, value->>2, value->>3 FROM json_each(?)").bind(JSON.stringify(evs))); used += evs.length; }
+    keep(evs);
     q.push(env.DB.prepare("INSERT OR IGNORE INTO mon_snap(at,n,v) VALUES(?,?,?)").bind(...snap));
     used++;
     st.full = 0;
@@ -252,7 +257,7 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
       store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
       ...(who.owner ? { tg: tgView(env, tg) } : {}), jobs: jobs.filter((j) => now - j.at < JOB_MS),
-      devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null,
+      devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null, e: d.up ? "" : d.e || "",
         at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS })) });
   }
   if (p === "/api/mon/hist" && m === "GET") {
@@ -282,6 +287,12 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
   }
   if (!p.startsWith("/api/mon")) return null;
   if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
+  if (p === "/api/mon/diag" && m === "GET") {
+    const { st } = await loadAll(env);
+    const r = await env.DB.prepare("SELECT serial s, at, kind k, v FROM mon_ev WHERE serial IN (SELECT value FROM json_each(?)) AND at>=? AND kind IN ('down','up','boot','gap') ORDER BY at DESC LIMIT 6000")
+      .bind(JSON.stringify(["", ...Object.keys(st.d)]), now - 7 * DAY).all();
+    return json({ now, l: (r.results || []).map((x) => ({ ...x, v: parse(x.v, {}) })) });
+  }
   if (p === "/api/mon/key" && m === "GET") {
     const [keys, { st, main }] = await Promise.all([loadKeys(env), loadAll(env)]), l = keys.map((k) => ({ id: k.h.slice(0, 12), at: k.at, by: k.by, name: k.name }));
     if (st.pc === "token" || main === "token") l.push({ id: "token", at: 0, by: "", name: "คอมที่ตั้งเอง (ไฟล์ token)" });

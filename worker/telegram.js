@@ -52,7 +52,7 @@ export function tgPlan(st, cfg, tg, log0, now, names = {}, map = null) {
     else if (statusOf(d, cfg, now, false) === "lost" && log.lost[s] !== d.t) {
       // came back and dropped again between two looks: still told once per time it is gone
       log.lost[s] = d.t;
-      const p = place(d), guess = d.b != null && d.b <= 10 && !d.c ? "น่าจะแบตหมด" : p.z && p.z.door ? "อาจออกไปกับรถ" : "";
+      const p = place(d), guess = d.e === "ref" || d.e === "key" ? "ต้องเสียบสายเชื่อมใหม่" : d.b != null && d.b <= 10 && !d.c ? "น่าจะแบตหมด" : p.z && p.z.door ? "อาจออกไปกับรถ" : "";
       lost.push([name(s), dur(now - d.t), p.t && "ล่าสุด " + p.t, d.b != null && `แบต ${d.b}%`, guess && `(เดา: ${guess})`].filter(Boolean).join(" · "));
     }
     const w = Object.keys(d.w || {}), was = log.w[s] || [];

@@ -1,0 +1,89 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>แบบตัวอย่าง · ศูนย์สถานะ แผนที่เอียง</title><style>
+
+*{box-sizing:border-box}body{margin:0;background:#050b16;color:#e9f3fb;font:15px/1.4 Anuphan,"Leelawadee UI","Noto Sans Thai",system-ui,sans-serif;--on:#35e0d0;--off:#7f90a3;--bad:#ff5c6c;--pick:#ffd23f;--info:#6fb4ff;--m2:#9db4c9;--l2:#1b3048}
+button,input{font:inherit;color:inherit}.on{color:var(--on)}.off{color:var(--off)}.bad{color:var(--bad)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 28px 0;flex-wrap:wrap}.brand b{font-size:23px;color:#7ee6e0;display:block;line-height:1.1}.brand small{color:var(--m2);letter-spacing:.1em;font-size:12px}
+.modes{display:flex;padding:3px;border-radius:14px;background:#0d1220;border:1px solid var(--l2);max-width:100%;overflow:auto}.modes span{padding:7px 14px;border-radius:11px;color:#b9c3d6;font-weight:600;white-space:nowrap}.modes .s{background:#12324a;color:#fff}
+.demo{border:1px dashed #5a4a10;border-radius:10px;padding:6px 10px;color:#ffe39a;background:#1d1806;font-size:13.5px}.demo button{border:1px solid #7a6516;background:none;border-radius:8px;padding:3px 10px;cursor:pointer;margin-left:8px}
+.page{padding:16px 28px 28px}.sum{display:flex;align-items:center;gap:12px 26px;flex-wrap:wrap;margin-bottom:14px}.sum>div{white-space:nowrap}.sum b{font-size:34px;line-height:1;font-variant-numeric:tabular-nums}.bar{flex:1;min-width:80px;display:flex;gap:4px;height:10px}.bar i{background:currentColor;border-radius:5px}
+.find{display:flex;align-items:center;gap:10px;background:#0a1424;border:1px solid #2b4a68;border-radius:12px;padding:0 12px;width:360px;height:44px}.find:focus-within{border-color:var(--pick)}.find input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:16px}.find input::placeholder{color:#8ba3b9}.find svg{width:20px;flex:none;stroke:#9db4c9;fill:none;stroke-width:2}.find button{border:0;background:#1b3048;border-radius:8px;cursor:pointer;padding:4px 10px;font-size:14px}
+.cen{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);gap:18px;position:relative}.pn{background:#0a1424;border:1px solid var(--l2);border-radius:14px;padding:16px;min-width:0}.cap{display:flex;gap:12px;align-items:center;margin-bottom:8px}.cap h2{font-size:17px;margin:0;white-space:nowrap}.cap>span{color:var(--m2)}.cap .sw{margin-left:auto;flex:none;display:flex;border:1px solid var(--l2);border-radius:10px;overflow:hidden}.sw button{border:0;background:none;padding:6px 14px;cursor:pointer;color:var(--m2)}.sw button[aria-pressed=true]{background:#12324a;color:#fff}
+#map{display:block;width:100%;border-radius:12px;background:radial-gradient(120% 90% at 50% 100%,#0d2238,#071020 70%)}#map text{font-family:inherit}
+#map .d{cursor:pointer}#fib{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.bl{animation:bl 1.3s ease-in-out infinite}@keyframes bl{50%{opacity:.25}}.ch,.hd{cursor:pointer}@media(prefers-reduced-motion:reduce){.bl{animation:none}}
+.tool{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px;color:var(--m2)}.tool .sw{display:flex;border:1px solid var(--l2);border-radius:10px;overflow:hidden}.tool .clr{border:1px solid #7a6516;background:none;color:#ffe39a;border-radius:9px;padding:5px 12px;cursor:pointer}[hidden]{display:none!important}
+.ck{width:20px;height:20px;border:2px solid #48698a;border-radius:6px;display:block;text-align:center;line-height:15px;font-weight:700;color:#1b1500}.sel .ck{background:#ffd23f;border-color:#ffd23f}
+.leg{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px;color:var(--m2);font-size:14px}.leg span{display:flex;gap:7px;align-items:center}.leg i{width:10px;height:10px;border-radius:50%;background:currentColor}
+table{width:100%;border-collapse:collapse;table-layout:fixed}th{text-align:left;color:var(--m2);font-weight:500;font-size:13.5px;padding:0 8px 8px}td{padding:0 8px;height:48px;border-top:1px solid #142539;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}td small{display:block;color:var(--m2);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;line-height:1.25}td b{font-weight:700}tr{cursor:pointer}tr.hot td{background:rgba(255,210,63,.12)}mark{background:#ffd23f;color:#1b1500;border-radius:3px}
+.st{display:inline-flex;gap:7px;align-items:center}.st::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}.none{color:var(--m2);padding:24px 8px}
+@media(max-width:1100px){.cen{grid-template-columns:minmax(0,1fr)}#fib{display:none}}@media(max-width:700px){.top,.page{padding-left:12px;padding-right:12px}.find{width:100%}.pn{padding:12px}.bar{display:none}.sum{gap:8px 18px}.sum b{font-size:26px}col:nth-child(4),th:nth-child(4),td:nth-child(4){display:none}}
+</style></head><body>
+<header class="top"><div class="brand"><b>ศูนย์สถานะ</b><small>BPL HUB · FLASH KIT</small></div><nav class="modes"><span>เสียบสาย</span><span>ไร้สาย</span><span>Tracker</span><span class="s">ศูนย์สถานะ</span><span>ตั้งค่า</span></nav><div class="demo">แบบตัวอย่าง ข้อมูลสมมติ<button id="many">ลองดูตอนมี 80 เครื่อง</button></div></header>
+<main class="page"><div class="sum" id="sum"></div>
+<div class="cen" id="cen"><svg id="fib" aria-hidden="true"></svg>
+<section class="pn"><div class="cap"><h2>แผนที่</h2><span id="who" aria-live="polite"></span><div class="sw"><button id="v3" aria-pressed="true">เอียง</button><button id="v2" aria-pressed="false">แบน</button></div></div><div class="tool"><span>กระพริบ</span><div class="sw" id="bm"><button data-b="all">ทุกเครื่อง</button><button data-b="sel">เฉพาะที่เลือก</button><button data-b="off">ไม่กระพริบ</button></div><span id="sn"></span><button class="clr" id="clr" hidden>ล้างที่เลือก</button></div><svg id="map" role="img" aria-label="แผนที่โซนและ AP"></svg>
+<div class="leg"><span class="on"><i></i>ต่ออยู่</span><span class="bad"><i></i>หาย</span><span class="off"><i></i>เพิ่งดับ</span><span style="color:#ffd23f"><i></i>ที่เลือก / กำลังดู</span><span>กดเลขบนการ์ด = เลือกเครื่อง · กดชื่อ AP = เลือกทั้ง AP</span></div></section>
+<section class="pn"><div class="cap"><h2 id="tt">ทุกเครื่อง</h2><span id="pg" style="margin-left:auto"></span></div><table><colgroup><col style="width:40px"><col style="width:29%"><col style="width:21%"><col style="width:12%"><col></colgroup><thead><tr><th></th><th>เครื่อง</th><th>อยู่ที่</th><th>แบต</th><th>สถานะ</th></tr></thead><tbody id="tb"></tbody></table><div class="none" id="none" hidden></div></section></div></main>
+<script>
+const $=(i)=>document.getElementById(i),NS="http://www.w3.org/2000/svg";
+const Z=[[107,29,173,63],[141,97,138,41],[285,35,68,80],[358,28,157,64],[521,30,42,88],[358,97,157,39],[117,150,162,96],[356,148,128,98],[487,138,76,135],[110,255,30,26],[110,287,37,78],[151,291,126,75],[281,290,74,80],[360,290,200,80]].map(([x,y,w,h],i)=>({n:i+1,x:x-105,y:y-28,w,h,door:i>10}));
+const AZ={1:10,2:7,3:1,4:1,5:1,6:3,7:4,8:4,9:5,10:7,11:7,12:6,13:8,14:12,15:12,16:13,17:14,18:14,19:5,20:9,21:9,22:14,23:11,24:11};
+const AP=[];for(const z of Z){const l=Object.keys(AZ).filter(k=>AZ[k]===z.n);l.forEach((k,i)=>{const tall=z.h>z.w*1.2,cw=tall?z.w:z.w/l.length,ch=tall?z.h/l.length:z.h;AP.push({id:+k,name:"AP-"+k.padStart(2,"0"),z,x:tall?z.x+z.w/2:z.x+cw*(i+.5),y:tall?z.y+ch*(i+.62):z.y+z.h*.62,cw,ch})})}
+const ap=(n)=>AP.find(a=>a.id===n);
+const few=[["DEMO 01","K3S",3,48,"on","กำลังชาร์จ"],["DEMO 02","K3S",4,78,"on","ปกติ"],["DEMO 03","K3S",4,42,"on","ปกติ"],["DEMO 04","Q9",16,83,"on","หลุดแล้วกลับ 4 ครั้ง"],["DEMO 05","K3S",23,35,"on","หลุดแล้วกลับ 13 ครั้ง"],["DEMO 06","Q9",18,9,"bad","น่าจะแบตหมด"]];
+const many=Array.from({length:80},(_,i)=>{const r=(i*7919+13)%97,s=i%26===5?"bad":i%17===3?"off":"on";return["DEMO "+String(i+1).padStart(2,"0"),i%3?"K3S":"Q9",[3,4,5,14,15,16,17,18,22,13,2,10,7,8,20,24][(i*5+(r>>4))%16],s==="bad"?7:20+r%80,s,s==="bad"?"หายเกินกำหนด":s==="off"?"เพิ่งดับ รอดูก่อน":r%9===0?"กำลังชาร์จ":"ปกติ"]});
+const mk=(l)=>l.map(([name,m,a,b,s,w])=>({name,m,ap:ap(a),b,s,w})).sort((a,b)=>(b.s==="bad")-(a.s==="bad"));
+let D=mk(few),t=1,q="",cur=0,page=0,hold=false,pick=null;const SIZE=12,sel=new Set();let bm="all";
+const el=(n,a={},...k)=>{const e=document.createElementNS(NS,n);for(const i in a)e.setAttribute(i,a[i]);e.append(...k);return e};
+const hit=(d)=>!q||[d.name,d.m,d.ap.name,"โซน "+d.ap.z.n,"โซน"+d.ap.z.n].join(" ").toLowerCase().includes(q);
+const found=()=>D.filter(hit).sort((a,b)=>sel.has(b)-sel.has(a));
+let P=null,W=0,H=0;
+function cam(){W=$("map").parentNode.clientWidth-32;const nar=W<600;const S0=(W-30)/462;const depth=1-.2*t,p=.0007*t;
+  P=(x,y,h=0)=>{const v=346-y,k=1/(1+v*p);return[W/2+(x-231)*S0*k,H-16-v*S0*depth*k-h*S0*k*t,S0*k]};H=0;H=-P(0,0,0)[1]+(nar?46:84);}
+const pts=(l)=>l.map(a=>a[0].toFixed(1)+","+a[1].toFixed(1)).join(" ");
+function draw(){cam();const m=$("map");m.setAttribute("viewBox",`0 0 ${W} ${H}`);m.style.height=H+"px";m.replaceChildren();const nar=W<600,ok=new Set(found()),tags=el("g"),nums=el("g");
+  for(const z of Z){const g=6,c=[[z.x,z.y],[z.x+z.w,z.y],[z.x+z.w,z.y+z.h],[z.x,z.y+z.h]],top=c.map(([x,y])=>P(x,y,g)),bot=c.map(([x,y])=>P(x,y,0)),lit=q&&found().some(d=>d.ap.z===z);
+    if(t>.02){m.append(el("polygon",{points:pts([top[3],top[2],bot[2],bot[3]]),fill:"#0f2c45"}));for(const[a,b]of[[0,3],[1,2]])m.append(el("polygon",{points:pts([top[a],top[b],bot[b],bot[a]]),fill:"#0c2338"}))}
+    m.append(el("polygon",{points:pts(top),fill:lit?"#29405a":z.door?"#12283b":"#14304a",stroke:lit?"#ffd23f":"#3a6a92","stroke-width":1.2,"stroke-dasharray":z.door?"6 4":"none","stroke-linejoin":"round"}));
+    const c0=P(z.x,z.y+z.h,g);nums.append(el("text",{x:c0[0]+(t>.5?10:8),y:c0[1]-(nar?4:8),fill:"#c4d9ea","font-size":nar?11:16,"font-weight":700},String(z.n)))}
+  const by=new Map(AP.map(a=>[a,[]]));D.forEach(d=>by.get(d.ap).push(d));
+  m.append(nums);
+  for(const a of [...AP].sort((x,y)=>x.y-y.y)){const l=by.get(a),g=6*t,b=P(a.x,a.y,6),n=l.length,live=n>0,gr=el("g",{opacity:q&&!l.some(d=>ok.has(d))?.3:1});
+    const k=b[2],cell=a.cw*k-6,one=!nar&&n>0&&n<=2&&cell>78,cols=nar?Math.max(1,Math.min(3,Math.floor(cell/15))):one?1:Math.max(2,Math.min(4,Math.floor((cell-6)/29),n||9)),cwid=nar?14:one?70:26,rh=nar?11:20,hh=nar?11:20,rowsMax=nar?2:3;
+    const show=n>cols*rowsMax?cols*rowsMax-1:n,cells=show+(n>show?1:0),rows=Math.ceil(cells/cols),w=live?Math.max(nar?22:68,cols*(cwid+3)+7):nar?16:46,hgt=hh+(live?rows*(rh+3)+5:0),x=b[0]-w/2,lift=10*t,y=b[1]-lift-hgt+(1-t)*hgt*.5,dp=5*t;
+    if(live||!nar){
+    if(t>.3){gr.append(el("ellipse",{cx:b[0]+4,cy:b[1]+1,rx:w*.52,ry:6,fill:"#000",opacity:.45}),el("line",{x1:b[0],y1:b[1],x2:b[0],y2:b[1]-lift,stroke:live?"#8cc4ff":"#4d7291","stroke-width":4}));
+      gr.append(el("polygon",{points:pts([[x+w,y+3],[x+w+dp,y-dp+4],[x+w+dp,y+hgt-dp],[x+w,y+hgt-3]]),fill:live?"#0c3560":"#0d2133"}),el("polygon",{points:pts([[x+3,y],[x+3+dp,y-dp],[x+w+dp-1,y-dp],[x+w-1,y]]),fill:live?"#3f8fd6":"#1d3b56"}))}
+    gr.append(el("rect",{x,y,width:w,height:hgt,rx:nar?3:6,fill:live?"#0b2744":"#12283c",stroke:live?"#6fb4ff":"#2f506e","stroke-width":live?1.4:1}));
+    const hd=el("g",{class:"hd"});if(live)hd.append(el("path",{d:`M${x} ${y+hh}v${-hh+5}q0-5 5-5h${w-10}q5 0 5 5v${hh-5}z`,fill:"#1f5f9c"}));
+    hd.append(el("text",{x:live&&!nar?x+7:x+w/2,y:y+hh*.72,"text-anchor":live&&!nar?"start":"middle",fill:live?"#fff":"#9db9cf","font-size":nar?8:live?12.5:11.5,"font-weight":600},nar?String(a.id):a.name));
+    if(live&&!nar)hd.append(el("text",{x:x+w-7,y:y+hh*.72,"text-anchor":"end",fill:"#bfe0ff","font-size":12.5,"font-weight":700},String(n)));
+    hd.onclick=()=>{const all=l.every(d=>sel.has(d));l.forEach(d=>all?sel.delete(d):sel.add(d));if(l.length)picked()};gr.append(hd);
+    const ord=[...l].sort((p,q2)=>(pick===q2)-(pick===p)||sel.has(q2)-sel.has(p)||(q2.s==="bad")-(p.s==="bad"));const vis=n>show?l.filter(d=>ord.indexOf(d)<show):l;l.forEach(d=>d.p=[b[0],y+hh/2]);
+    const pos=(i)=>[x+(w-cols*(cwid+3)+3)/2+(i%cols)*(cwid+3),y+hh+4+Math.floor(i/cols)*(rh+3)];
+    vis.forEach((d,i)=>{const[px,py]=pos(i),sl=sel.has(d)||(q&&ok.has(d)),cur1=pick===d,col=sl||cur1?"#ffd23f":{on:"#35e0d0",bad:"#ff5c6c",off:"#93a4b6"}[d.s],bk=bm==="all"||(bm==="sel"&&sl);d.p=[x+w+(t>.3?dp:0),py+rh/2];
+      const c=el("g",{class:"ch"+(bk&&!cur1?" bl":""),opacity:q&&!ok.has(d)?.25:1,style:`animation-delay:${-(performance.now()%1300)}ms`});
+      c.append(el("rect",{x:px,y:py,width:cwid,height:rh,rx:4,fill:cur1?"#ffd23f":col,"fill-opacity":cur1?1:.2,stroke:col,"stroke-width":cur1?2:1.2}),el("text",{x:px+cwid/2,y:py+rh*.74,"text-anchor":"middle",fill:cur1?"#1b1500":d.s==="on"&&!sl?"#d8fffb":col,"font-size":nar?8:13,"font-weight":700},one?d.name:no(d)),el("title",{},d.name+" · "+ST[d.s]));
+      if(cur1&&!nar)c.append(el("rect",{x:px-4,y:py-4,width:cwid+8,height:rh+8,rx:7,fill:"none",stroke:"#ffd23f","stroke-opacity":.5,"stroke-width":2}));
+      c.onmouseenter=()=>{hold=true};c.onmouseleave=()=>{hold=false};c.onclick=()=>toggle(d);gr.append(c)});
+    if(n>show){const[px,py]=pos(show),c=el("g",{class:"hd"});c.append(el("text",{x:px+cwid/2,y:py+rh*.74,"text-anchor":"middle",fill:"#9fd0ff","font-size":nar?8:13,"font-weight":700},"+"+(n-show)));c.onclick=()=>{$("q").value=a.name;$("q").oninput()};gr.append(c)}}
+    m.append(gr)}
+  m.append(tags);fibre()}
+const no=(d)=>(d.name.match(/(\d+)\D*$/)||[0,d.name.slice(-3)])[1];
+function picked(){bm=sel.size?"sel":"all";tool();table();draw()}
+function toggle(d){sel.has(d)?sel.delete(d):sel.add(d);pick=d;picked();spot(d)}
+function tool(){for(const b of $("bm").children)b.setAttribute("aria-pressed",b.dataset.b===bm);$("sn").textContent=sel.size?"เลือก "+sel.size+" เครื่อง":"";$("clr").hidden=!sel.size}
+const esc=(s)=>s.replace(/[<&]/g,"");const mark=(s)=>{const i=q?s.toLowerCase().indexOf(q):-1;return i<0?esc(s):esc(s.slice(0,i))+"<mark>"+esc(s.slice(i,i+q.length))+"</mark>"+esc(s.slice(i+q.length))};
+const ST={on:"ต่ออยู่",bad:"หาย",off:"เพิ่งดับ"};
+function table(){const l=found(),n=Math.max(1,Math.ceil(l.length/SIZE));page%=n;$("tb").replaceChildren(...l.slice(page*SIZE,page*SIZE+SIZE).map(d=>{const r=document.createElement("tr");r.className=sel.has(d)?"sel":"";r.innerHTML=`<td><span class="ck">${sel.has(d)?"✓":""}</span></td><td><b>${mark(d.name)}</b><small>${mark(d.m)}</small></td><td>${mark("โซน "+d.ap.z.n)}<small>${mark(d.ap.name)}</small></td><td class="${d.b<15?"bad":""}">${d.b}%</td><td><span class="st ${d.s}">${ST[d.s]}</span><small>${d.w}</small></td>`;r.onmouseenter=()=>{hold=true;spot(d)};r.onmouseleave=()=>{hold=false};r.onclick=()=>toggle(d);r.d=d;return r}));
+  $("tt").textContent=q?"ค้นเจอ "+l.length+" เครื่อง":"ทุกเครื่อง";$("pg").textContent=n>1?`หน้า ${page+1} จาก ${n}${q?"":" · หมุนเอง"}`:D.length+" เครื่อง";$("none").hidden=!!l.length;$("none").textContent=l.length?"":"ไม่พบ ลองพิมพ์ชื่อเครื่อง เลขเครื่อง โซน หรือ AP"}
+function spot(d){pick=d||null;$("who").textContent=pick?`${pick.name} อยู่โซน ${pick.ap.z.n} · ${pick.ap.name}`:"";for(const r of $("tb").children)r.classList.toggle("hot",r.d===pick);draw()}
+function fibre(){const f=$("fib");f.replaceChildren();const r=[...$("tb").children].find(x=>x.d===pick);if(!r||!pick)return;const c=$("cen").getBoundingClientRect(),m=$("map").getBoundingClientRect(),b=r.getBoundingClientRect();if(b.left<m.right)return;
+  const x1=m.left-c.left+pick.p[0],y1=m.top-c.top+pick.p[1],x2=b.left-c.left,y2=b.top+b.height/2-c.top,k=m.right-c.left+10;const p=(o)=>`M${x1} ${y1}C${k} ${y1+o},${k-10} ${y2+o},${x2} ${y2}`;
+  for(const o of[-20,20])f.append(el("path",{d:p(o),fill:"none",stroke:"#35e0d0","stroke-opacity":.25}));f.append(el("path",{d:p(0),fill:"none",stroke:"#ffd23f","stroke-width":2}))}
+function sum(){const n=(s)=>D.filter(d=>d.s===s).length;$("sum").innerHTML=`<div><b>${D.length}</b> เครื่อง</div>`+["on","off","bad"].map(s=>`<div class="${s}"><b>${n(s)}</b> ${s==="bad"?"หายเกินกำหนด":ST[s]}</div>`).join("")+`<div class="bar">${["on","off","bad"].filter(n).map(s=>`<i class="${s}" style="flex:${n(s)}"></i>`).join("")}</div><label class="find"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></svg><input id="q" type="search" placeholder="ค้นหา ชื่อเครื่อง / เลขเครื่อง / โซน / AP" aria-label="ค้นหา" autocomplete="off"></label>`;$("q").value=q;$("q").oninput=()=>{q=$("q").value.trim().toLowerCase();page=0;cur=0;table();spot(q?found()[0]:D[0])}}
+function go(to){const from=t,s=performance.now();$("v3").setAttribute("aria-pressed",to===1);$("v2").setAttribute("aria-pressed",to===0);const f=(n)=>{const k=matchMedia("(prefers-reduced-motion:reduce)").matches?1:Math.min(1,(n-s)/450);t=from+(to-from)*(1-(1-k)**3);draw();if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
+$("v3").onclick=()=>go(1);$("v2").onclick=()=>go(0);$("many").onclick=()=>{const big=D.length<20;D=mk(big?many:few);$("many").textContent=big?"กลับไป 6 เครื่อง":"ลองดูตอนมี 80 เครื่อง";page=cur=0;sel.clear();bm="all";tool();sum();table();spot(found()[0])};
+addEventListener("resize",draw);let tk=0;setInterval(()=>{if(hold||q||document.hidden)return;if(++tk%4===0&&D.length>SIZE&&!sel.size){page++;table();cur=-1}cur++;let r=[...$("tb").children];if(sel.size)r=r.filter(x=>sel.has(x.d));if(r.length)spot(r[cur%r.length].d)},2000);
+for(const b of $("bm").children)b.onclick=()=>{bm=b.dataset.b;tool();draw()};$("clr").onclick=()=>{sel.clear();picked()};tool();sum();table();spot(D[0]);document.fonts.ready.then(draw);
+</script></body></html>

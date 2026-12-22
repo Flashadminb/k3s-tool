@@ -536,6 +536,9 @@ try {
   const dt = await page.evaluate(() => ({ on: document.querySelectorAll("#wNow .wcell i.on").length, all: document.querySelectorAll("#wNow .wcell i").length, sf: [...document.querySelectorAll("#wNow .sf b")].map((e) => e.textContent).join(), t: document.getElementById("wNow").textContent }));
   ok(dt.on === 1 && dt.all === 10 && dt.sf === "S,F" && dt.t.includes("6%") && dt.t.includes("พื้นที่") && !/undefined|NaN|null/.test(dt.t), "its card: battery cells, room left, S and F " + JSON.stringify(dt));
   if (process.env.SHOT) { await page.waitForTimeout(4000); await page.screenshot({ path: process.env.SHOT + "-toon1.png", timeout: 60000 }); }
+  await page.click("#wNow .wgo .wf");
+  ok(await page.evaluate(() => document.body.classList.contains("mode-wifi")), "the card's other button goes to the wireless page");
+  await page.click("#modeSw button[data-mode=wall]"); await page.waitForSelector("#wNow .wgo .wf", { timeout: 10000 });
   await page.evaluate(() => document.getElementById("wClr").click());
   const find = (t) => page.evaluate((v) => { const q = document.getElementById("wQ"); q.value = v; q.dispatchEvent(new Event("input")); return [document.querySelectorAll("#wallApp tr[data-s]").length, document.getElementById("wPg").textContent, document.getElementById("wNone").hidden]; }, t);
   const f1 = await find("21ap14"), f2 = await find("BULK3"), f3 = await find("ไม่มีแน่"); await find("");

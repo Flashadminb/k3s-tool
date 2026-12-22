@@ -4385,6 +4385,18 @@ function wifiView(v) {
   $("wfVLive").classList.toggle("on", v === "live"); $("wfVAll").classList.toggle("on", v === "all");
   if (v === "all") { loadCloudDevs().finally(wifiAllDraw); trkMapLoad().then(wifiAllDraw); wifiAllDraw(); } else wifiDraw(true);
 }
+/** from the status centre: straight to this device's card on the wireless page, where files are deleted and the rest is done */
+let wfGoN = 0;
+async function wfGo(serial) {
+  await goMode("wifi"); if (!document.body.classList.contains("mode-wifi")) return;
+  const n = ++wfGoN, here = () => n === wfGoN && document.body.classList.contains("mode-wifi"), has = () => wifiDevs().some((d) => d.serial === serial);
+  wifiView("live"); if (!has()) wfSay("กำลังหา " + (st.nameOf(serial) || serial) + " ...");
+  for (let up = 0, i = 0; up < 24 && i < 240 && here() && !has(); i++) { await new Promise((res) => setTimeout(res, 500)); if (wifi.up) up++; }      // 12 s for the links to open, counted from when the bridge program answers
+  if (!here()) return;
+  if (has()) { wifi.selMode = false; wifi.pop = serial; $("wfMsg").hidden = true; wifiDraw(true); return; }
+  wifi.q = $("wfQ").value = serial; wifi.filt = "all"; wifiView("all");
+  wfSay((st.nameOf(serial) || serial) + " ยังไม่ได้ต่อไร้สายกับคอมนี้ จึงยังลบหรือสั่งงานไม่ได้", true);
+}
 /** the detailed card of one device (right side) */
 function wfCard(d) {
   const i = d.info, s = i.storage, b = i.battery, fs = flashState(d);
@@ -4564,7 +4576,7 @@ function trkInit() {
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
   wall.initWall({ el, files: (s) => filesOf.get(s) || (devices.get(s) && devices.get(s).info.storage) || null, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
     apOf: (b) => { const m = trkAp(b); return m ? m.ap.name : ""; }, aps: () => [...trkApPos()].map(([a, [x, y]]) => ({ name: a.name, zone: a.zone, x, y, own: a.x != null })),
-    open: async (s) => { setMode("trk"); await trkLoad(true); trkSelect(s); } });
+    wifi: wfGo, open: async (s) => { setMode("trk"); await trkLoad(true); trkSelect(s); } });
   document.querySelectorAll("#modeSw button").forEach((b) => b.addEventListener("click", () => goMode(b.dataset.mode)));
   document.querySelectorAll("#tSub button").forEach((b) => b.addEventListener("click", async () => { if (await trkMayLeave()) trkPaneShow(b.dataset.ts); }));
   let tm = 0;

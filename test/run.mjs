@@ -776,7 +776,8 @@ await page.setViewportSize({ width: 1440, height: 900 });
   ok((await page.textContent("#wfGate .wfgo button.go")).includes("เปิดโปรแกรม"), "next time the page opens the program by itself");
   await page.click("#wfGate button:has-text('ทำงานแบบเสียบสาย')");
   ok(!(await page.evaluate(() => document.body.classList.contains("mode-wifi"))), "the way to the cable page works");
-  await page.evaluate(() => { window.__bridge = true; });
+  // from here on: another computer, one that still has the old program
+  await page.evaluate(() => { window.__bridge = true; for (const k of Object.keys(localStorage)) if (/bridgeV2$|adbOff$/.test(k)) localStorage.removeItem(k); });
 }
 console.log("Wi-Fi page: devices on the left, details on the right, jobs on the ticked ones only");
 await page.evaluate(() => {
@@ -936,6 +937,9 @@ ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:no
 // the program does not answer in time (busy line): nothing changes, and it is not called the old one
 await page.evaluate(() => { window.__hub0 = window.__hub; window.__hub = "late"; }); await page.waitForTimeout(7500);
 ok(await page.isHidden("#wfOldBridge"), "a late answer from the program is not taken for the old program");
+// the program is closed or fails to answer: this computer had the new one, so adb must not start calling the devices (they would ask "Allow")
+await page.evaluate(() => { window.__hub = null; window.__connected = ""; }); await page.waitForTimeout(7000);
+ok(await page.isHidden("#wfOldBridge") && !(await page.evaluate(() => window.__connected)), "the new program stops answering: never back to adb");
 await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; }); await page.waitForTimeout(6500);
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });

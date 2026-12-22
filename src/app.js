@@ -4149,13 +4149,23 @@ async function wifiAddStep(d) {
   } catch (e) { wifiAddSay(s, 2, "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }
   finally { A.run.delete(s); wifiNext(); }
 }
+/** adb started by mistake earlier (see wifiLoad) goes on calling the devices until it is stopped: done once per computer, never while a cable is in use */
+async function adbLeftover() {
+  if (st.load("adbOff", false) || adbLeftover.on || all().some((d) => d.via !== "wifi")) return;
+  adbLeftover.on = true;
+  try { await adb.stopServer(); st.save("adbOff", true); } finally { adbLeftover.on = false; }
+}
 async function wifiLoad(autoConnect) {
   if (wifi.loading) return;
   wifi.loading = true;
   try {
     const h = await bridgeSync();
     // undefined = no answer in time: nothing has changed, and it is certainly no reason to call it the old bridge
-    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.up = wifi.direct || await adb.bridgeUp(); }
+    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); 
+      // this computer has had the new program: never go back to adb, which signs with this computer's own key and makes every device ask "Allow"
+      wifi.up = wifi.direct || (!st.load("bridgeV2", false) && await adb.bridgeUp());
+      if (wifi.direct) { st.save("bridgeV2", true); adbLeftover(); }
+    }
     wifi.list = [];
     if (wifi.direct) await wifiLoadDirect(autoConnect);
     else if (wifi.up) {

@@ -787,6 +787,14 @@ await page.evaluate(() => {
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length === 2, null, { timeout: 30000 });
 ok(await page.isVisible("#wifiApp") && (await page.textContent("#wfBridge")).includes("เชื่อมแล้ว"), "Wi-Fi page open, bridge shown as connected");
 ok((await page.$$("#wfList .wfdev.off")).length === 1, "the offline device is listed dimmed");
+ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#wfZones")).includes("ออฟฟิศ") && await page.isVisible("#wfZones"), "the hub's zones are drawn behind the cards");
+{
+  const { placeByZone } = await import("../src/wfzone.js"), cells = [], size = { tw: 90, th: 90, gap: 10, W: 1000, H: 500 };
+  for (let r = 1; r <= 5; r++) for (let c = 1; c <= 10; c++) if (!(r === 3 && c > 3 && c < 8)) cells.push([r, c]);
+  const A = { x: 0, y: 0, w: 20, h: 40 }, B = { x: 80, y: 60, w: 20, h: 40 }, p = placeByZone(cells, [B, A, null, A, B, A], size);
+  ok([1, 3, 5].every((i) => p[i][0] <= 2 && p[i][1] <= 2) && [0, 4].every((i) => p[i][0] >= 4 && p[i][1] >= 9) && p[2][1] > 2 && p[2][1] < 9, "each card goes to its own zone, one without a zone stays near the middle");
+  const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
+}
 ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing selected: the bottom bar and the popup stay hidden");
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.waitForSelector("#wfDetail .wfcard");

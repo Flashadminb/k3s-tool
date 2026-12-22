@@ -119,6 +119,16 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   ok(w.v === 2 && w.fast === true && w.again === 2 && w.hello < 1500 && w.open < 1500, "4 devices that are away do not hold up the hello (" + Math.round(w.hello) + " ms) nor another device (" + Math.round(w.open) + " ms)");
   ok(w.dead.every((x) => x === "NO_BRIDGE"), "and each is reported as not reached " + JSON.stringify(w.dead));
   slow.close();
+  // the page goes away without a goodbye, or while the bridge is still dialling: the device must not stay taken
+  {
+    let held = 0; const one = net.createServer((s) => { held++; s.on("error", () => {}); s.on("data", () => {}); s.on("close", () => held--); }), po = await listen(one);
+    const lag = await startBridge({ port: 0, adbPort: 1, quiet: true, hub, addrOk: () => true, dial: () => new Promise((r) => setTimeout(() => { const t = net.connect(po, "127.0.0.1", () => r(t)); }, 300)) });
+    const call = () => { const c = net.connect(lag.address().port, "127.0.0.1"); c.on("error", () => {}); c.on("data", () => {});
+      c.write("GET /dev?a=10.9.0.9:5555 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: http://localhost\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"); return c; };
+    const nap = (ms) => new Promise((r) => setTimeout(r, ms)), a1 = call(); await nap(700); const was = held; a1.end(); const a2 = call(); await nap(100); a2.end(); await nap(900);
+    ok(was === 1 && held === 0, "a page that is gone never leaves the device taken (" + was + " -> " + held + ")");
+    lag.close(); one.close();
+  }
   await page.addScriptTag({ content: await code(p4) });
   const y = await page.evaluate(async (a) => { try { await adb.openDirect(a); return "opened"; } catch (e) { return e.message; } }, "127.0.0.1:" + pa);
   ok(y !== "opened", "the real bridge refuses addresses that are not a device port in the hub's network (" + y + ")");

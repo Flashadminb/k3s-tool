@@ -39,7 +39,7 @@ export const newHub = () => ({ keys: [], mon: false, on: null, app: false });   
 /** the frames a page sends: onData(bytes) per message part, end() when it leaves */
 function wsRead(sock, onData, end) {
   let buf = Buffer.alloc(0);
-  sock.on("error", end); sock.on("close", end);
+  sock.on("error", end); sock.on("close", end); sock.on("end", end);      // "end": the page hung up without a goodbye. Without it the device stays taken (95W: for every computer)
   sock.on("data", (d) => {
     buf = Buffer.concat([buf, d]);
     for (;;) {

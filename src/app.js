@@ -4316,6 +4316,7 @@ function wifiDraw(force) {
   pill.className = "wpill " + (wifi.up === null ? "wn" : wifi.up ? "ok" : "bd");
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfSetup").hidden = !wifi.setupOpen;
+  $("wfUpd").hidden = !(wifi.up && wifi.direct && !wifi.fast);
   $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
   wifiGate();
   $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";

@@ -891,7 +891,7 @@ await page.waitForFunction(() => window.__awake === 0, null, { timeout: 5000 });
 ok(true, "keep-awake on and off reach the connected devices");
 // a device that was never on a cable is not locked over Wi-Fi; after one plug it is
 await page.evaluate(() => { document.querySelector('button[data-act=wifiAll]').click(); document.querySelector('button[data-act=wifiLock]').click(); });
-await page.waitForFunction(() => document.getElementById("wfMsg").textContent.includes("ยังไม่เคยเสียบสาย"), null, { timeout: 8000 });
+await page.waitForFunction(() => document.getElementById("log").textContent.includes("ยังไม่เคยเสียบสาย"), null, { timeout: 8000 });
 ok(await page.isHidden("#dlg"), "never cabled: locking over Wi-Fi is refused, nothing is asked or sent");
 await page.evaluate(() => { const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.WIFISERIAL001.usbAt = Date.now(); localStorage.setItem("k3s-tool:registry", JSON.stringify(r)); document.querySelector('button[data-act=wifiNone]').click(); });
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
@@ -954,9 +954,10 @@ ok(await page.isHidden("#wfOldBridge"), "a late answer from the program is not t
 await page.evaluate(() => { window.__hub = null; window.__connected = ""; }); await look();
 ok(await page.isHidden("#wfOldBridge") && !(await page.evaluate(() => window.__connected)), "the new program stops answering: never back to adb");
 await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; }); await look();
+ok(await page.isVisible("#wfUpd") && await page.isHidden("#wfOldBridge"), "a program that can leave a device taken: the page asks to install it again");
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
-ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 8000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");
+ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 20000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");      // an old program calls one device at a time: a silent one holds the line for 12 s
 // the list says why, and "try now" answers at once
 await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); });
 await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /พอร์ตปิด/.test(r.textContent) && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});

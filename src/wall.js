@@ -57,7 +57,7 @@ function trOf(r) {
   const el = X.el, b = r.d.b;
   if (isToon()) {
     const [, g] = mood(r), tr = el("tr", { onclick: () => pick(r.d.s), title: "กดเพื่อซูมไปหา" }, el("td", {}, r.name, el("small", { text: r.name.startsWith(r.d.m || "-") ? r.d.s.slice(-6) : r.d.m || "" })), el("td", {}, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", el("small", { text: r.ap || "-" })), el("td", { class: b != null && b < 15 ? "bad" : "", text: b == null ? "-" : b + "%" }), el("td", { class: "wtx " + g, text: r.w, title: r.w }), wide() ? el("td", { class: "mu", text: r.t }) : "");
-    tr.dataset.s = r.d.s; tr.classList.toggle("sel", sel.has(r.d.s)); return tr;
+    tr.dataset.s = r.d.s; tr.dataset.g = g; tr.classList.toggle("sel", sel.has(r.d.s)); return tr;
   }
   const tr = el("tr", { onclick: () => X.open(r.d.s), title: "กดเพื่อดูบนแผนที่" }, el("td", {}, r.name, el("small", { text: r.d.m && r.name.startsWith(r.d.m) ? "" : r.d.m })), el("td", {}, el("span", { class: "wls " + r.s, text: STATE[r.s] })),
     el("td", {}, b == null ? "-" : el("span", { class: "wbt" }, el("span", {}, el("i", { class: b < 15 ? "bad" : "", style: "width:" + b + "%" })), b + "%")),
@@ -65,7 +65,7 @@ function trOf(r) {
   tr.dataset.s = r.d.s; return tr;
 }
 const wide = () => $("wT2").clientWidth > 540;     // room for one more column
-const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 10, 33, 14] : [29, 21, 15, 35]) : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
+const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 9, 31, 17] : [29, 21, 15, 35]) : [21, 12, 13, 10, 12, 21, 11]).map((w) => X.el("col", { style: "width:" + w + "%" })));
 /** height left for the map and the table on this screen (the line that explains the poses stays in sight below) */
 const room = () => { const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 72); };
 function tables() {
@@ -114,7 +114,7 @@ async function toonLoad() {
   loading = false; draw();
 }
 function toonDraw() {
-  const h = innerWidth > 1100 ? room() : Math.min(560, $("wToon").clientWidth * .82); $("wToon").style.setProperty("--wh", Math.round(h) + "px"); hole();
+  const h = innerWidth > 1100 ? room() : Math.min(560, $("wToon").clientWidth * .82); $("wToon").style.setProperty("--wh", Math.round(h) + "px"); $("wToon").style.setProperty("--wl", innerWidth > 1100 ? Math.min(0, 10 - Math.round($("wCen").getBoundingClientRect().left)) + "px" : "0px"); hole();
   if (!TOON) { toonLoad(); return; }
   const gone = [...sel].filter((s) => !D.some((r) => r.d.s === s)); if (gone.length) { gone.forEach((s) => sel.delete(s)); TOON.select(sel); }
   TOON.set(D.map((r) => { const [k, g] = mood(r); return { s: r.d.s, m: r.d.m, name: r.name, k, g, w: r.w, ap: r.ap }; }), X.map().zones, X.aps());
@@ -143,16 +143,18 @@ function tools() {
   if (!toon) $("wSlow").hidden = true;
 }
 
-/** one row at a time: its dot blinks yellow and the fibre runs from the dot to the row */
+/** one row at a time: its dot blinks yellow and the fibre runs from the dot to the row (cartoon: a diamond over its head, also when
+ *  some devices are selected; while zoomed in on a single one it stays there) */
 function spot(serial) {
   const rows = [...document.querySelectorAll("#wallApp tr[data-s]")], fib = $("wFib");
   fib.replaceChildren();
   if (!rows.length) { $("wWho").textContent = ""; if (TOON) TOON.spot(""); return; }
+  if (isToon() && sel.size === 1 && !hold) serial = [...sel][0];      // zoomed in on one: stay with it
   const row = rows.find((r) => r.dataset.s === serial) || rows[cur % rows.length], r = D.find((x) => x.d.s === row.dataset.s);
   spotS = row.dataset.s;
   rows.forEach((x) => x.classList.toggle("hot", x === row));
   document.querySelectorAll("#wMap .wd").forEach((x) => x.classList.toggle("pick", x.dataset.s === spotS));
-  if (isToon()) { if (TOON) TOON.spot(hold ? spotS : sel.size ? "" : spotS); return; }
+  if (isToon()) { if (TOON) TOON.spot(hold || sel.size !== 1 || sel.has(spotS) ? spotS : ""); return; }
   $("wWho").textContent = r.name + (r.z ? " อยู่โซน " + r.z.n : " ยังไม่รู้โซน");
   const dot = document.querySelector("#wMap .wd.pick"), cen = $("wCen").getBoundingClientRect(), a = dot && dot.getBoundingClientRect(), b = row.getBoundingClientRect(), m0 = $("wMap").getBoundingClientRect();
   if (!dot || b.left < m0.right) return;      // unknown place, or one column on a phone

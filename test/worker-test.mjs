@@ -411,7 +411,7 @@ try {
     j.devs = j.devs.slice(0, 24); j.silent = !!globalThis.__silent;
     j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; }); if (globalThis.__ip) j.devs.forEach((d, i) => { d.ip = "127.0.0.1:55" + (61 + i); });
     set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 });
-    await route.fulfill({ response: res, json: j });
+    await route.fulfill({ response: res, json: j }).catch((e) => { if (!/already handled/.test(e.message)) throw e; });      // the answer came while the page was already being left
   });
   await page.click("#modeSw button[data-mode=trk]");
   await page.waitForSelector("#trkApp .malert.r", { timeout: 10000 });

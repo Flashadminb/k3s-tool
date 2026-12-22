@@ -110,6 +110,7 @@ ok(await until(() => got.length > n0) && JSON.stringify(got[n0].d.find((x) => x.
 ok(await until(() => D("S2").tr.length === 0), "and sent only once");
 // adb still lists it but it does not answer any more (battery pulled)
 phones.get("10.0.0.3:41000").dead = true;
+await new Promise((r) => setTimeout(r, 400));      // a reading that was already on its way still succeeds and starts the count again
 mon.links.forEach((l) => { if (l.s === "S3") { l.fails = 2; l.failAt = Date.now(); } });
 ok(await until(() => D("S3").up === 0, 16000), "a device that stops answering counts as gone although adb still lists it");
 // adb stops: nobody is reported lost, the watcher waits and carries on

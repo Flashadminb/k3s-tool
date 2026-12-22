@@ -167,13 +167,17 @@ export async function openDevice(addr, keys, ms = 10000) {
   });
 }
 
-/** Windows: a click inside the black window starts "Select" and freezes the whole program until Esc. Switch that off for this window. */
+/** Windows: a click inside the black window starts "Select" and freezes the whole program until Esc. Switch that off for this window.
+ *  PowerShell must start in a hidden console of its own and only then attach to ours: started in ours (UTF-8) it changes the font to one
+ *  without Thai (everything shown as ????) and the title. */
 function noSelect() {
   if (process.platform !== "win32") return;
-  const ps = `$t = Add-Type -PassThru -Name C -Namespace I -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);'
+  const ps = `$t = Add-Type -PassThru -Name C -Namespace I -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m); [DllImport("kernel32.dll")] public static extern bool FreeConsole(); [DllImport("kernel32.dll")] public static extern bool AttachConsole(uint p);'
+[void]$t::FreeConsole(); if (-not $t::AttachConsole(${process.pid})) { exit }
 $h = $t::CreateFile('CONIN$', 3221225472, 3, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero); $m = [uint32]0
-if ($t::GetConsoleMode($h, [ref]$m)) { [void]$t::SetConsoleMode($h, [uint32](($m -band 4294967231) -bor 128)) }`;
-  spawn("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(ps, "utf16le").toString("base64")], { stdio: "ignore" }).on("error", () => {});
+if ($t::GetConsoleMode($h, [ref]$m)) { [void]$t::SetConsoleMode($h, [uint32](($m -band 4294967231) -bor 128)) }
+[void]$t::FreeConsole()`;
+  spawn("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(ps, "utf16le").toString("base64")], { stdio: "ignore", windowsHide: true }).on("error", () => {});
 }
 
 /** connect to the adb server; when nothing listens, start it (onNoAdb) and try again for a few seconds */

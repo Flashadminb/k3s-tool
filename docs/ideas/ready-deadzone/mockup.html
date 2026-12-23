@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ม็อกอัป: พร้อมหยิบใช้ + โซนอับ</title>
+<style>
+:root{--bg:#050b16;--card:#0b1424;--line:#1e2c44;--tx:#eef2f8;--mut:#a4b1c4;--dim:#74819a;--ok:#35e0cf;--warn:#ffd23f;--bad:#ff5d6c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "Anuphan","Noto Sans Thai",system-ui,sans-serif;width:1100px}
+section.screen{padding:20px 22px 22px;background:var(--bg)}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.top h1{font-size:22px;margin:0}.fake{margin-left:auto;background:var(--warn);color:#1b1503;border-radius:8px;padding:2px 10px;font-size:13px;font-weight:700}
+.seg{display:flex;gap:4px;border:1px solid var(--line);border-radius:14px;padding:4px;width:max-content;margin-bottom:14px}
+.seg span{padding:6px 16px;border-radius:10px;color:var(--mut)}.seg span.on{background:#12304a;color:var(--ok);font-weight:700}
+.nums{display:flex;gap:34px;margin-bottom:14px;align-items:baseline}.nums b{font-size:40px;margin-right:6px}.nums span{color:var(--mut)}
+.card{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+h2{margin:0 0 10px;font-size:17px}h2 small{color:var(--dim);font-weight:400;font-size:13.5px;margin-left:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.chip,.btn{border:1px solid var(--line);border-radius:10px;padding:4px 12px;font-size:14px;color:var(--mut)}
+.chip.on{border-color:var(--ok);color:var(--tx)}.btn{color:var(--tx)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.dev{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#0e1a2e}
+.dev.go{border-color:rgba(53,224,207,.55)}
+.dev b{font-size:17px}.dev em{font-style:normal;color:var(--dim);font-size:13px;margin-left:5px}
+.dev .pc{display:flex;align-items:center;gap:8px;font-size:24px;font-weight:700;margin-top:2px}
+.batt{width:44px;height:18px;border:1.5px solid var(--mut);border-radius:4px;padding:2px}.batt i{display:block;height:100%;background:var(--ok);border-radius:2px}
+.dev small{color:var(--mut);font-size:13px;display:block}
+.dim2{opacity:.72}
+.note{color:var(--mut);font-size:13.5px}
+.two{display:grid;grid-template-columns:600px 1fr;gap:12px}.two .card{margin:0}
+.map{position:relative;height:640px}
+.z{position:absolute;border:1.5px solid;border-radius:12px;padding:6px 10px;font-size:13px}
+.z b{font-size:16px}.z span{display:block;color:var(--tx);font-size:12.5px;line-height:1.4}
+.z.r{border-color:var(--bad);background:rgba(255,93,108,.22)}.z.y{border-color:var(--warn);background:rgba(255,210,63,.15)}
+.z.g{border-color:#2b6e73;background:rgba(53,224,207,.07)}.z.n{border-color:var(--line);border-style:dashed;color:var(--dim)}.z.n span{color:var(--dim)}
+.z.sel{box-shadow:0 0 0 3px #fff}
+table{width:100%;border-collapse:collapse;font-size:14.5px}th{text-align:left;color:var(--dim);font-weight:400;font-size:13px;padding:5px 4px;border-bottom:1px solid var(--line)}
+td{padding:7px 4px;border-bottom:1px solid var(--line)}
+.msg{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;color:var(--mut);white-space:pre-line;margin:8px 0}
+</style></head><body>
+
+<section class="screen" id="ready">
+<div class="top"><h1>ศูนย์สถานะ</h1><span class="fake">ม็อกอัป · ยังไม่ได้ทำจริง · ข้อมูลสมมติ</span></div>
+<div class="seg"><span>🗺 แผนที่ฮับ</span><span class="on">🟢 พร้อมหยิบใช้</span><span>📶 โซนอับ</span></div>
+<div class="nums"><div><b style="color:var(--ok)">14</b><span>พร้อมหยิบ</span></div><div><b style="color:var(--warn)">9</b><span>กำลังชาร์จ ยังไม่ถึงเกณฑ์</span></div><div><b>31</b><span>อยู่หน้างาน</span></div><div><b style="color:var(--bad)">6</b><span>มองไม่เห็น (ปิด / หลุด)</span></div></div>
+<div class="card">
+<div class="row"><span class="chip on">ทุกรุ่น</span><span class="chip">K3S</span><span class="chip">Q9</span><span class="chip">95W</span><span class="chip">CT48</span><span style="width:14px"></span><span class="note">แบตอย่างน้อย</span><span class="chip">50%</span><span class="chip on">70%</span><span class="chip">90%</span><span style="flex:1"></span><span class="btn">📋 คัดลอกรายชื่อ</span></div>
+<h2>หยิบได้เลย<small>อยู่ออฟฟิศ · แบตถึงเกณฑ์ · ไม่ร้อน พื้นที่ไม่เต็ม · แบตมากสุดขึ้นก่อน</small></h2>
+<div class="grid" id="g1"></div>
+<div class="note" style="margin-top:8px">… อีก 4 เครื่อง</div>
+</div>
+<div class="card dim2"><h2>แบตถึงเกณฑ์ แต่อยู่หน้างาน<small>อาจมีคนใช้อยู่</small></h2><div class="grid" id="g2"></div></div>
+<div class="note">เว็บไม่รู้ว่ามีใครถือเครื่องอยู่ไหม ใช้ "อยู่ออฟฟิศ" เป็นตัวเดา · เครื่องที่ปิดอยู่บนแท่นชาร์จจะมองไม่เห็น</div>
+</section>
+
+<section class="screen" id="dead">
+<div class="top"><h1>ศูนย์สถานะ</h1><span class="fake">ม็อกอัป · ยังไม่ได้ทำจริง · ข้อมูลสมมติ</span></div>
+<div class="seg"><span>🗺 แผนที่ฮับ</span><span>🟢 พร้อมหยิบใช้</span><span class="on">📶 โซนอับ</span></div>
+<div class="row"><span class="chip on">7 วัน</span><span class="chip">วันนี้</span><span style="width:14px"></span><span class="chip on">ทุกเวลา</span><span class="chip">กะกลางวัน</span><span class="chip">กะกลางคืน</span><span style="flex:1"></span><span class="note">🔴 อับ · 🟡 เฝ้าดู · 🟢 ดี · ⚪ ข้อมูลน้อย</span></div>
+<div class="two">
+<div class="card"><h2>ผังฮับ</h2><div class="map" id="map"></div></div>
+<div class="card"><h2>แย่สุดขึ้นก่อน</h2>
+<table><thead><tr><th>โซน</th><th>หลุด</th><th>สัญญาณอ่อน</th><th>ผล</th></tr></thead><tbody>
+<tr style="background:rgba(255,255,255,.06)"><td><b>โซน 9</b></td><td>48 ครั้ง</td><td>31%</td><td>🔴 อับ</td></tr>
+<tr><td><b>โซน 3</b></td><td>29 ครั้ง</td><td>24%</td><td>🔴 อับ</td></tr>
+<tr><td><b>โซน 7</b></td><td>17 ครั้ง</td><td>12%</td><td>🟡 เฝ้าดู</td></tr>
+<tr><td><b>ประตูรถ 11</b></td><td>14 ครั้ง</td><td>15%</td><td>🟡 เฝ้าดู</td></tr>
+</tbody></table>
+<h2 style="margin-top:18px">โซน 9<small>AP 21AP14 · 21AP15</small></h2>
+<div class="note">หลุดบ่อยช่วง 18:00-22:00 · สัญญาณเฉลี่ย -76</div>
+<div class="msg">แจ้ง IT: โซน 9 (21AP14, 21AP15) สัญญาณไม่นิ่ง
+7 วันที่ผ่านมา เครื่องหลุด 48 ครั้ง
+สัญญาณอ่อน 31% ของเวลาที่อ่าน
+ช่วงที่หลุดบ่อย 18:00-22:00</div>
+<span class="btn">📋 คัดลอกส่ง IT</span>
+</div>
+</div>
+<div class="note" style="margin-top:12px">"สัญญาณอ่อน" = อ่านได้ -75 หรือต่ำกว่า · นับโซนจาก AP ที่เครื่องต่ออยู่ จึงคลาดได้ · ไม่นับช่วงที่คอมตัวกลางปิด · โซนที่คนเยอะ จำนวนครั้งจะสูงกว่าเป็นปกติ</div>
+</section>
+
+<script>
+const dev=([n,m,p,w],go)=>`<div class="dev ${go?"go":""}"><b>${n}</b><em>${m}</em><div class="pc"><span class="batt"><i style="width:${p}%"></i></span>${p}%</div><small>${w}</small></div>`;
+document.getElementById("g1").innerHTML=[["AREA03","K3S",100,"ออฟฟิศ · ชาร์จอยู่"],["SORT 14","Q9",100,"ออฟฟิศ · ชาร์จอยู่"],["PACK 11","95W",97,"ออฟฟิศ · ชาร์จอยู่"],["DOOR 05","K3S",96,"ออฟฟิศ"],["IN FD 21","K3S",94,"ออฟฟิศ · ชาร์จอยู่"],["AREA09","K3S",91,"ออฟฟิศ"],["SORT 22","Q9",88,"ออฟฟิศ · ชาร์จอยู่"],["AREA22","CT48",82,"ออฟฟิศ"],["PACK 21","Q9",76,"ออฟฟิศ · ชาร์จอยู่"],["NW 20","K3S",72,"ออฟฟิศ"]].map(d=>dev(d,1)).join("");
+document.getElementById("g2").innerHTML=[["AREA01","K3S",93,"โซน 6"],["DOOR 22","K3S",87,"โซน 10"],["PACK 22","95W",81,"โซน 8"],["IN FD 07","K3S",78,"โซน 1"],["OUT 6W 01","Q9",74,"โซน 11"]].map(d=>dev(d)).join("");
+// same places as the hub map the site draws
+const Z=[[1,0,0,200,105,"g","หลุด 4"],[2,215,0,100,160,"g","หลุด 2"],[3,330,0,238,128,"r","หลุด 29 · อ่อน 24%"],[4,0,125,200,90,"g","หลุด 3"],[5,215,180,100,128,"n","ข้อมูลน้อย"],[6,330,148,238,115,"g","หลุด 5"],[7,0,235,200,140,"y","หลุด 17 · อ่อน 12%"],[8,215,328,100,168,"g","หลุด 6"],[9,330,283,238,100,"r","หลุด 48 · อ่อน 31%",1],["10 ประตูรถ",0,395,200,100,"g","หลุด 7"],["11 ประตูรถ",330,403,238,93,"y","หลุด 14 · อ่อน 15%"]];
+const I={r:"🔴",y:"🟡",g:"🟢",n:"⚪"};
+document.getElementById("map").innerHTML=Z.map(([n,x,y,w,h,c,t,s])=>`<div class="z ${c} ${s?"sel":""}" style="left:${x}px;top:${y*1.28}px;width:${w}px;height:${h*1.28}px"><b>${n}</b> ${I[c]}<span>${t}</span></div>`).join("");
+</script>
+</body></html>

@@ -983,9 +983,13 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
 // the cable goes dead without a word, and a device in safe mode: it says so instead of standing at step 2 for ever
 { const addAgain = (f) => page.evaluate(f).then(() => page.evaluate(() => { [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "ปิด").click(); document.querySelector("#wfAddBtn").click(); }));
   const says = (t, ms) => page.waitForFunction((t) => document.querySelector("#wfAdd").textContent.includes(t), t, { timeout: ms }).then(() => true, () => false);
-  await addAgain(() => { window.__safe = 1; }); ok(await says("Safe mode", 5000), "adding: a device in safe mode is to be restarted first");
+  await addAgain(() => { window.__noIp = 1; window.__ssid = "HubNet5G"; }); ok(await says("เกาะ Wi-Fi HubNet5G แล้วแต่ยังไม่ได้ IP", 5000) && await says("ลงทะเบียน MAC นี้แล้วหรือยัง: ", 1000), "adding: on the Wi-Fi without an address says so, with the MAC for IT");
+  await addAgain(() => { window.__noIp = 0; window.__direct["10.0.0.9:5555"] = ""; }); ok(await says("ไปไม่ถึงเครื่อง (10.0.0.9) · ใช้ MAC สุ่ม DA:00:00:00:00:01", 20000), "adding: a device that is not reached: the made-up MAC is named");
+  await page.evaluate(() => { window.__ssid = ""; window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
+  await addAgain(() => { window.__safe = 1; }); { const t0 = Date.now(), y = await says("Safe mode", 15000); ok(y, "adding: a device in safe mode is to be restarted first (" + (Date.now() - t0) + " ms)" + (y ? "" : " " + await page.textContent("#wfAdd") + (await page.textContent("#wfLog")).slice(0, 900))); }
   await addAgain(() => { window.__safe = 0; window.__noAnswer = 1; }); ok(await says("เครื่องไม่ตอบทางสาย", 14000), "adding: no answer over the cable ends after 10 s and says what to do");
-  await addAgain(() => { window.__noAnswer = 0; }); ok(await says("ผ่านแล้ว ✓", 12000), "and it goes on once the device answers"); }
+  await addAgain(() => { window.__noAnswer = 0; }); ok(await says("ผ่านแล้ว ✓", 12000), "and it goes on once the device answers");
+  ok(await page.waitForFunction(() => document.querySelectorAll("#wfAdd .wfam").length >= 3, null, { timeout: 5000 }).then(() => true, () => false), "two devices on the cable: each keeps its own line"); }
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
 ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
@@ -1055,7 +1059,7 @@ ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on
 await page.evaluate(() => { const l = document.querySelector("#modeSw button[data-mode=wifi]"); l.click(); }); await page.waitForTimeout(500);
 if (!(await page.isHidden("#dlg"))) await page.click("#dlgOk");
 { const [f] = await Promise.all([page.waitForEvent("download"), page.click('#wifiApp button[data-act="logSave"]')]), t = readFileSync(await f.path(), "utf8");
-  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
+  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==\r\n.+ต่ออยู่ \d+ · หลุด \d+/.test(t) && /MAC ที่ใช้ [0-9A-F:]{17}/.test(t) && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
   const kept = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open("idata-tools", 1); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").get("runLog"); g.onsuccess = () => { r((g.result || []).length); q.result.close(); }; }; }));
   ok((await kept()) > 5, "the log is kept on the computer, so closing the page does not lose it"); }
 

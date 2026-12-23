@@ -4,7 +4,7 @@ export const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export const hasWebUsb = () => true;
 export class Device {
   constructor(serial) { this.serial = serial; this.info = {}; this.closed = false; this.disconnected = new Promise((r) => (this._bye = r)).then(() => { this.closed = true; }); }
-  async sh(cmd) { if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
+  async sh(cmd) { if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via && !/mWakefulness/.test(cmd)) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
   async stop() { this.stopped = true; window.__stops = (window.__stops || 0) + 1; }
   async shStream(cmd, onLine) {
     const r = await this.sh(cmd);
@@ -56,9 +56,9 @@ export async function connectWifi(addr) { window.__connected = addr; }
 export async function stopServer() { window.__stopped = (window.__stopped || 0) + 1; }
 
 export async function portPeers() { return ["10.0.0.77"]; }
-export async function enableWifiPort(dev, port, say, force) { window.__wport = (window.__wport || 0) + 1; if (force) window.__forced = true; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
+export async function enableWifiPort(dev, port, say, force) { window.__wport = (window.__wport || 0) + 1; if (force) window.__forced = true; if (window.__noIp) return { ip: "", port, restarted: false }; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
 
-export async function wifiAp(dev) { return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "T" }; }
+export async function wifiAp(dev) { if (window.__ssid && !dev.via) return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: window.__ssid }; return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "Hub" }; }
 
 export async function keepAwake(dev, on) { window.__awake = on ? 1 : 0; return on ? { stay: "0", ws: "null" } : null; }
 

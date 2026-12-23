@@ -90,12 +90,20 @@ async function logFile() {
   const kept = [...((await kvGet("runLog")) || []), ...logNew], yes = (v) => (v ? "ใช่" : "ไม่"), sec = (t) => isoTime(t) + ":" + String(new Date(t).getSeconds()).padStart(2, "0");
   const rows = wifiAllRows().map((x) => {
     const s = x.r && x.r.serial, d = s && devices.get(s), b = (d && d.info && d.info.battery) || (x.r && x.r.battery), lv = b && typeof b === "object" ? b.level : b;
-    return [x.name, x.r && x.r.model, s, x.t, x.addr, x.seen ? sec(x.seen) : "", lv != null && lv !== "" ? "แบต " + lv + "%" : "", s && x.k !== "wifi" && x.k !== "usb" ? wifi.whyS.get(s) : "", d && d._ask ? "รอคำตอบ " + Math.round((Date.now() - d._ask) / 1000) + " วิ" : ""].map((v) => v || "-").join(" | ");
+    return [x.name, x.r && x.r.model, s, x.t, x.addr, x.seen ? sec(x.seen) : "", lv != null && lv !== "" ? "แบต " + lv + "%" : "", s && x.k !== "wifi" && x.k !== "usb" ? wifi.whyS.get(s) : "", d && d._ask ? "รอคำตอบ " + Math.round((Date.now() - d._ask) / 1000) + " วิ" : "",
+      x.r && x.r.ssid ? "Wi-Fi " + x.r.ssid + " (" + sec(x.r.ssidAt) + ")" + (x.r.ssidHist || []).map((h) => " ก่อนหน้า " + h.ssid).join("") : "", x.r && x.r.wifiMac ? "MAC จริง " + x.r.wifiMac : "", x.r && x.r.wifiMacUsed ? "MAC ที่ใช้ " + x.r.wifiMacUsed + (macRandom(x.r.wifiMacUsed) ? " (สุ่ม)" : "") : ""].map((v) => v || "-").join(" | ");
   });
+  // devices that work next to devices that do not: does the network or the kind of MAC make the difference?
+  const cmp = new Map();
+  for (const x of wifiAllRows()) {
+    if (!x.r || (x.k !== "wifi" && x.k !== "lost")) continue;
+    const m = x.r.wifiMacUsed, k = `${x.r.model || "?"} · ${x.r.ssid || "ไม่รู้ Wi-Fi"} · ${m ? (macRandom(m) ? "MAC สุ่ม" : "MAC จริง") : "ไม่รู้ MAC"}`, c = cmp.get(k) || [0, 0]; c[x.k === "wifi" ? 0 : 1]++; cmp.set(k, c);
+  }
+  const cmpRows = [...cmp].sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]).map(([k, c]) => `${k}: ต่ออยู่ ${c[0]} · หลุด ${c[1]}`);
   const drops = st.load("dropWhy", []).map((x) => { const { t, s, ms, many, why, ...rest } = x; return [sec(t), st.nameOf(s) || s, "หาย " + Math.round(ms / 1000) + " วิ", "พร้อมกันอีก " + many, why, JSON.stringify(rest)].join(" | "); });
   return logClean(["IDATA TOOLS · ไฟล์ Log", "สร้างเมื่อ: " + sec(Date.now()), "เบราว์เซอร์: " + navigator.userAgent,
     `ตัวกลาง: เปิดอยู่ ${yes(wifi.up)} · รุ่นใหม่ ${yes(wifi.direct)} · ต่อพร้อมกันได้ ${yes(wifi.fast)} · รุ่นล่าสุด ${yes(wifi.calm)}`,
-    "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
+    "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", "== เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==", ...cmpRows, "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
 }
 function log(msg) {
   logNew.push([Date.now(), logClean(msg)]);
@@ -488,11 +496,40 @@ const wifiReady = (serial) => { try { const r = registryRows().find((x) => x.ser
 // the "not in the wireless system yet" tag on the cable page: over to the Wi-Fi page, which adds the plugged device
 function wifiGuide(d) { setMode("wifi"); wifiAddMode(true); wifiAddStep(d); }
 // read which access point each connected device is on and keep it in the register (so a device that drops still has its last place)
+/* Which Wi-Fi a device is on and with which MAC: IT lets registered MACs in, so a device on another network or with a made-up MAC
+   can look "gone". Nothing is changed on the device; the page only writes it down and says what differs from the devices that work. */
+const ssidOf = (t) => { const m = /(?:^|[^B])SSID: ?"?([^",\n]+)"?/.exec(String(t || "")), s = m ? m[1].trim() : ""; return /^<|unknown ssid/i.test(s) ? "" : s; };
+const ssidBase = (s) => String(s || "").replace(/[\s_-]*(2\.4|5)\s*G(Hz)?$/i, "");      // the 2.4G and 5G names are one network
+function ssidSeen(s, ssid) {
+  if (!ssid || /^<|unknown ssid/i.test(ssid)) return;
+  const r = st.registry()[s] || {}, now = Date.now(), upd = { ssid, ssidAt: now };
+  if (r.ssid && r.ssid !== ssid) {
+    upd.ssidHist = [{ ssid: r.ssid, until: now }, ...(r.ssidHist || [])].slice(0, 5);
+    log(`${st.nameOf(s) || s.slice(-6)}: เปลี่ยน Wi-Fi จาก ${r.ssid} เป็น ${ssid}`);
+  }
+  st.updateRegistry(s, upd);
+}
+/** the network most devices that work over the air are on right now (3 or more, else nobody can tell) */
+function ssidUsual() {
+  const n = new Map(), reg = st.registry();
+  for (const d of wifiDevs()) if (d.via === "wifi") { const b = ssidBase((reg[d.serial] || {}).ssid); if (b) n.set(b, (n.get(b) || 0) + 1); }
+  const top = [...n].sort((a, b) => b[1] - a[1])[0];
+  return top && top[1] >= 3 ? top[0] : "";
+}
+/** what is different about this device's Wi-Fi, in words; "" = nothing that is known */
+function wifiOdd(s) {
+  const r = registryRows().find((x) => x.serial === s) || {}, u = ssidUsual(), out = [];
+  if (r.ssid && u && ssidBase(r.ssid) !== u) out.push(`เกาะ Wi-Fi ${r.ssid} แต่เครื่องที่ต่อได้ส่วนใหญ่อยู่ ${u}`);
+  if (r.wifiMacUsed && macRandom(r.wifiMacUsed)) out.push("ใช้ MAC สุ่ม " + r.wifiMacUsed + (r.wifiMac ? " (MAC จริง " + r.wifiMac + ")" : "") + " อาจไม่ตรงกับที่ลงทะเบียนกับ IT");
+  return out.join(" · ");
+}
 async function wifiReadAps(ds, quiet) {
   let n = 0;
   for (const d of ds) {
+    if (quiet && d._ask) continue;      // it owes an answer already
     try {
       const r = await adb.wifiAp(d);
+      if (r) ssidSeen(d.serial, r.ssid);
       if (!r) { if (!quiet) log(label(d) + ": ไม่ได้ต่อ Wi-Fi หรืออ่าน AP ไม่ได้"); continue; }
       st.updateRegistry(d.serial, { apBssid: r.bssid, apRssi: r.rssi, apAt: Date.now() });
       if (!quiet) { const m = trkAp(r.bssid); log(label(d) + ": อยู่ " + (m ? m.ap.name + " · " + zoneName(trkZ(m.ap.zone)) : "AP ที่ไม่อยู่ในตาราง (" + r.bssid + ")") + (r.rssi != null ? " · สัญญาณ " + r.rssi + " dBm" : "")); }
@@ -1659,6 +1696,7 @@ async function readWifiMac(d) {
   }
   if (real || used) upd.macSeenAt = now;
   st.updateRegistry(d.serial, upd);
+  ssidSeen(d.serial, ssidOf(info));
 }
 
 function frpText(f) {
@@ -4194,8 +4232,8 @@ async function wifiOpen(s, a) {
 }
 
 /* ---------- adding a device to the wireless system: only here, never by itself on the cable page ---------- */
-function wifiAddMode(on) { Object.assign(wifi.add, { on, s: "", step: 1, msg: "", bad: false }); if (on) wifi.view === "all" && wifiView("live"); wifiAddDraw(); if (on) for (const d of usbAll()) if (!d.closed) wifiAddStep(d); }      // also one added before: it is tried again and the answer shown
-function wifiAddSay(s, step, msg, bad) { Object.assign(wifi.add, { s, step, msg, bad: !!bad }); wifiAddDraw(); if (msg) log("เพิ่มเข้าระบบไร้สาย · " + (st.nameOf(s) || s.slice(-6)) + ": " + msg); }
+function wifiAddMode(on) { Object.assign(wifi.add, { on, s: "", step: 1, msg: "", bad: false, says: new Map() }); if (on) wifi.view === "all" && wifiView("live"); wifiAddDraw(); if (on) for (const d of usbAll()) if (!d.closed) wifiAddStep(d); }      // also one added before: it is tried again and the answer shown
+function wifiAddSay(s, step, msg, bad) { Object.assign(wifi.add, { s, step, msg, bad: !!bad }); const m = wifi.add.says || (wifi.add.says = new Map()); m.delete(s); if (msg) m.set(s, [msg, !!bad]); wifiAddDraw(); if (msg) log("เพิ่มเข้าระบบไร้สาย · " + (st.nameOf(s) || s.slice(-6)) + ": " + msg); }
 function wifiAddDraw() {
   const box = $("wfAdd"); if (!box) return;
   const A = wifi.add; box.hidden = !A.on; $("wfAddBtn").classList.toggle("on", A.on);
@@ -4204,7 +4242,8 @@ function wifiAddDraw() {
   const S = [["เสียบสาย", nm ? nm + " เสียบแล้ว" : "เครื่องใหม่: กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง"], ["ระบบกำลังจำ", A.step === 2 && !A.bad && A.sub ? A.sub : "อย่าเพิ่งถอดสาย"], ["ถอดสายได้", "แล้วเสียบเครื่องถัดไปต่อได้เลย"]];
   trkFill(box, el("div", { class: "wfah" }, el("b", { text: "เพิ่มเครื่องเข้าระบบไร้สาย" }), el("span", { style: "flex:1" }), el("button", { class: "go", text: "เลือกเครื่อง", onclick: () => actions.connect() }), el("button", { text: "ปิด", onclick: () => wifiAddMode(false) })),
     el("ol", { class: "wfas" }, ...S.map(([t, s], i) => el("li", { class: i + 1 < A.step || (A.step === 3 && !A.bad) ? "ok" : i + 1 === A.step ? (A.bad ? "bad" : "now") : "" }, el("b", { text: i + 1 + " " + t }), el("span", { text: s })))),
-    A.msg ? el("div", { class: "wfam" + (A.bad ? " bad" : ""), text: (nm ? nm + ": " : "") + A.msg }) : null,
+    // one line per device, newest first: with two on the cable one must not wipe out what the other said
+    ...[...(A.says || [])].reverse().map(([s, [msg, bad]]) => el("div", { class: "wfam" + (bad ? " bad" : ""), text: (st.nameOf(s) || "เครื่อง " + s.slice(-6)) + ": " + msg })),
     A.done.length ? el("div", { class: "wfam", text: "เพิ่มแล้วรอบนี้ " + A.done.length + " เครื่อง: " + A.done.map((s) => st.nameOf(s) || s.slice(-6)).join(", ") }) : null);
 }
 /** the cable can go dead without a word: no step of adding may wait for ever */
@@ -4224,7 +4263,11 @@ async function wifiAddStep(d) {
       const was = (await inTime(d.sh("settings get global wifi_sleep_policy"))).out.trim();
       if (was !== "2") { await inTime(d.sh("settings put global wifi_sleep_policy 2")); const is = (await inTime(d.sh("settings get global wifi_sleep_policy"))).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
     } catch (e) { if (d.closed || e.message === "NO_ANSWER") throw e; }
+    let on = "";
+    try { const a = await inTime(adb.wifiAp(d)); on = (a && a.ssid) || ""; ssidSeen(s, on); await inTime(readWifiMac(d)); } catch (e) { if (d.closed || e.message === "NO_ANSWER") throw e; }
+    if (on) sub("เครื่องเกาะ Wi-Fi " + on);
     const r = await inTime(adb.enableWifiPort(d, 5555, sub), 20000);
+    if (!r.ip && on) { const m = registryRows().find((x) => x.serial === s) || {}; return wifiAddSay(s, 2, `เกาะ Wi-Fi ${on} แล้วแต่ยังไม่ได้ IP · ปิด-เปิด Wi-Fi ที่เครื่อง ถ้ายังไม่ได้ ให้ IT เช็กว่าลงทะเบียน MAC นี้แล้วหรือยัง: ${m.wifiMacUsed || m.wifiMac || "อ่าน MAC ไม่ได้"}`, true); }
     if (!r.ip) return wifiAddSay(s, 2, "เครื่องยังไม่ได้ต่อ Wi-Fi ของฮับ · ต่อ Wi-Fi ที่เครื่องก่อน แล้วเสียบใหม่", true);
     if (r.restarted) d.rebooting = true;   // the USB link drops for a moment on purpose: no "dropped" warning
     d.wifiPort = true;
@@ -4245,13 +4288,13 @@ async function wifiAddStep(d) {
         sub(`ลองต่อผ่าน Wi-Fi ครั้งที่ ${i + 1} จาก 5 · อย่าเพิ่งถอดสาย`);
         try { const t = await adb.openDirect(addr, 5000 + i * 1500), same = t.serial === s; await t.close(); err = same ? null : new Error("OTHER"); break; } catch (e) { err = e; if (e.message === "NEEDS_ALLOW") break; }
       }
-      if (err) return wifiAddSay(s, 2, err.message === "NEEDS_ALLOW" ? "เครื่องยังไม่ได้อนุญาตกุญแจกลาง · ถอดสาย กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง" : err.message === "NO_BRIDGE" ? "คอมนี้ไปไม่ถึงเครื่อง · เช็กว่าเครื่องต่อ Wi-Fi ของฮับ (" + r.ip + ")" : err.message === "OTHER" ? "ที่อยู่ " + addr + " เป็นของเครื่องอื่น · ปิด-เปิด Wi-Fi ที่เครื่องแล้วเสียบใหม่" : "เจอเครื่องแต่เครื่องไม่ตอบ" + (who.length ? " · คอมที่จับอยู่: " + who.join(", ") : "") + " · รีสตาร์ตเครื่องแล้วเสียบใหม่", true);
+      if (err) return wifiAddSay(s, 2, err.message === "NEEDS_ALLOW" ? "เครื่องยังไม่ได้อนุญาตกุญแจกลาง · ถอดสาย กด เลือกเครื่อง แล้วกด Allow ที่เครื่อง" : err.message === "NO_BRIDGE" ? "คอมนี้ไปไม่ถึงเครื่อง (" + r.ip + ") · " + (wifiOdd(s) || (on ? "เครื่องเกาะ Wi-Fi " + on : "เช็กว่าเครื่องต่อ Wi-Fi ของฮับ")) : err.message === "OTHER" ? "ที่อยู่ " + addr + " เป็นของเครื่องอื่น · ปิด-เปิด Wi-Fi ที่เครื่องแล้วเสียบใหม่" : "เจอเครื่องแต่เครื่องไม่ตอบ" + (who.length ? " · คอมที่จับอยู่: " + who.join(", ") : "") + " · รีสตาร์ตเครื่องแล้วเสียบใหม่", true);
     }
     const now = Date.now(), had = registryRows().find((x) => x.serial === s) || {};
     st.updateRegistry(s, { wifiAddr: addr, wifiAddrAt: now, wifiSince: had.wifiSince || now, ...(wifi.direct ? { wifiOkAt: now } : {}) });
     wifi.denied.delete(s); wifi.tried.delete(addr); wifiKnown();
     A.done = [...new Set([...A.done, s])];
-    wifiAddSay(s, 3, wifi.direct ? "ลองต่อไร้สายผ่านแล้ว ✓ ถอดสายได้" : "จำที่อยู่แล้ว ถอดสายได้ · คอมนี้ยังไม่ได้เปิดตัวกลางรุ่นใหม่ จึงยังไม่ได้ลองต่อ");
+    wifiAddSay(s, 3, wifi.direct ? "ลองต่อไร้สายผ่านแล้ว ✓ ถอดสายได้" + (on && ssidUsual() && ssidBase(on) !== ssidUsual() ? " · แต่" + wifiOdd(s) : "") : "จำที่อยู่แล้ว ถอดสายได้ · คอมนี้ยังไม่ได้เปิดตัวกลางรุ่นใหม่ จึงยังไม่ได้ลองต่อ");
     bridgeSync(true).catch(() => {});      // the always-on bridge looks for it at once
     renderAll();
   } catch (e) { wifiAddSay(s, 2, e.message === "NO_ANSWER" ? "เครื่องไม่ตอบทางสาย · ถอดสายแล้วเสียบใหม่ ถ้ายังไม่ได้ให้รีสตาร์ตเครื่อง" : "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }

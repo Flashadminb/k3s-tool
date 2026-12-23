@@ -382,8 +382,6 @@ function confirmNow(text, word, opts = {}) {
 
 /** Ask which plugged-in devices to use. One device = no question. Returns [] if cancelled */
 function pickDevices(title) {
-  if (pendingInstall && Date.now() - pendingInstall.t < 180000) { const p = pendingInstall.list; pendingInstall = null; return Promise.resolve(p); }
-  pendingInstall = null;
   const g = groupDevs();
   if (g.length) return Promise.resolve(g);
   const ds = all();
@@ -695,7 +693,7 @@ async function renderKnown() {
 /* ---------- Group selection: actions apply to every linked device until the group is cleared ---------- */
 const group = new Set();
 const draining = new Set();   // devices deleting right now (files are drawn flowing into the hub)
-let selectMode = false, hoverSerial = null, groupPin = null, pendingInstall = null, cardDev = null;
+let selectMode = false, hoverSerial = null, groupPin = null, cardDev = null;
 const groupDevs = () => [...group].map((s) => devices.get(s)).filter((d) => d && !d.closed);
 
 /** Names stay on one line: a long one gets smaller letters until it fits inside its circle */
@@ -4586,6 +4584,7 @@ function wfCard(d) {
     el("div", { class: "acts" },
       el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([d.serial]) }),
       monBtn(d.serial),
+      el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
       el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })),
@@ -4832,6 +4831,10 @@ const actions = {
   wifiMain: () => { goMode("set"); const go = (n) => { const b = $("monPc"); if (b) { $("monSetup").scrollIntoView({ block: "start" }); b.focus(); } else if (n) setTimeout(() => go(n - 1), 300); }; go(10); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
+  wifiFlash: () => {
+    const ds = [...wifi.sel].map((s) => devices.get(s)).filter((d) => d && !d.closed);
+    return ds.length ? flashInstall(ds) : wfSay("กด ☑ เลือก แล้วคลิกเครื่องที่ต้องการก่อน", true);
+  },
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },
   wifiRefresh: () => { cloudAt = 0; wifi.tried.clear(); wifi.fails.clear(); wifi.why.clear(); wifiLoad(true); },
   wifiDelAll: () => wifiOnTicked(() => actions.all()),
@@ -5348,11 +5351,12 @@ async function flashInstall(list, quiet) {
   const lat = latestFlash();
   const stale = c && c.ver && verLess(c.ver, lat.ver);
   let how = c && !stale ? "cache" : "new";
+  const airNote = list.some((d) => d.via === "wifi") ? "\n⚠️ ผ่าน Wi-Fi: เครื่องที่เปิดแฟลชอยู่ แอปจะปิดตอนอัปเดต · ลงทีละ 2 เครื่อง" : "";
   if (!quiet) {
     how = c
-      ? await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}\n\n${cacheText(c)}${stale ? `\n⚠️ ไฟล์ที่เก็บไว้ (${c.ver}) เก่ากว่าเวอร์ชัน ${lat.ver} ที่เห็นใน ${lat.from} ติดตั้งแล้วจะยังขึ้นว่าเก่า: ควรโหลดใหม่` : ""}`,
+      ? await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}${airNote}\n\n${cacheText(c)}${stale ? `\n⚠️ ไฟล์ที่เก็บไว้ (${c.ver}) เก่ากว่าเวอร์ชัน ${lat.ver} ที่เห็นใน ${lat.from} ติดตั้งแล้วจะยังขึ้นว่าเก่า: ควรโหลดใหม่` : ""}`,
         stale ? [["new", "โหลดใหม่จากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"], ["cache", `ใช้ไฟล์ที่เก็บไว้ (${c.ver})`]] : [["cache", "ใช้ไฟล์ที่เก็บไว้"], ["new", "โหลดใหม่จากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"]])
-      : await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}\n\nยังไม่มีไฟล์เก็บไว้ในเว็บ: โหลดครั้งเดียว ครั้งต่อไปใช้ไฟล์เดิมได้เลย`, [["new", "โหลดจากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"]]);
+      : await choiceBox(`ติดตั้ง / อัปเดต Flash Kit ให้ ${list.length} เครื่อง:\n${who}${airNote}\n\nยังไม่มีไฟล์เก็บไว้ในเว็บ: โหลดครั้งเดียว ครั้งต่อไปใช้ไฟล์เดิมได้เลย`, [["new", "โหลดจากลิงก์"], ["pick", "เลือกไฟล์ .apk เอง"]]);
     if (!how) return;
   }
   list.forEach((d) => setStatus(d, { title: "รอไฟล์ Flash Kit", big: "…" }));
@@ -5364,8 +5368,7 @@ async function flashInstall(list, quiet) {
     return;
   }
   log(`ใช้ไฟล์ Flash Kit ${human(file.size / 1024)} กำลังติดตั้ง`);
-  pendingInstall = { list, t: Date.now() };
-  await installApk(file);
+  await installApk(file, list);
   // learn which version the kept file is, from a device it was just installed on
   const v = list.map((d) => (flashMain(d) || {}).ver).filter(Boolean).sort((a, b) => (verLess(a, b) ? 1 : -1))[0];
   const now = await cachedFlash();
@@ -5379,14 +5382,16 @@ async function flashInstall(list, quiet) {
   }
 }
 
-async function installApk(file) {
-  await run("ติดตั้ง " + file.name, async (job) => {
-    const ts = await pickDevices(`ติดตั้ง ${file.name}\n(ถ้ามีแอปเดิมอยู่ จะอัปเดตทับ ข้อมูลในแอปยังอยู่)`);
+// list = these devices and no question; without it the devices are picked on the cable page
+async function installApk(file, list) {
+  const go = () => run("ติดตั้ง " + file.name, async (job) => {
+    const ts = list ? list.filter((d) => !d.closed) : await pickDevices(`ติดตั้ง ${file.name}\n(ถ้ามีแอปเดิมอยู่ จะอัปเดตทับ ข้อมูลในแอปยังอยู่)`);
     if (!ts.length) return false;
     ts.forEach((d) => { if (!job.devs.includes(d)) { d.stopped = false; job.devs.push(d); } });
     const fails = [];
-    // every device installs at the same time; each circle shows its own step
-    await Promise.all(ts.map(async (d) => {
+    // on the cable every device installs at the same time; over Wi-Fi two at a time, so the hub's Wi-Fi is not choked
+    const one = async (d) => {
+      if (job.stopped || d.stopped) return;
       const lock = !d.busy; if (lock) d.busy = "ติดตั้งแอป";
       try {
         const tmp = "/data/local/tmp/k3s-tool.apk";
@@ -5405,10 +5410,16 @@ async function installApk(file) {
         } else { fails.push(`${label(d)}: ${msg || "install failed"}`); setStatus(d, { title: "ติดตั้งไม่ได้", err: true, done: true }); }
       } catch (e) { fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "ติดตั้งไม่ได้", err: true, done: true }); }
       finally { if (lock && d.busy === "ติดตั้งแอป") d.busy = null; }
-    }));
+    };
+    const air = ts.filter((d) => d.via === "wifi"), next = air.slice();
+    air.slice(2).forEach((d) => setStatus(d, { title: "รอคิวติดตั้ง", big: "…" }));
+    const lane = async () => { for (let d; (d = next.shift()); ) await one(d); };
+    await Promise.all([...ts.filter((d) => d.via !== "wifi").map(one), lane(), lane()]);
     renderDevices();
     if (fails.length) throw new Error(fails.join("\n"));
   }, "INSTALL");
+  // the job takes the devices it starts with: set them for that moment (same way as delete / unlock on the Wi-Fi page)
+  await (list ? wifiOnTicked(go, list.map((d) => d.serial)) : go());
 }
 
 /*

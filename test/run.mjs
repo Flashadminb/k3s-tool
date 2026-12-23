@@ -897,6 +897,26 @@ await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.
 await page.evaluate(() => document.querySelector('button[data-act=wifiWhere]').click());
 await page.waitForFunction(() => document.querySelector("#wfLog").textContent.includes("AA:BB:CC:00:00:07"), null, { timeout: 8000 });
 ok(true, "'where are they' reads the access point of the connected devices");
+{
+  // Flash Kit from the Wi-Fi page: only the ticked device, over Wi-Fi
+  await page.evaluate(() => { const b = new Uint8Array(600000); b[0] = 0x50; b[1] = 0x4b; window.fetch0 = window.fetch; window.fetch = async () => new Response(new Blob([b])); });
+  await page.click("#wfSelMode");
+  await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
+  ok(await page.isVisible('#wfDetail button:has-text("ลง Flash Kit")'), "the device card has the Flash Kit button");
+  await page.click("#wfDetail .wfx2");
+  await page.evaluate(() => document.querySelector('button[data-act=wifiNone]').click());
+  await page.evaluate(() => document.querySelector('button[data-act=wifiFlash]').click());
+  ok((await page.textContent("#wfMsg")).includes("เลือก"), "Flash Kit with nothing ticked: asks to pick a device first");
+  await page.click("#wfSelMode"); await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
+  await page.click('#wfDock button[data-act=wifiFlash]'); await page.waitForSelector("#dlg:not([hidden])");
+  const ask = await page.textContent("#dlgText");
+  ok(ask.includes("1 เครื่อง") && ask.includes("ผ่าน Wi-Fi"), "Flash Kit over Wi-Fi: asks about the ticked device and warns that the app closes");
+  await page.click('.choice-list button:has-text("จากลิงก์")');
+  await page.waitForFunction((n) => /ติดตั้ง FlashKit\.apk (สำเร็จ|ล้มเหลว)/.test(document.getElementById("wfLog").textContent), null, { timeout: 20000 }).catch(() => {});
+  await idle();
+  ok((await page.textContent("#wfLog")).includes("ติดตั้ง FlashKit.apk สำเร็จ"), "Flash Kit installed on the ticked Wi-Fi device");
+  await page.evaluate(() => { window.fetch = window.fetch0; document.querySelector('button[data-act=wifiNone]').click(); });
+}
 await page.evaluate(() => { document.querySelector('button[data-act=wifiAll]').click(); document.querySelector('button[data-act=wifiAwakeOn]').click(); });
 await page.waitForFunction(() => window.__awake === 1, null, { timeout: 5000 });
 await page.evaluate(() => document.querySelector('button[data-act=wifiAwakeOff]').click());

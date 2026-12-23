@@ -53,7 +53,7 @@ case "$1" in
  suspend) p=$(eval echo \\$$#); echo "$p" >> "$S.sus"; echo "Package $p new suspended state: true";;
  unsuspend) p=$(eval echo \\$$#); touch "$S.sus"; grep -vx "$p" "$S.sus" > "$S.sus.n"; mv "$S.sus.n" "$S.sus"; echo "Package $p new suspended state: false";;
  disable) p=$(eval echo \\$$#); echo "$p" >> "$S.comp"; echo "Component {$p} new state: disabled";;
- enable) p=$(eval echo \\$$#); touch "$S.dis" "$S.comp"; grep -vx "$p" "$S.dis" > "$S.dis.n"; mv "$S.dis.n" "$S.dis"; grep -vxF "$p" "$S.comp" > "$S.comp.n"; mv "$S.comp.n" "$S.comp"; echo "Package $p new state: enabled";;
+ enable) p=$(eval echo \\$$#); [ -f "$S.no" ] && { echo "Error: java.lang.SecurityException: not allowed to change $p" >&2; exit 255; }; touch "$S.dis" "$S.comp"; grep -vx "$p" "$S.dis" > "$S.dis.n"; mv "$S.dis.n" "$S.dis"; grep -vxF "$p" "$S.comp" > "$S.comp.n"; mv "$S.comp.n" "$S.comp"; echo "Package $p new state: enabled";;
  install) echo Success;;
  trim-caches) ;;
 esac`);
@@ -359,10 +359,23 @@ ok(trashCount() === "0", "trash deleted by delete-all");
 ok(count("DCIM/Camera") === "2", "camera photos are not touched by delete-all");
 ok(!(await page.isVisible("#help")), "missing folders are not an error");
 
+console.log("a device that refuses to delete");
+{ for (let i = 0; i < 6; i++) put(join(SD, "imagePath/success", `no${i}.jpg`), 10);
+  // rm refuses everything below success, as an Android 12 K3S did ("Operation not permitted")
+  stub("rm", `for a; do case "$a" in */success/*) echo "rm: $a: Operation not permitted" >&2; no=1;; esac; done; [ -n "$no" ] && { echo x >> "${join(ROOT, "rmno")}"; exit 1; }; exec /bin/rm "$@"`);
+  await click("all"); await accept(); await idle(); const lg = await page.textContent("#log");
+  ok(count("imagePath/success") === "6" && (await page.textContent("#help")).includes("เครื่องไม่ยอมให้ลบไฟล์"), "says that the device refuses, not \"done\"");
+  ok(/⛔ .*Operation not permitted/.test(lg) && /ไฟล์ทดสอบ \(Download\): สร้างได้ ลบได้/.test(lg) && lg.includes("สิทธิ์: uid="), "the log has the reason and what the connection may do");
+  ok(readFileSync(join(ROOT, "rmno"), "utf8").split("\n").length - 1 <= 5, "it stops after the first files instead of trying them all");
+  execFileSync("/bin/rm", ["-f", join(BIN, "rm")]); await page.evaluate(() => { document.getElementById("help").hidden = true; });
+  await click("all"); await accept(); await idle(); ok(count("imagePath/success") === "0", "allowed again: deleted"); 
+  execFileSync("/bin/rm", ["-rf", join(SD, "imagePath")]);      // as before: this device keeps its photos elsewhere (tested below)
+  for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("DEL_DENIED")) errors.splice(i, 1); }
+
 console.log("history");
 await page.click("button[data-tab=records]");
 const rows = await page.$$eval("#histTable tr", (t) => t.length);
-ok(rows === 5, "5 history rows (3 deletes + queue test delete + cache): " + rows);
+ok(rows === 6, "6 history rows (4 deletes, none for the refused one + queue test delete + cache): " + rows);
 ok((await page.textContent("#regList")).includes("TESTSERIAL001"), "device registry has the device");
 { const reg = await page.textContent("#regList");
   ok(reg.includes("A0:B1:C2:00:00:01") && reg.includes("DA:00:00:00:00:01"), "register shows the Wi-Fi MAC (real + used to connect)");
@@ -459,6 +472,16 @@ ok((await page.textContent("#lockState")).includes("พัก Settings"), "lock 
 await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes("locked:")) localStorage.removeItem(k); });
 await click("lockRelease"); await idle();
 ok(!sus().includes("com.android.settings") && dis().trim() === "", "unlock (from any browser): Settings unpaused, apps back");
+// a device that refuses: say so, keep the list, and unlock at the next try
+{ const no = join(ROOT, "pm-TESTSERIAL001.no"), list = join(TMP, "idata-tools-locked.txt");
+  writeFileSync(join(ROOT, "pm-TESTSERIAL001.dis"), "com.android.chrome\n"); writeFileSync(list, "com.android.chrome\n"); writeFileSync(no, ""); writeFileSync(join(ROOT, "pm-TESTSERIAL001.sus"), "com.android.settings\n");
+  await click("lockRelease"); await idle();
+  ok((await page.textContent("#help")).includes("เครื่องไม่ยอมให้ปลดล็อก") && /ไม่ยอมเปิดคืน 1 แอป.*SecurityException/.test(await page.textContent("#log")), "unlock refused: says so with the device's own words");
+  ok(readFileSync(list, "utf8").includes("com.android.chrome"), "the list of locked apps is kept for the next try");
+  ok(!sus().includes("com.android.settings"), "Settings is un-paused even when the other apps are refused");
+  rmSync(no); await page.evaluate(() => { document.getElementById("help").hidden = true; });
+  await click("lockRelease"); await idle(); ok(dis().trim() === "", "allowed again: unlocked");
+  for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("UNLOCK_DENIED")) errors.splice(i, 1); }
 await page.check('input[name=lockSet][value=disable]');
 await click("lockApply"); await accept(); await idle();
 ok(dis().includes("com.android.settings") && dis().includes("jp.naver.line.android"), "Settings app switched off with the other apps");

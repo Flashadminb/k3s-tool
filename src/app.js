@@ -58,6 +58,8 @@ const HELP = {
   HOME_FIXED: ["เปิดหน้าหลักของเครื่องคืนให้แล้ว", ["เครื่องนี้ขึ้นแต่ภาพพื้นหลัง เพราะแอปหน้าหลักถูกปิดไว้ตอนล็อกออกงาน (เว็บรุ่นก่อน)", "เว็บเปิดคืนให้เองแล้ว และกดปุ่ม Home ให้ ถ้ายังไม่ขึ้นไอคอน ให้กด ⌂ ที่เครื่อง", "ถ้าเครื่องถามว่าจะใช้แอปไหนเป็นหน้าหลัก ให้เลือกตัวเดิม แล้วกด Always (ทุกครั้ง)", "เครื่องยังล็อกออกงานส่วนอื่นอยู่ตามเดิม"]],
   LOCK_LOST: ["เครื่องนี้เคยล็อกออกงานไว้ แต่ตอนนี้ไม่ล็อกแล้ว", ["อาจถูกรีเซ็ตเครื่อง (Factory reset) หรือมีคนปลดล็อกจากคอมเครื่องอื่น", "ถามคนที่ใช้เครื่องล่าสุดว่าเกิดอะไรขึ้น", "ตั้งกลับให้ครบในคลิกเดียว: แท็บ เครื่อง > ตั้งเครื่องใหม่ทั้งหมด (Flash Kit, ตั้งค่า, Wi-Fi, ล็อก)"]],
   GOOGLE: ["ใส่บัญชี Google ไม่สำเร็จ", ["ดูหน้าจอเครื่อง: ถ้าค้างที่หน้าล็อกอิน ทำต่อเองที่เครื่องได้เลย", "เช็กว่าเครื่องต่อ Wi-Fi อยู่ และอีเมล/รหัสถูก", "ถ้าบัญชีเปิดยืนยัน 2 ขั้นตอน: กดยืนยันที่มือถือ hub แล้วลองใหม่", "เครื่องที่ไม่มีบริการ Google จะเปิดหน้าล็อกอินไม่ได้"]],
+  UNLOCK_DENIED: ["เครื่องไม่ยอมให้ปลดล็อก", ["แอปที่ล็อกยังปิดอยู่ เว็บเก็บรายชื่อไว้ให้แล้ว กดปลดล็อกอีกครั้งได้", "ถ้ายังไม่ได้ เสียบสาย USB แล้วกดปลดล็อก", "ยังไม่ได้อีก กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (มีข้อความที่เครื่องตอบอยู่ในนั้น)"]],
+  DEL_DENIED: ["เครื่องไม่ยอมให้ลบไฟล์ · ยังไม่มีไฟล์ไหนถูกลบ", ["ไฟล์ไม่ได้เด้งกลับมา เครื่องปฏิเสธคำสั่งลบตั้งแต่ไฟล์แรก เว็บจึงหยุดให้ ไม่ต้องกดซ้ำ", "ลองกดลบกับเครื่องอื่น 1 เครื่อง เพื่อดูว่าเป็นเฉพาะเครื่องนี้หรือไม่", "กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (เว็บจดสาเหตุจากเครื่องไว้แล้ว)"]],
   UNKNOWN: ["เกิดข้อผิดพลาด", ["ถ่ายภาพหน้าจอส่วน Log ด้านล่างส่งให้ผู้ดูแล", "ลองถอดสายแล้วเชื่อมต่อใหม่"]]
 };
 
@@ -1238,7 +1240,7 @@ const DEL_PAR = [4, 8, 16];
 const delPar = () => { const n = +st.load("delPar", 4); return DEL_PAR.includes(n) ? n : 4; };
 // over Wi-Fi at most 2 deletes run side by side (many parallel streams can stall a Wi-Fi link)
 const parCheck = (d) => `if echo | xargs -P 2 true 2>/dev/null; then P="-P ${d && d.via === "wifi" ? Math.min(2, delPar()) : delPar()}"; else P=""; fi;`;
-const BATCH_DEL = `xargs -0 -n 300 $P sh -c 'rm -f "$@"; echo $#' _`;
+const BATCH_DEL = `xargs -0 -n 300 $P sh -c 'if rm -f "$@"; then echo $#; else n=0; for f; do [ -e "$f" ] || n=$((n+1)); done; echo $n; fi' _`;      // a refused file is not counted as deleted
 // Photos and videos outside Flash Kit's own folders (camera, screenshots, Pictures, other apps)
 const MEDIA = "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.heic' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.3gp' \\)";
 const OTHER_MEDIA = (d) => `${findIn(d, "/sdcard")} -type f ${MEDIA} -not -path '/sdcard/Android/*' -not -path '*/imagePath/*' -not -name '.trashed-*'`;
@@ -1508,11 +1510,32 @@ async function logDeleteTrouble(d, kinds, left, errs, later = false) {
     }
   }
 }
+/** Before thousands of files: does the device let us delete at all? Tries the first 3 (they are to be deleted anyway). -> { gone, kept, say } */
+async function delProbe(d, k) {
+  if (!hasCap(d, "find") || (k === "trash" && noTrash(d))) return { gone: 0, kept: 0, say: "" };
+  const dir = d.info.profile[k], list = k === "trash" ? `${TRASH_FIND} 2>/dev/null` : `[ -d ${q(dir)} ] && ${findIn(d, dir)} -type f 2>/dev/null`;
+  const r = await d.sh(`{ ${list}; } | head -n 3 | while IFS= read -r f; do rm -f "$f" 2>&1; if [ -e "$f" ]; then echo @@kept; else echo @@gone; fi; done`);
+  const l = r.out.split("\n"), n = (t) => l.filter((x) => x.trim() === t).length;
+  return { gone: n("@@gone"), kept: n("@@kept"), say: l.filter((x) => x.trim() && !x.startsWith("@@")).join(" | ").slice(0, 300) };
+}
+/** Why the device refuses, for the log: what this connection may do with files, who manages the device, and whether a file of our own can be
+ *  made and removed in Download. Changes no setting; only that one empty test file, which is removed again */
+async function whyDenied(d, k) {
+  const dir = k === "trash" ? "/sdcard/DCIM" : d.info.profile[k], t = "/sdcard/Download/.idata-test";   // one fixed name, away from Flash Kit's folders
+  const r = await d.sh(["echo \"รุ่นระบบ: $(getprop ro.build.version.release) / $(getprop ro.build.version.security_patch) / $(getprop ro.build.display.id)\"", "echo \"สิทธิ์: $(id)\"",
+    "echo \"appops: $(cmd appops get com.android.shell 2>&1 | grep -i -E 'storage|media|legacy' | tr '\\n' ' ')\"",
+    "echo \"permission: $(dumpsys package com.android.shell 2>/dev/null | grep -E 'STORAGE.*granted|MEDIA.*granted' | sort -u | tr -s ' \\n' ' ')\"",
+    "echo \"ผู้จัดการเครื่อง: $(dumpsys device_policy 2>/dev/null | grep -i -E 'owner|admin=|package=' | head -n 6 | tr -s ' \\n' ' ')\"",
+    "echo \"ข้อห้าม: $(dumpsys user 2>/dev/null | grep -E 'no_[a-z_]+' | sort -u | head -n 12 | tr -s ' \\n' ' ')\"",
+    `echo "ไฟล์ทดสอบ (Download): $({ touch ${t} 2>&1 && echo สร้างได้; rm -f ${t} 2>&1; [ -e ${t} ] && echo ลบไม่ได้ || echo ลบได้; } | tr '\\n' ' ')"`,
+    `echo "โฟลเดอร์: $(ls -ld ${q(dir)} 2>&1)"`].join("; ")).catch((e) => ({ out: "อ่านสาเหตุไม่ได้: " + e.message }));
+  r.out.split("\n").map((x) => x.trim()).filter(Boolean).forEach((x) => log("   " + x.slice(0, 500)));
+}
 /** Delete the given kinds on one device, record history, return KB freed */
 async function cleanup(d, kinds, how = "กดเอง") {
   const before = (await df(d)).used;
   const t0 = Date.now();
-  let files = 0, partial = false;
+  let files = 0, partial = false, denied = 0, tried = 0;
   const errs = [];
   draining.add(d.serial); renderDevices();
   try {
@@ -1524,6 +1547,14 @@ async function cleanup(d, kinds, how = "กดเอง") {
       const showLeft = () => setStatus(d, { title: stTitle, big: Math.max(0, total - done).toLocaleString(), unit: total ? "ไฟล์ที่เหลือ" : "ไฟล์", ring: total ? (done / total) * 100 : 0 });
       progUpdate(d.serial, 0, total, KIND[k].label);
       showLeft();
+      const pr = await delProbe(d, k);
+      if (pr.gone || pr.kept) tried++;
+      done += pr.gone; files += pr.gone;
+      if (pr.kept && !pr.gone) {      // refused from the first file on: tens of thousands of tries would end the same way
+        denied++; log(`⛔ ${label(d)}: เครื่องไม่ยอมให้ลบ ${KIND[k].label} · ${pr.say || "ไม่บอกเหตุผล"}`);
+        if (denied === 1) await whyDenied(d, k);
+        continue;
+      }
       const r = await d.shStream(KIND[k].cmd(d.info.profile, d), (line) => {
         const n = parseInt(line, 10);
         if (!n) return;
@@ -1538,6 +1569,7 @@ async function cleanup(d, kinds, how = "กดเอง") {
       if (r.code) partial = true;   // xargs 123 = some file could not be removed; the recount below shows what is left
     }
   } finally { draining.delete(d.serial); progEnd(d.serial); renderDevices(); }
+  if (denied && denied === tried) { setStatus(d, { title: "ลบไม่ได้", unit: "เครื่องไม่ยอมให้ลบ", err: true, done: true }); throw new Error("DEL_DENIED"); }
   const after = (await df(d)).used;
   const freed = Math.max(0, before - after);
   st.addHistory({ serial: d.serial, model: d.info.model, action: kinds.map((k) => KIND[k].label).join(" + "), how, files, freedKb: freed });
@@ -1548,6 +1580,7 @@ async function cleanup(d, kinds, how = "กดเอง") {
   // Check that the folders really are empty now (a device can say a file went and still keep it)
   const left = await leftAfterDelete(d, kinds);
   const leftN = Object.values(left).reduce((a, x) => a + x[0], 0);
+  if (denied || leftN > files) setStatus(d, { title: "ลบไม่หมด", big: leftN.toLocaleString(), unit: "ไฟล์ยังเหลือ", err: true, done: true });
   if (leftN || errs.length) await logDeleteTrouble(d, kinds, left, errs);
   if (partial || leftN || !d.info.storage || d.info.storage.counting) await refreshStorage(d);
   else { const s = d.info.storage; kinds.forEach((k) => (s[k] = [0, 0])); s.used = after; renderStorage(devices.get(selected)); renderDevices(); }
@@ -1596,6 +1629,9 @@ async function cleanupAction(kinds, text) {
   // every device works at the same time; one failing does not stop the others
   const res = await Promise.allSettled(ts.map((d) => cleanupTracked(d, kinds)));
   const bad = res.map((r, i) => (r.status === "rejected" ? `${label(ts[i])}: ${r.reason && r.reason.message}` : "")).filter(Boolean);
+  if (bad.length && res.every((r) => r.status !== "rejected" || (r.reason && r.reason.message === "DEL_DENIED"))) {
+    log("ลบไม่ได้: " + ts.filter((_, i) => res[i].status === "rejected").map(label).join(", ")); throw new Error("DEL_DENIED");
+  }
   if (bad.length) throw new Error(bad.join(" / "));
 }
 
@@ -2029,11 +2065,11 @@ async function lockDevice(d, force) {
     plan = plan.filter((x) => !x.isSettings); mode = "off";
     log(`⚠️ ${label(d)}: ไม่ปิด Settings ให้ เพราะเครื่องนี้ยังไม่ได้อนุญาตกุญแจของฮับ (ถ้าเครื่องดับหรือ USB หลุดระหว่างล็อก จะปลดได้แค่จากเบราว์เซอร์ที่กด Allow ไว้) · แก้: ที่คอมที่เครื่องนี้ต่อได้ กด แชร์กุญแจ ADB (ตั้งค่า > บัญชีของฉัน) แล้วถอด-เสียบใหม่ หรือกด Allow กับเว็บนี้ใหม่ แล้วกดล็อกอีกครั้ง · ดูสถานะได้ที่ ประวัติ > ทะเบียนเครื่อง`);
   }
-  const done = [], fails = [];
+  const done = [], fails = []; let why = "";
   setStatus(d, { title: "กำลังล็อก", big: "0/" + plan.length, ring: 0 });
   for (const [i, x] of plan.entries()) {
     const r = await d.sh(`pm disable-user --user 0 ${q(x.pkg)}`);
-    if (/disabled/i.test(r.out + r.err)) done.push(x.pkg); else fails.push(x.name);
+    if (/disabled/i.test(r.out + r.err)) done.push(x.pkg); else { fails.push(x.name); why = why || (r.out + r.err).trim().split("\n")[0].slice(0, 200); }
     setStatus(d, { title: "กำลังล็อก", big: `${i + 1}/${plan.length}`, ring: ((i + 1) / plan.length) * 100 });
   }
   const all = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d)), ...done])];
@@ -2043,7 +2079,7 @@ async function lockDevice(d, force) {
   if (all.length || d.info.settingsSuspended) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
   await loadApps(d);
   setStatus(d, { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
-  log(`${label(d)}: โหมดออกงาน ปิด ${done.length} แอป${fails.length ? " (ปิดไม่ได้: " + fails.join(", ") + ")" : ""}`);
+  log(`${label(d)}: โหมดออกงาน ปิด ${done.length} แอป${fails.length ? " (ปิดไม่ได้: " + fails.join(", ") + " · เครื่องบอกว่า: " + (why || "-") + ")" : ""}`);
   return fails;
 }
 /** pm suspend Settings (Android 9+): grey icon, the phone still starts. Returns true when paused */
@@ -2160,16 +2196,22 @@ async function relockReboot(job) {
 async function unlockDevice(d) {
   // Settings first, whatever the lists say: a device that cannot finish starting needs it (K3S / CT48 lessons)
   await d.sh(`pm enable ${SETTINGS_PKG}`).catch(() => {});
+  // What is known to be locked goes first, in few short questions. Reading every app takes long, and over Wi-Fi the link
+  // could break there before one app was back on (NW03, 24 Dec 2026)
+  const said = new Map(), turnOn = async (ps) => { for (const p of ps) { const r = await d.sh(`pm enable ${q(p)}`); said.set(p, (r.out + r.err).trim().split("\n")[0].slice(0, 200)); } };
+  const known = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])];
+  await turnOn(known);
   if (!d.info.apps) await loadApps(d).catch((e) => log(`${label(d)}: อ่านรายชื่อแอปไม่ได้ (${e.message}) ปลดเท่าที่รู้`));
-  // everything this page switched off, plus anything in today's plan that is still off
-  const disabled = new Set(pkgList((await d.sh("pm list packages -d")).out));
-  const plan = (lockPlan(d) || []).filter((x) => x.block && disabled.has(x.pkg)).map((x) => x.pkg);
-  const list = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d)), ...plan])];
-  let n = 0;
-  for (const p of list) { const r = await d.sh(`pm enable ${q(p)}`); if (/enabled/i.test(r.out + r.err)) n++; }
-  st.save(lockedKey(d), []); d.info.locked = [];
-  await saveDeviceLockList(d, []);
-  st.updateRegistry(d.serial, { fieldLock: "ไม่ล็อก" }); d.info.resetSuspect = false;
+  // then anything in today's plan that is still off
+  const isOff = async () => new Set(pkgList((await d.sh("pm list packages -d")).out));
+  const off = await isOff();
+  await turnOn((lockPlan(d) || []).filter((x) => x.block && off.has(x.pkg) && !said.has(x.pkg)).map((x) => x.pkg));
+  // the device has the last word: an app still off stays on the lists, so that it can be tried again
+  const after = await isOff(), stuck = [...said.keys()].filter((p) => after.has(p)), n = said.size - stuck.length;
+  if (stuck.length) log(`⚠️ ${label(d)}: เครื่องไม่ยอมเปิดคืน ${stuck.length} แอป · ` + stuck.slice(0, 5).map((p) => `${appName(p) || p}: ${said.get(p) || "ไม่บอกเหตุผล"}`).join(" | "));
+  st.save(lockedKey(d), stuck); d.info.locked = stuck;
+  await saveDeviceLockList(d, stuck);
+  st.updateRegistry(d.serial, { fieldLock: stuck.length ? "ล็อก" : "ไม่ล็อก" }); d.info.resetSuspect = false;
   const sN = await unlockSettingsScreens(d);
   if (sN) log(`${label(d)}: เปิดหน้าใน Settings คืน ${sN} หน้า`);
   if (d.info.settingsSuspended || (parseInt(d.info.sdk, 10) || caps(d).sdk || 0) >= 28) {
@@ -2177,8 +2219,10 @@ async function unlockDevice(d) {
     if (d.info.settingsSuspended && /suspended state: false/i.test(r.out)) log(`${label(d)}: เลิกพัก Settings แล้ว`);
   }
   d.info.settingsLocked = 0; d.info.settingsSuspended = false;
+  // only now: Settings is already un-paused above, whatever the other apps did
+  if (after.has(SETTINGS_PKG) || (stuck.length && !n)) { setStatus(d, { title: "ปลดล็อกไม่ได้", unit: "เครื่องไม่ยอม", err: true, done: true }); throw new Error("UNLOCK_DENIED"); }
   await loadApps(d);
-  setStatus(d, { title: "ปลดล็อกแล้ว", big: String(n), unit: "แอปกลับมา", ring: 100, done: true });
+  setStatus(d, { title: stuck.length ? "ปลดไม่หมด" : "ปลดล็อกแล้ว", big: String(n), unit: "แอปกลับมา", ring: 100, err: !!stuck.length, done: true });
   log(`${label(d)}: ปลดล็อก เปิดคืน ${n} แอป`);
 }
 function renderLock(d) {

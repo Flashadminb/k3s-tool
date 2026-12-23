@@ -63,9 +63,19 @@ try {
   if (-not $second) { [IO.File]::WriteAllText($tf, $TOKEN) }
 
   $run = Join-Path $dir 'adb-bridge.cmd'
+  # Windows writes a shortcut through the old character set: a desktop folder named in Thai or Chinese cannot be written to directly.
+  # So it is made in our own folder and moved. If that fails too, a small .cmd does the same; an icon never stops the setup
   function Add-Link($folder) {
-    $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath($folder)) 'iData Bridge.lnk'))
-    $s.TargetPath = $run; $s.WorkingDirectory = $dir; $s.Save()
+    $to = [Environment]::GetFolderPath($folder)
+    try {
+      $l = Join-Path $dir 'iData Bridge.lnk'
+      $s = (New-Object -ComObject WScript.Shell).CreateShortcut($l)
+      $s.TargetPath = $run; $s.WorkingDirectory = $dir; $s.Save()
+      Move-Item -Force -LiteralPath $l -Destination (Join-Path $to 'iData Bridge.lnk')
+    } catch {
+      try { [IO.File]::WriteAllText((Join-Path $to 'iData Bridge.cmd'), "@start `"iData Bridge`" /min `"%LOCALAPPDATA%\iData-Bridge\adb-bridge.cmd`"`r`n") }
+      catch { Write-Host "วางไอคอนไม่ได้ (ไม่มีผลกับการใช้งาน) · เปิดตัวกลางจากหน้าไร้สายในเว็บแทน" }
+    }
   }
   Add-Link 'Desktop'
   # lets the web page open the bridge (idata-bridge://). The command is fixed: nothing from the link is passed on
@@ -78,8 +88,8 @@ try {
   } catch { Write-Host 'เว็บจะเปิดตัวกลางให้เองไม่ได้ (คอมนี้ห้ามไว้) · เปิดจากไอคอน iData Bridge แทน' }
   Write-Host ''
   $a = 'n'; if (-not $second) { $a = Read-Host 'ให้เปิดตัวกลางเองทุกครั้งที่เข้า Windows ไหม (แนะนำ y ทั้งคอมหลักและคอมสำรอง) / Start with Windows? y/n' }
-  $auto = Join-Path ([Environment]::GetFolderPath('Startup')) 'iData Bridge.lnk'
-  if ($a -match '^\s*[yY]') { Add-Link 'Startup' } elseif (Test-Path $auto) { [IO.File]::Delete($auto) }
+  if ($a -match '^\s*[yY]') { Add-Link 'Startup' }
+  else { try { foreach ($x in 'lnk', 'cmd') { [IO.File]::Delete((Join-Path ([Environment]::GetFolderPath('Startup')) "iData Bridge.$x")) } } catch { } }
 
   Start-Process -FilePath $run -WorkingDirectory $dir -WindowStyle Minimized
   Write-Host ''

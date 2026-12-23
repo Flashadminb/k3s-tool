@@ -64,7 +64,41 @@ const HELP = {
 /* =====================================================================
    Small UI helpers
    ===================================================================== */
+// The log is also kept on this computer for 3 days (IndexedDB, nothing is sent), so that one press gives a file to send.
+// E-mail addresses and Wi-Fi login names never get into it.
+const LOG_DAYS = 3, LOG_MAX = 8000;
+let logNew = [];
+const logClean = (m) => String(m).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[อีเมล]").replace(/((?:ด้วยรหัส|ล็อกอิน Wi-Fi|: รหัส) )\S+/g, "$1***");
+async function logFlush() {
+  if (!logNew.length) return;
+  const add = logNew; logNew = [];
+  try {
+    const db = await idb(), since = Date.now() - LOG_DAYS * 86400000;
+    await new Promise((res, bad) => {      // read and write in one go: two tabs may be open
+      const t = db.transaction("kv", "readwrite"), o = t.objectStore("kv"), g = o.get("runLog");
+      g.onsuccess = () => o.put([...(g.result || []), ...add].filter((x) => x[0] > since).slice(-LOG_MAX), "runLog");
+      t.oncomplete = res; t.onerror = t.onabort = () => bad(t.error);
+    });
+    db.close();
+  } catch (e) { logNew = [...add, ...logNew].slice(-LOG_MAX); }      // could not be written: still in the file as long as the page is open
+}
+setInterval(logFlush, 5000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) logFlush(); });
+/** everything needed to look into a problem, as one text file: this page, every device, why links broke, the log of 3 days */
+async function logFile() {
+  await logFlush();
+  const kept = [...((await kvGet("runLog")) || []), ...logNew], yes = (v) => (v ? "ใช่" : "ไม่"), sec = (t) => isoTime(t) + ":" + String(new Date(t).getSeconds()).padStart(2, "0");
+  const rows = wifiAllRows().map((x) => {
+    const s = x.r && x.r.serial, d = s && devices.get(s), b = (d && d.info && d.info.battery) || (x.r && x.r.battery), lv = b && typeof b === "object" ? b.level : b;
+    return [x.name, x.r && x.r.model, s, x.t, x.addr, x.seen ? sec(x.seen) : "", lv != null && lv !== "" ? "แบต " + lv + "%" : "", s && x.k !== "wifi" && x.k !== "usb" ? wifi.whyS.get(s) : "", d && d._ask ? "รอคำตอบ " + Math.round((Date.now() - d._ask) / 1000) + " วิ" : ""].map((v) => v || "-").join(" | ");
+  });
+  const drops = st.load("dropWhy", []).map((x) => { const { t, s, ms, many, why, ...rest } = x; return [sec(t), st.nameOf(s) || s, "หาย " + Math.round(ms / 1000) + " วิ", "พร้อมกันอีก " + many, why, JSON.stringify(rest)].join(" | "); });
+  return logClean(["IDATA TOOLS · ไฟล์ Log", "สร้างเมื่อ: " + sec(Date.now()), "เบราว์เซอร์: " + navigator.userAgent,
+    `ตัวกลาง: เปิดอยู่ ${yes(wifi.up)} · รุ่นใหม่ ${yes(wifi.direct)} · ต่อพร้อมกันได้ ${yes(wifi.fast)} · รุ่นล่าสุด ${yes(wifi.calm)}`,
+    "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
+}
 function log(msg) {
+  logNew.push([Date.now(), logClean(msg)]);
   const t = new Date().toLocaleTimeString("th-TH");
   $("log").textContent = `[${t}] ${msg}\n` + $("log").textContent.slice(0, 20000);
   const w = $("wfLog");   // the Wi-Fi page shows the same log
@@ -4861,6 +4895,7 @@ const actions = {
   wifiAdd2: () => wifiAddMode(!wifi.add.on),
   wifiPc: () => mon.secondPc(),
   wifiMain: () => { goMode("set"); const go = (n) => { const b = $("monPc"); if (b) { $("monSetup").scrollIntoView({ block: "start" }); b.focus(); } else if (n) setTimeout(() => go(n - 1), 300); }; go(10); },
+  logSave: async () => { download("\ufeff" + await logFile(), `idata-log-${stamp()}.txt`, "text/plain"); log("บันทึกไฟล์ Log แล้ว · อยู่ในโฟลเดอร์ดาวน์โหลด ส่งให้ Claude ได้เลย"); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
   wifiPwrBlock: () => wifiOnTicked(() => actions.pwrBlock()),

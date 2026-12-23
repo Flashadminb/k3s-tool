@@ -1051,6 +1051,14 @@ ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed || /ไ�
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 
+// one press: the log of the last days and every device in a file, without e-mail addresses or login names
+await page.evaluate(() => { const l = document.querySelector("#modeSw button[data-mode=wifi]"); l.click(); }); await page.waitForTimeout(500);
+if (!(await page.isHidden("#dlg"))) await page.click("#dlgOk");
+{ const [f] = await Promise.all([page.waitForEvent("download"), page.click('#wifiApp button[data-act="logSave"]')]), t = readFileSync(await f.path(), "utf8");
+  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
+  const kept = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open("idata-tools", 1); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").get("runLog"); g.onsuccess = () => { r((g.result || []).length); q.result.close(); }; }; }));
+  ok((await kept()) > 5, "the log is kept on the computer, so closing the page does not lose it"); }
+
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });
 console.log(`\n${pass} passed, ${fail} failed · screenshot ${join(ROOT, "page.png")}`);

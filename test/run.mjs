@@ -132,7 +132,7 @@ esac
 printf '<?xml version="1.0"?><hierarchy rotation="0">%s</hierarchy>' "$n" > "$2"`);
 stub("service", `P="${join(ROOT, "p-")}$SERIAL"; [ "$*" = "call statusbar 1" ] && [ "$(cat "$P" 2>/dev/null)" = need ] && echo shade > "$P"; true`);
 stub("ime", `F="${join(ROOT, "ime-")}$SERIAL"; case "$1" in list) echo "com.google.android.googlequicksearchbox/com.google.android.voicesearch.ime.VoiceInputMethodService"; echo "com.idata.payment/.PasswordPaymentIME"; echo "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME";; set) echo "$2" > "$F"; echo "Input method $2 selected for user #0";; enable) echo "Input method $2: already enabled";; esac`);
-stub("settings", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; F="${join(ROOT, "settings-")}$SERIAL"; touch "$F"; case "$1" in put) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F"; echo "$2 $3 $4" >> "$F";; get) v=$(grep "^$2 $3 " "$F" | cut -d" " -f3); [ -z "$v" ] && [ "$3" = autofill_service ] && v=com.google.android.gms/com.google.android.gms.autofill.service.AutofillService; echo "$v";; esac`);
+stub("settings", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; F="${join(ROOT, "settings-")}$SERIAL"; touch "$F"; case "$1" in put) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F"; echo "$2 $3 $4" >> "$F";; get) v=$(grep "^$2 $3 " "$F" | cut -d" " -f3); [ -z "$v" ] && [ "$3" = autofill_service ] && v=com.google.android.gms/com.google.android.gms.autofill.service.AutofillService; echo "$v";; delete) grep -v "^$2 $3 " "$F" > "$F.n"; mv "$F.n" "$F";; esac`);
 // media store: "delete" drops the photos (only the ones the gallery knows: .jpg/.png) under the folder in the LIKE
 stub("content", `if [ "$1" = delete ]; then echo "content $*" >> "${join(ROOT, "calls.log")}"; w=$(printf '%s' "$*" | sed -n "s/.*LIKE '\\(.*\\)\\/%' ESCAPE.*/\\1/p" | sed 's/\\\\\\\\//g'); [ -n "$w" ] || exit 0; p=$(printf '%s' "$w" | sed "s|^/storage/emulated/0|${SD}|"); [ -d "$p" ] && find -H "$p" -type f \\( -name '*.jpg' -o -name '*.png' \\) -exec rm -f {} +; exit 0; fi; echo "Row: 0 _id=42"`);
 stub("logcat", `echo "11-27 10:00:00.000 I/Test: hello"`);
@@ -502,6 +502,16 @@ ok(calls.includes("put system screen_off_timeout 300000") && calls.includes("win
 
 console.log("add Google account screen");
 await page.click("button[data-tab=device]");
+{
+  // power menu try-out: off, then back to what it was (nothing set before = the line is removed again)
+  const held = () => readFileSync(join(ROOT, "settings-TESTSERIAL001"), "utf8");
+  await click("pwrBlock"); await accept(); await idle();
+  ok(held().includes("global power_button_long_press 0") && held().includes("global idata_pwr_prev none"), "power menu off: setting written, the old value kept on the device");
+  await click("pwrAllow"); await idle();
+  ok(!held().includes("power_button_long_press") && !held().includes("idata_pwr_prev"), "power menu back: the setting is as it was");
+  await click("pwrAllow"); await idle();
+  ok((await page.textContent("#log")).includes("ไม่เคยถูกปิดเมนูจากเว็บ"), "a device never changed by the site is left alone");
+}
 await click("addGoogle"); await idle();
 ok(readFileSync(join(ROOT, "calls.log"), "utf8").includes("ADD_ACCOUNT_SETTINGS"), "add-account screen opened on the device");
 
@@ -916,6 +926,15 @@ ok(true, "'where are they' reads the access point of the connected devices");
   await idle();
   ok((await page.textContent("#wfLog")).includes("ติดตั้ง FlashKit.apk สำเร็จ"), "Flash Kit installed on the ticked Wi-Fi device");
   await page.evaluate(() => { window.fetch = window.fetch0; document.querySelector('button[data-act=wifiNone]').click(); });
+}
+{
+  // the same two buttons on the Wi-Fi page, on the ticked device
+  await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
+  await page.click('#wfDock button[data-act=wifiPwrBlock]'); await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); await idle();
+  ok((await page.textContent("#wfLog")).includes("ลองกดปุ่มพาวเวอร์ค้าง"), "power menu off over Wi-Fi");
+  await page.click('#wfDock button[data-act=wifiPwrAllow]'); await idle();
+  ok((await page.textContent("#wfLog")).includes("เปิดเมนูปุ่มพาวเวอร์คืนแล้ว"), "power menu back over Wi-Fi");
+  await page.evaluate(() => document.querySelector('button[data-act=wifiNone]').click());
 }
 await page.evaluate(() => { document.querySelector('button[data-act=wifiAll]').click(); document.querySelector('button[data-act=wifiAwakeOn]').click(); });
 await page.waitForFunction(() => window.__awake === 1, null, { timeout: 5000 });

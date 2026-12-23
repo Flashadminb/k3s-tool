@@ -1,4 +1,5 @@
 import * as adb from "./adb.js";
+import { powerMenu } from "./pwr.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
 import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet } from "./live.js";
@@ -4591,6 +4592,8 @@ function wfCard(d) {
     el("div", { class: "acts" },
       el("button", { text: "💡 ค้างจอ", title: "จอไม่ดับตอนชาร์จ และ Wi-Fi ไม่หลับ", onclick: () => wifiAwake([d.serial], true) }),
       el("button", { text: "💤 ปล่อยจอ", title: "คืนค่าเดิม", onclick: () => wifiAwake([d.serial], false) }),
+      el("button", { text: "⏻ ปิดเมนูพาวเวอร์ (ทดลอง)", onclick: only(() => actions.pwrBlock()) }),
+      el("button", { text: "⏻ เปิดเมนูคืน", onclick: only(() => actions.pwrAllow()) }),
       r && r.awake ? el("span", { class: "sub", text: "ค้างจออยู่" }) : null));
 }
 /** the search box in the middle: what matches lights up, everything else steps back. Returns serial -> "hit" / "near", or null when nothing is typed */
@@ -4791,7 +4794,29 @@ function trkInit() {
   $("setZone").addEventListener("click", () => { setMode("trk"); trkPaneShow("edit"); });
 }
 
+/** try-out: the power menu on a long press, off or back on (cable page and Wi-Fi page) */
+const powerMenuRun = (block) => run(block ? "ปิดเมนูปุ่มพาวเวอร์" : "เปิดเมนูปุ่มพาวเวอร์คืน", async () => {
+  const ts = targets().filter(Boolean);
+  if (!ts.length) return false;
+  const who = ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0]);
+  if (block && !(await confirmBox(`ปิดเมนูปุ่มพาวเวอร์ที่ ${who}? (ทดลอง)\n\nกดปุ่มพาวเวอร์ค้างแล้ว เมนูปิดเครื่อง / รีสตาร์ต จะไม่ขึ้น\n• กดค้างนานมาก เครื่องยังดับเองได้ (ห้ามไม่ได้)\n• คืนได้ด้วยปุ่ม เปิดเมนูคืน ทั้งผ่านสายและ Wi-Fi\n• ยังไม่เคยลองกับเครื่องจริง ลอง 1 เครื่องก่อน`))) return false;
+  const fails = [];
+  await Promise.all(ts.map(async (d) => {
+    try {
+      const r = await powerMenu(d, block);
+      if (r === "fail") throw new Error("เครื่องไม่รับค่า");
+      if (r === "none") { log(label(d) + ": เครื่องนี้ไม่เคยถูกปิดเมนูจากเว็บ ไม่ได้แก้อะไร"); return; }
+      log(label(d) + (block ? ": ตั้งแล้ว ลองกดปุ่มพาวเวอร์ค้างที่เครื่อง ว่าเมนูยังขึ้นไหม" : ": เปิดเมนูปุ่มพาวเวอร์คืนแล้ว"));
+      if (block && parseInt(d.info.android, 10) < 11) log(`⚠️ ${label(d)} เป็น Android ${d.info.android} น่าจะไม่ได้ผลกับรุ่นนี้`);
+      setStatus(d, { title: block ? "ปิดเมนูแล้ว" : "เปิดเมนูคืนแล้ว", big: block ? "ลองกด" : "คืนแล้ว", done: true });
+    } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }
+  }));
+  if (fails.length) throw new Error(fails.join("\n"));
+});
+
 const actions = {
+  pwrBlock: () => powerMenuRun(true),
+  pwrAllow: () => powerMenuRun(false),
   // copy every device + MAC as text, to paste into a message to Flash IT
   trkRegCopy: () => {
     const rows = registryRows();
@@ -4831,6 +4856,8 @@ const actions = {
   wifiMain: () => { goMode("set"); const go = (n) => { const b = $("monPc"); if (b) { $("monSetup").scrollIntoView({ block: "start" }); b.focus(); } else if (n) setTimeout(() => go(n - 1), 300); }; go(10); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
+  wifiPwrBlock: () => wifiOnTicked(() => actions.pwrBlock()),
+  wifiPwrAllow: () => wifiOnTicked(() => actions.pwrAllow()),
   wifiFlash: () => {
     const ds = [...wifi.sel].map((s) => devices.get(s)).filter((d) => d && !d.closed);
     return ds.length ? flashInstall(ds) : wfSay("กด ☑ เลือก แล้วคลิกเครื่องที่ต้องการก่อน", true);

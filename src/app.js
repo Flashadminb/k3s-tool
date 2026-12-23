@@ -1034,20 +1034,24 @@ async function pollStatus(d) {
   if (lvl && d.info.battery && d.info.battery.level !== lvl) { d.info.battery.level = lvl; changed = true; }
   return changed;
 }
-async function pollAll() {
+// One question at a time per device, all devices side by side. A device on Wi-Fi with its screen off may answer late: that is not a
+// dead link. (Before, the rounds ran into each other and one slow moment counted twice, so the page itself cut devices that were fine)
+const SILENT_MS = { usb: 20000, wifi: 90000 };
+function pollAll() {
   if (document.hidden) return;
-  let changed = false;
   for (const d of all()) {
     if (d.busy) continue;
-    try {
-      const r = await Promise.race([pollStatus(d), sleep(8000).then(() => { throw new Error("no answer"); })]);
-      d._fails = 0; if (r) changed = true;
-    } catch (e) {
-      // two silent polls in a row = the link is dead (e.g. the device turned USB debugging off): drop it so it can reconnect
-      if (++d._fails >= 2) { log(`${label(d)} ไม่ตอบสนอง ตัดการเชื่อมต่อเก่าแล้ว เสียบใหม่หรือรอเครื่องกลับมา เว็บจะต่อให้เอง`); await d.close(); setTimeout(autoConnect, 3000); }
-    }
+    if (d._ask) { if (Date.now() - d._ask > (d.via === "wifi" ? SILENT_MS.wifi : SILENT_MS.usb)) pollDrop(d); continue; }
+    d._ask = Date.now();
+    pollStatus(d).then((changed) => { d._fails = 0; if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; });
   }
-  if (changed) renderDevices();
+}
+// no answer at all = the link is dead (e.g. the device turned USB debugging off): drop it so it can reconnect
+async function pollDrop(d) {
+  if (d.closed || d._dropping) return;
+  d._dropping = true;
+  log(`${label(d)} ไม่ตอบสนอง ตัดการเชื่อมต่อเก่าแล้ว เสียบใหม่หรือรอเครื่องกลับมา เว็บจะต่อให้เอง`);
+  await d.close(); setTimeout(autoConnect, 3000);
 }
 
 function renderAll() {
@@ -4670,7 +4674,7 @@ async function wifiAwake(serials, on) {
   }
 }
 // a tiny command to every idle Wi-Fi device now and then keeps the link from going quiet
-setInterval(() => { if (document.hidden) return; for (const d of wifiDevs()) if (!d.busy) d.sh("echo 1").catch(() => {}); }, 20000);
+setInterval(() => { if (document.hidden) return; for (const d of wifiDevs()) if (!d.busy && !d._ask) d.sh("echo 1").catch(() => {}); }, 20000);
 function wifiLockDo(mode0, serials) {
   return wifiOnTicked(() => run("ล็อกออกงาน", async () => {
     const picked = targets();      // read before any await: wifiOnTicked puts the selection back right away

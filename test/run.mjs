@@ -156,6 +156,8 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.stack));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 // floating circles never hold still for the click checks: tests run with the still background
+// the battery / screen question goes out every 4 s here instead of every 15 s, so that a late answer can be tested quickly
+await page.addInitScript(() => { const real = window.setInterval; window.setInterval = (f, ms, ...a) => real(f, ms === 15000 ? 4000 : ms, ...a); });
 await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); } catch (e) {} });
 await page.exposeFunction("__sh", shell);
 await page.exposeFunction("__push", (s, p, bytes) => { writeFileSync(map(p), Buffer.from(bytes)); });
@@ -1031,6 +1033,15 @@ await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].fi
 ok(await rowOf("สะดุด · กำลังต่อกลับ", "ลองต่อเลย"), "a link that just broke says that it is being called again, not lost");
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && r.textContent.includes("Wi-Fi ต่ออยู่")), null, { timeout: 14000 }).then(() => true, () => false), "and it is back within seconds");
+// a device that answers late (screen off) is not cut by the page itself, however many rounds go by; one that never answers is
+await page.evaluate(() => { const d = window.__wdevs.TESTSERIAL001, sh = d.sh.bind(d), now = Date.now.bind(Date); window.__asked = 0; window.__late = []; window.__skip = 0; Date.now = () => now() + window.__skip;
+  d.sh = (c) => (/grep -m1 mWakefulness/.test(c) ? (window.__asked++, new Promise((r) => window.__late.push(() => sh(c).then(r)))) : sh(c)); });
+await page.waitForTimeout(2500); await page.waitForFunction(() => window.__wdevs.TESTSERIAL001._ask, null, { timeout: 9000 });      // (connecting asks once by itself)
+await page.evaluate(() => { window.__n = window.__asked; window.__skip = 60000; }); await page.waitForTimeout(9000);
+ok(await page.evaluate(() => window.__asked === window.__n && !window.__wdevs.TESTSERIAL001.closed), "no answer for a minute: still connected, and not asked again and again");
+await page.evaluate(() => window.__late.splice(0).forEach((f) => f())); await page.waitForFunction(() => window.__asked > window.__n, null, { timeout: 9000 });
+await page.evaluate(() => { window.__skip = 60000 + 95000; });
+ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed || /ไม่ตอบสนอง ตัดการเชื่อมต่อเก่าแล้ว/.test(document.querySelector("#log").textContent), null, { timeout: 9000 }).then(() => true, () => false), "after a minute and a half without any answer the page lets go and calls it again");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 

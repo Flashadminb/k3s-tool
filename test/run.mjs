@@ -980,6 +980,12 @@ ok((await page.evaluate(() => window.__wport)) > n0, "a device added before and 
 await page.waitForTimeout(1500); const n1 = await page.evaluate(() => window.__wport);
 await page.evaluate(() => { window.__pick = "TESTSERIAL001"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); }); await page.waitForTimeout(2500);
 ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is on the cable already goes on with it");
+// the cable goes dead without a word, and a device in safe mode: it says so instead of standing at step 2 for ever
+{ const addAgain = (f) => page.evaluate(f).then(() => page.evaluate(() => { [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "ปิด").click(); document.querySelector("#wfAddBtn").click(); }));
+  const says = (t, ms) => page.waitForFunction((t) => document.querySelector("#wfAdd").textContent.includes(t), t, { timeout: ms }).then(() => true, () => false);
+  await addAgain(() => { window.__safe = 1; }); ok(await says("Safe mode", 5000), "adding: a device in safe mode is to be restarted first");
+  await addAgain(() => { window.__safe = 0; window.__noAnswer = 1; }); ok(await says("เครื่องไม่ตอบทางสาย", 14000), "adding: no answer over the cable ends after 10 s and says what to do");
+  await addAgain(() => { window.__noAnswer = 0; }); ok(await says("ผ่านแล้ว ✓", 12000), "and it goes on once the device answers"); }
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
 ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());

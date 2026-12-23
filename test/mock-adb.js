@@ -4,7 +4,7 @@ export const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export const hasWebUsb = () => true;
 export class Device {
   constructor(serial) { this.serial = serial; this.info = {}; this.closed = false; this.disconnected = new Promise((r) => (this._bye = r)).then(() => { this.closed = true; }); }
-  async sh(cmd) { if (this.stopped) throw new Error("STOPPED"); return await window.__sh(this.serial, cmd); }
+  async sh(cmd) { if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
   async stop() { this.stopped = true; window.__stops = (window.__stops || 0) + 1; }
   async shStream(cmd, onLine) {
     const r = await this.sh(cmd);

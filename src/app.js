@@ -4083,7 +4083,7 @@ async function wifiLoadDirect(autoConnect) {
 /** Call the next devices. The installed bridge from before 2026-12-22 afternoon answers a call only after it reached the device, and
  *  the browser makes one call at a time: one device that is away holds up all others. So with it one by one, likely ones first */
 function wifiNext() {
-  if (!wifi.direct || !document.body.classList.contains("mode-wifi") || wifi.add.run.size) return;      // adding by cable goes first
+  if (!wifi.direct || !document.body.classList.contains("mode-wifi") || (!wifi.fast && wifi.add.run.size)) return;      // one line only (old bridge): adding by cable goes first
   const lanes = wifi.fast ? 6 : 1, now = Date.now(), up = new Set(mon.monDevs().filter((d) => d.up).map((d) => d.s));
   const used = new Set(wifiDevs().filter((d) => d.via === "wifi").map((d) => d.addr)), soon = (s) => now < (wifi.soon.get(s) || 0), bad = (s) => wifi.fails.get(s) || 0;
   const wait = (s) => (wifi.denied.has(s) ? 300000 : soon(s) ? 8000 : wifi.fast || up.has(s) ? 30000 : 30000 * Math.min(4, Math.max(1, bad(s))));
@@ -4173,6 +4173,8 @@ function wifiAddDraw() {
     A.msg ? el("div", { class: "wfam" + (A.bad ? " bad" : ""), text: (nm ? nm + ": " : "") + A.msg }) : null,
     A.done.length ? el("div", { class: "wfam", text: "เพิ่มแล้วรอบนี้ " + A.done.length + " เครื่อง: " + A.done.map((s) => st.nameOf(s) || s.slice(-6)).join(", ") }) : null);
 }
+/** the cable can go dead without a word: no step of adding may wait for ever */
+const inTime = (p, ms = 10000) => { p.catch(() => {}); return Promise.race([p, sleep(ms).then(() => { throw new Error("NO_ANSWER"); })]); };
 async function wifiAddStep(d) {
   const A = wifi.add, s = d.serial;
   if (!A.on || A.run.has(s)) return;
@@ -4183,11 +4185,12 @@ async function wifiAddStep(d) {
     const sub = (t) => { A.sub = t; wifiAddDraw(); };
     sub("กำลังเช็ก Wi-Fi ที่เครื่อง");
     // older Android (95W) lets Wi-Fi sleep with the screen off once the cable is out: 2 = never (what the Tracker install sets too)
+    if ((await inTime(d.sh("getprop ro.sys.safemode"))).out.trim() === "1") return wifiAddSay(s, 2, "เครื่องอยู่ใน Safe mode (มุมล่างซ้ายของจอ) · รีสตาร์ตเครื่อง 1 ครั้งให้หายก่อน แล้วเสียบใหม่ (เพิ่มตอนนี้ พอรีสตาร์ตก็ต้องเพิ่มใหม่อยู่ดี)", true);
     try {
-      const was = (await d.sh("settings get global wifi_sleep_policy")).out.trim();
-      if (was !== "2") { await d.sh("settings put global wifi_sleep_policy 2"); const is = (await d.sh("settings get global wifi_sleep_policy")).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
-    } catch (e) { if (d.closed) throw e; }
-    const r = await adb.enableWifiPort(d, 5555, sub);
+      const was = (await inTime(d.sh("settings get global wifi_sleep_policy"))).out.trim();
+      if (was !== "2") { await inTime(d.sh("settings put global wifi_sleep_policy 2")); const is = (await inTime(d.sh("settings get global wifi_sleep_policy"))).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
+    } catch (e) { if (d.closed || e.message === "NO_ANSWER") throw e; }
+    const r = await inTime(adb.enableWifiPort(d, 5555, sub), 20000);
     if (!r.ip) return wifiAddSay(s, 2, "เครื่องยังไม่ได้ต่อ Wi-Fi ของฮับ · ต่อ Wi-Fi ที่เครื่องก่อน แล้วเสียบใหม่", true);
     if (r.restarted) d.rebooting = true;   // the USB link drops for a moment on purpose: no "dropped" warning
     d.wifiPort = true;
@@ -4199,10 +4202,10 @@ async function wifiAddStep(d) {
         // the port is on but the device does not answer: another computer (or a dead link) holds it. Restart the port over the cable, once
         if (i === 1 && !fresh && !d.closed && !d.busy && err.message !== "OTHER") {
           fresh = true;
-          who = await adb.portPeers(d, r.port).catch(() => []);
+          who = await inTime(adb.portPeers(d, r.port)).catch(() => []);
           log(`${label(d)}: พอร์ตไร้สายไม่ตอบ · ${who.length ? "มีคอม " + who.join(", ") + " จับอยู่" : "ไม่เห็นคอมไหนจับอยู่"} · เปิดพอร์ตใหม่ให้`);
           d.rebooting = true;
-          await adb.enableWifiPort(d, r.port, sub, true);
+          await inTime(adb.enableWifiPort(d, r.port, sub, true), 20000);
           await sleep(1500);
         }
         sub(`ลองต่อผ่าน Wi-Fi ครั้งที่ ${i + 1} จาก 5 · อย่าเพิ่งถอดสาย`);
@@ -4217,7 +4220,7 @@ async function wifiAddStep(d) {
     wifiAddSay(s, 3, wifi.direct ? "ลองต่อไร้สายผ่านแล้ว ✓ ถอดสายได้" : "จำที่อยู่แล้ว ถอดสายได้ · คอมนี้ยังไม่ได้เปิดตัวกลางรุ่นใหม่ จึงยังไม่ได้ลองต่อ");
     bridgeSync(true).catch(() => {});      // the always-on bridge looks for it at once
     renderAll();
-  } catch (e) { wifiAddSay(s, 2, "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }
+  } catch (e) { wifiAddSay(s, 2, e.message === "NO_ANSWER" ? "เครื่องไม่ตอบทางสาย · ถอดสายแล้วเสียบใหม่ ถ้ายังไม่ได้ให้รีสตาร์ตเครื่อง" : "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }
   finally { A.run.delete(s); wifiNext(); }
 }
 /** adb started by mistake earlier (see wifiLoad) goes on calling the devices until it is stopped: done once per computer, never while a cable is in use */

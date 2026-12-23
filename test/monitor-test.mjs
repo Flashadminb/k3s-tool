@@ -59,6 +59,10 @@ st = { d: {} }; rep(dev());
 ok(applyOdd(st, { A1: ["com.game"] }, t).length === 1 && applyOdd(st, { A1: ["com.game"] }, t).length === 0 && applyOdd(st, { A1: [] }, t).length === 0 && !st.d.A1.od.length, "a strange app is reported once and goes away when allowed");
 ok(applyReport(st, { d: [null, 5, { s: "bad serial!", up: 1 }, { s: "Z", up: 1, tr: "x", b: "<b>", a: 1, g: "<script>" }] }, cfg, t).length >= 1 && !st.d["bad serial!"] && st.d.Z.b === undefined, "broken input is dropped");
 
+{ const s2 = { d: {} }, one = (tr, up) => applyReport(s2, { now: T0 + 5 * MIN, d: [{ s: "A1", up, at: T0 + 5 * MIN, tr }] }, cfg, T0 + 5 * MIN); applyReport(s2, { now: T0, d: [{ s: "A1", up: 1, tr: [] }] }, cfg, T0);
+  const same = [[T0 + 2 * MIN, 0, "mute"], [T0 + 3 * MIN, 1]], a1 = kinds(one(same, 1)), a2 = one(same, 1).length, a3 = kinds(one([...same, [T0 + 4 * MIN, 0, "cut"]], 0));
+  ok(a1 === "down,up" && a2 === 0 && a3 === "down", "the same drops sent again (our answer got lost) count once, new ones still count " + a1 + "|" + a2 + "|" + a3); }
+
 // why it is away, and what the link looked like
 { st = { d: {} }; t = T0; rep(dev({ r: -80, g: "com.flash.kit" })); t += MIN; e = applyReport(st, { now: t, d: [{ s: "A1", up: 0, tr: [[t - 9e3, 0, "cut"]] }], x: [["A1", "ref"], ["NOPE", "off"], 5, ["A1x"]] }, cfg, t);
   ok(kinds(e) === "down" && e[0][3].r === -80 && e[0][3].y === "cut" && e[0][3].g === "com.flash.kit" && st.d.A1.e === "ref" && !st.d.NOPE, "a drop keeps signal, app and how the link ended; the bridge says why it cannot be reached");

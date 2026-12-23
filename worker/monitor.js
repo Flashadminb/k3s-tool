@@ -77,7 +77,12 @@ export function applyReport(st, body, cfg, now) {
     if (!d) { if (!x.up) continue; d = st.d[s] = { i: st.next++, up: 1, t: now, n: now }; add(s, now, "new", {}); }
     if (IPF.test(x.ip || "")) d.ip = x.ip;
     if (x.m) d.m = String(x.m).trim().slice(0, 40);
-    for (const [t, u, y] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) turn(s, d, !!u, when(t), x, y);
+    for (const [t, u, y] of (Array.isArray(x.tr) ? x.tr : []).filter(Array.isArray).slice(-60)) {
+      // our answer got lost on bad Wi-Fi: the computer sends the same drops again, and they must count once (q = the last one seen, its clock)
+      const q = Number(t) || 0; if (q && d.q && q <= d.q && d.q - q < HOUR) continue;
+      if (q) d.q = q;
+      turn(s, d, !!u, when(t), x, y);
+    }
     turn(s, d, !!x.up, now, x);
     if (!(Number(x.at) > 0) || when(x.at) <= (d.at || 0)) continue;       // no newer reading than the one kept
     d.at = when(x.at);

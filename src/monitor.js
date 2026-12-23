@@ -42,8 +42,11 @@ const apName = (b) => { if (!b) return "-"; const m = X.trkAp(b); return m ? m.a
 const zoneOf = (b) => { const m = b && X.trkAp(b); return m ? X.trkZ(m.ap.zone) : null; };
 const batt = (d) => (d.b == null ? "-" : d.b + "%" + (d.c ? " · ⚡ชาร์จ" : d.c === 0 ? " · ไม่ชาร์จ" : ""));
 const appLabel = (p) => (X.appName(p) ? X.appName(p) + " (" + p + ")" : p);
+/** it takes the call but nothing was read from it for a while: another computer is on it, or it is stuck in a session that broke off */
+export const mute = (d, now) => !!d.up && d.st !== "unk" && d.at > 0 && now - d.at > 15 * 60000;
 /** a guess only, and the page says so */
 function hint(d) {
+  if (mute(d, nowT())) return `อ่านค่าไม่ได้มา ${dur(nowT() - d.at)} · มีคอมอื่นใช้อยู่ หรือสายค้าง (ปิดเปิด USB debugging ที่เครื่อง)`;
   if (d.up) return d.fl ? `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.` : "";
   if (d.e === "ref") return "เครื่องเปิดอยู่ แต่โหมดไร้สายปิด · เสียบสายเชื่อมใหม่";
   if (d.e === "key") return "เครื่องยังไม่รู้จักกุญแจของฮับ · เสียบสายเชื่อมใหม่";
@@ -53,7 +56,7 @@ function hint(d) {
 }
 const ST = { ok: ["ต่ออยู่", "g"], flap: ["ติดๆดับๆ", "y"], lost: ["ต่อไม่ได้", "r"], unk: ["ไม่รู้ (ตัวกลางเงียบ)", "m"] };
 const WARN = { low: "🪫 แบตต่ำ", hot: "🌡 ร้อน", full: "💾 พื้นที่น้อย" };
-const pill = (d) => X.el("span", { class: "mpill " + ST[d.st][1], text: d.st === "flap" && !d.up ? "เพิ่งหลุด" : ST[d.st][0] });
+const pill = (d) => mute(d, nowT()) ? X.el("span", { class: "mpill y", text: "เจอแต่ไม่ตอบ" }) : X.el("span", { class: "mpill " + ST[d.st][1], text: d.st === "flap" && !d.up ? "เพิ่งหลุด" : ST[d.st][0] });
 
 /* ---------- the bar on top of the pages ---------- */
 function bars() {

@@ -565,18 +565,47 @@ async function wifiLocate(serials) {
   if (!top) return trkSelect(known[0]);
   trkUi.pick = new Set(known); trkUi.serial = ""; trkUi.zone = top[0]; trkUi.apHot = ""; trkUi.q = ""; trkUi.matches = null; trkUi.route = false; syncRouteChip(); $("tQ").value = ""; trkRender();
 }
-setInterval(() => { const ds = wifiDevs().filter((d) => !d.busy); if (ds.length && !document.hidden) wifiReadAps(ds, true); }, 60000);
+setInterval(() => {
+  const reg = st.registry(), ds = wifiDevs().filter((d) => !d.busy && (d.info.screenOn !== false || Date.now() - ((reg[d.serial] || {}).apAt || 0) > 600000));      // asleep: seldom, see askGap
+  if (ds.length && !document.hidden) wifiReadAps(ds, true);
+}, 60000);
+/* A wireless device back after a short break is the same device: what was read before is kept, not read again. Reading it all (over 20
+   questions and a file count) on a device that sleeps with its screen off broke the new link too, round and round. */
+const wifiKeep = new Map();      // serial -> { info, caps, at, full, todo }
+const KEEP_MS = 30 * 60000, TODO_MS = 10 * 60000;
+function keepInfo(d) {
+  if (d.info.model) wifiKeep.set(d.serial, { info: d.info, caps: d.caps, at: Date.now(), full: !!d._full, todo: d._todo || Date.now() });
+}
+/** quick facts (battery, screen, Flash Kit) and the slower file counts, side by side */
+async function readDetails(d) {
+  d._todo = Date.now();
+  await Promise.all([
+    (async () => {
+      await checkBoot(d).catch((e) => log(`${label(d)}: ตรวจการเปิดเครื่องไม่สำเร็จ: ${e.message}`));
+      await loadInfo(d).catch((e) => log("อ่านข้อมูลเครื่องไม่ครบ: " + e.message));
+      await pollStatus(d).catch(() => {});
+      renderDevices(); renderCard();
+      await checkBanned(d).catch(() => {});
+    })(),
+    recentCount(d) ? null : refreshStorage(d)
+  ]);
+  if (!d.closed && d.info.sdk && !(d.info.storage && d.info.storage.counting)) { d._full = true; d._todo = 0; }
+}
 async function addDevice(d) {
   const old = devices.get(d.serial);
   if (old && !old.closed) {
     if (old.via !== "wifi" || d.via === "wifi" || old.busy) { await d.close(); return old; }
     old.released = true; await old.close(); dropDevice(old);   // the cable came in: work goes through it, the device stays in the wireless system
   }
-  d.info.model = (await d.sh("getprop ro.product.model")).out.trim();
-  await probeCaps(d).catch(() => {});
-  await syncName(d).catch(() => {});
-  d.info.profile = st.profileFor(d.info.model);
-  await learnProfile(d).catch(() => {});
+  const kept = d.via === "wifi" ? wifiKeep.get(d.serial) : null, back = !!kept && Date.now() - kept.at < KEEP_MS;
+  if (back) { d.info = kept.info; d.caps = kept.caps; d._full = kept.full; d._todo = kept.full ? 0 : kept.todo; d._okAt = Date.now(); d.info.profile = st.profileFor(d.info.model); }
+  else {
+    d.info.model = (await d.sh("getprop ro.product.model")).out.trim();
+    await probeCaps(d).catch(() => {});
+    await syncName(d).catch(() => {});
+    d.info.profile = st.profileFor(d.info.model);
+    await learnProfile(d).catch(() => {});
+  }
   if (d.closed) throw new Error("UNPLUGGED");
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : { usbAt: Date.now() })); } catch (e) {}
@@ -594,6 +623,7 @@ async function addDevice(d) {
     if (d.released) { dropDevice(d); return; }   // let go on purpose (cable mode), not a drop
     log("หลุดการเชื่อมต่อ: " + label(d));
     if (d.via === "wifi") {
+      keepInfo(d);
       const m = mon.monDevs().find((x) => x.s === d.serial), ago = (t) => (t ? Math.round((Date.now() - t) / 1000) + " วิก่อน" : "-");
       trace(d.serial, `หลุด · คนตัด: ${d.endBy || "ตัวกลาง/เครื่อง"} · ตอบล่าสุด ${ago(d._okAt)} · คำถามค้าง ${ago(d._ask)} · จอ ${d.info.screenOn === undefined ? "-" : d.info.screenOn ? "เปิด" : "ปิด"} · คอมหลักเห็นว่า ${m ? (m.up ? "ต่ออยู่" : "หลุด") : "-"}`);
       wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
@@ -603,23 +633,13 @@ async function addDevice(d) {
     dropDevice(d);
   });
   try { st.save("everConnected", true); } catch (e) {}
-  if (d.via === "wifi") { wifiReadAps([d], true); setTimeout(() => wifiResume(d), 1500); }
+  if (d.via === "wifi") { if (!back) wifiReadAps([d], true); setTimeout(() => wifiResume(d), 1500); }
   // First visit opens the guide; once a device is connected, jump to the main delete tab
   if (document.querySelector(".tabs .on").dataset.tab === "guide") showTab($("tab-home") ? "home" : "data");
   renderAll();
   // being added to the wireless system: that goes first, not at the same time as reading details and counting files
   if (adding) { await Promise.race([adding, d.disconnected, sleep(12000)]); if (d.closed) return d; }
-  // Quick facts (battery, screen, Flash Kit) and the slower file counts load side by side
-  await Promise.all([
-    (async () => {
-      await checkBoot(d).catch((e) => log(`${label(d)}: ตรวจการเปิดเครื่องไม่สำเร็จ: ${e.message}`));
-      await loadInfo(d).catch((e) => log("อ่านข้อมูลเครื่องไม่ครบ: " + e.message));
-      await pollStatus(d).catch(() => {});
-      renderDevices(); renderCard();
-      await checkBanned(d).catch(() => {});
-    })(),
-    recentCount(d) ? null : refreshStorage(d)
-  ]);
+  if (!back) await readDetails(d);      // back after a break: the rest is read when its screen is on (pollAll)
   renderAll();
   return d;
 }
@@ -1113,13 +1133,18 @@ async function pollStatus(d) {
 // One question at a time per device, all devices side by side. A device on Wi-Fi with its screen off may answer late: that is not a
 // dead link. (Before, the rounds ran into each other and one slow moment counted twice, so the page itself cut devices that were fine)
 const SILENT_MS = { usb: 20000, wifi: 90000 };
+/* Over Wi-Fi every question to a device with its screen off is a risk: it hears late, and Windows gives the link up after about 20 s without
+   an answer (log of 2026-12-23: 126 breaks in 19 minutes, the open question 18 s old in the middle, the Wi-Fi of the devices never broke).
+   So ask seldom: every 2 minutes with the screen off, every 30 s with it on. The main computer watches all of them anyway. */
+const askGap = (d) => (d.via === "wifi" ? st.load("askGap", [30000, 120000])[d.info.screenOn === false ? 1 : 0] : 0);
 function pollAll() {
   if (document.hidden) return;
   for (const d of all()) {
     if (d.busy) continue;
     if (d._ask) { const ms = Date.now() - d._ask; if (ms > (d.via === "wifi" ? SILENT_MS.wifi : SILENT_MS.usb)) pollDrop(d); else if (ms > SILENT_MS.usb && d.via === "wifi") pollProbe(d); continue; }
+    if (Date.now() - (d._okAt || 0) < askGap(d)) continue;
     d._ask = Date.now();
-    pollStatus(d).then((changed) => { const ms = Date.now() - d._ask; d._fails = 0; d._okAt = Date.now(); if (ms > 8000 && d.via === "wifi") trace(d.serial, "ตอบช้า " + Math.round(ms / 1000) + " วิ"); if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; });
+    pollStatus(d).then((changed) => { const ms = Date.now() - d._ask; d._fails = 0; d._okAt = Date.now(); if (ms > 8000 && d.via === "wifi") trace(d.serial, "ตอบช้า " + Math.round(ms / 1000) + " วิ"); if (d.via === "wifi" && d._todo && !d._full && !d.busy && (d.info.screenOn ? Date.now() - d._todo > 60000 : Date.now() - d._todo > TODO_MS)) readDetails(d).then(renderAll, () => {}); if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; });
   }
 }
 /* Silent for 20 s: is it the device or only this link? Call the device a second time. It answers = the old link hangs, so take a new one
@@ -4239,7 +4264,7 @@ async function wifiOpen(s, a) {
     wifi.why.delete(s); wifi.whyS.delete(s); wifi.ask.delete(s); wifi.soon.delete(s);
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
     if (gone) trace(s, `กลับมา · หลุดไป ${Math.round((Date.now() - gone.at) / 1000)} วิ · โทรติดใน ${Date.now() - t0} ms`);
-    if (gone && d.serial === s) dropWhy(d, gone.at).catch(() => {});
+    if (gone && d.serial === s && Date.now() - gone.at > BLIP_MS) dropWhy(d, gone.at).catch(() => {});
   } catch (e) {
     if (!d) wifi.fails.set(s, (wifi.fails.get(s) || 0) + 1);
     // it took the call but said nothing: probably still in a session that broke off. The bridge clears that with the next call, so call again now, once
@@ -4588,6 +4613,7 @@ function wfStateOf(r) {
   if (wifi.ask.has(r.serial)) return ["found", "กำลังลองต่อ ..."];
   const l = wifi.lost.get(r.serial);
   if (l && wifi.direct && Date.now() - l.at < BLIP_MS) return ["found", "สะดุด · กำลังต่อกลับ ..."];
+  if (l && wifi.direct && mon.monDevs().some((x) => x.s === r.serial && x.up)) return ["found", "คอมนี้ต่อไม่ติด · คอมหลักยังเห็นเครื่อง"];
   if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
   // added with the cable a moment ago, not reached over the air yet: that is not "dropped"
   if (wifi.up && wifi.addrs.has(r.serial) && Date.now() - Math.max(r.wifiAddrAt || 0, r.viaAt || 0) < 120000) return ["found", "กำลังต่อไร้สาย ..."];
@@ -4774,8 +4800,6 @@ async function wifiAwake(serials, on) {
     } catch (e) { wfSay(label(d) + ": ตั้งค้างจอไม่สำเร็จ: " + (e.message || e), true); }
   }
 }
-// a tiny command to every idle Wi-Fi device now and then keeps the link from going quiet
-setInterval(() => { if (document.hidden) return; for (const d of wifiDevs()) if (!d.busy && !d._ask) d.sh("echo 1").catch(() => {}); }, 20000);
 function wifiLockDo(mode0, serials) {
   return wifiOnTicked(() => run("ล็อกออกงาน", async () => {
     const picked = targets();      // read before any await: wifiOnTicked puts the selection back right away

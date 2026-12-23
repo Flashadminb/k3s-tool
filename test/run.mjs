@@ -158,7 +158,7 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 // floating circles never hold still for the click checks: tests run with the still background
 // the battery / screen question goes out every 4 s here instead of every 15 s, so that a late answer can be tested quickly
 await page.addInitScript(() => { const real = window.setInterval; window.setInterval = (f, ms, ...a) => real(f, ms === 15000 ? 4000 : ms, ...a); });
-await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); } catch (e) {} });
+await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); localStorage.setItem("k3s-tool:askGap", "[0,0]"); } catch (e) {} });
 await page.exposeFunction("__sh", shell);
 await page.exposeFunction("__push", (s, p, bytes) => { writeFileSync(map(p), Buffer.from(bytes)); });
 await page.exposeFunction("__pull", (s, p) => Array.from(readFileSync(map(p))));
@@ -1059,6 +1059,11 @@ await page.waitForTimeout(3000);
 await page.evaluate(() => { const d = window.__old = window.__wdevs.TESTSERIAL001, sh = d.sh.bind(d); d.sh = (c) => (/grep -m1 mWakefulness/.test(c) ? new Promise(() => {}) : sh(c)); });
 await page.waitForFunction(() => window.__old._ask, null, { timeout: 9000 }).catch(() => {}); await page.evaluate(() => { window.__skip += 25000; });
 ok(await page.waitForFunction(() => window.__old.closed && /สายเดิมค้าง · เครื่องยังอยู่/.test(document.querySelector("#log").textContent) && !window.__wdevs.TESTSERIAL001.closed && window.__wdevs.TESTSERIAL001 !== window.__old, null, { timeout: 15000 }).then(() => true, () => false), "only the link hangs: a new one is taken after 20 s, not after 90");
+// back after a short break: nothing is read and counted again, and a sleeping device is asked seldom
+await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[30000,120000]"); const real = window.__sh; window.__cmds = []; window.__sh = (s, c) => { if (s === "TESTSERIAL001") window.__cmds.push(c); return real(s, c); }; window.__old = window.__wdevs.TESTSERIAL001; window.__old.close(); });
+await page.waitForFunction(() => window.__wdevs.TESTSERIAL001 !== window.__old && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 25000 }).catch(() => {});
+await page.waitForTimeout(6000); const cmds = await page.evaluate(() => window.__cmds);
+ok(cmds.length <= 2 && await page.evaluate(() => window.__wdevs.TESTSERIAL001 !== window.__old && !window.__wdevs.TESTSERIAL001.closed), "back after a break: not read and counted all over again (" + cmds.length + " questions)" + (cmds.length > 2 ? " " + cmds.join(" ¦ ").slice(0, 600) : ""));
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 

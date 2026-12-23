@@ -1047,11 +1047,18 @@ ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].s
 await page.evaluate(() => { const d = window.__wdevs.TESTSERIAL001, sh = d.sh.bind(d), now = Date.now.bind(Date); window.__asked = 0; window.__late = []; window.__skip = 0; Date.now = () => now() + window.__skip;
   d.sh = (c) => (/grep -m1 mWakefulness/.test(c) ? (window.__asked++, new Promise((r) => window.__late.push(() => sh(c).then(r)))) : sh(c)); });
 await page.waitForTimeout(2500); await page.waitForFunction(() => window.__wdevs.TESTSERIAL001._ask, null, { timeout: 9000 });      // (connecting asks once by itself)
-await page.evaluate(() => { window.__n = window.__asked; window.__skip = 60000; }); await page.waitForTimeout(9000);
+await page.evaluate(() => { window.__n = window.__asked; window.__skip = 60000; window.__direct["10.0.0.9:5555"] = "HANG"; }); await page.waitForTimeout(9000);
 ok(await page.evaluate(() => window.__asked === window.__n && !window.__wdevs.TESTSERIAL001.closed), "no answer for a minute: still connected, and not asked again and again");
 await page.evaluate(() => window.__late.splice(0).forEach((f) => f())); await page.waitForFunction(() => window.__asked > window.__n, null, { timeout: 9000 });
 await page.evaluate(() => { window.__skip = 60000 + 95000; });
 ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed || /ไม่ตอบสนอง ตัดการเชื่อมต่อเก่าแล้ว/.test(document.querySelector("#log").textContent), null, { timeout: 9000 }).then(() => true, () => false), "after a minute and a half without any answer the page lets go and calls it again");
+// silent, but a second call is answered: only that link hangs, so a new one is taken at once
+await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__old = window.__wdevs.TESTSERIAL001; });
+await page.waitForFunction(() => window.__wdevs.TESTSERIAL001 !== window.__old && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 25000 }).catch(() => {});
+await page.waitForTimeout(3000);
+await page.evaluate(() => { const d = window.__old = window.__wdevs.TESTSERIAL001, sh = d.sh.bind(d); d.sh = (c) => (/grep -m1 mWakefulness/.test(c) ? new Promise(() => {}) : sh(c)); });
+await page.waitForFunction(() => window.__old._ask, null, { timeout: 9000 }).catch(() => {}); await page.evaluate(() => { window.__skip += 25000; });
+ok(await page.waitForFunction(() => window.__old.closed && /สายเดิมค้าง · เครื่องยังอยู่/.test(document.querySelector("#log").textContent) && !window.__wdevs.TESTSERIAL001.closed && window.__wdevs.TESTSERIAL001 !== window.__old, null, { timeout: 15000 }).then(() => true, () => false), "only the link hangs: a new one is taken after 20 s, not after 90");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click()); await page.waitForTimeout(500);
 ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on the way to the cable page" + (await page.isHidden("#dlg") ? "" : " " + await page.textContent("#dlgText")));
 
@@ -1059,7 +1066,7 @@ ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on
 await page.evaluate(() => { const l = document.querySelector("#modeSw button[data-mode=wifi]"); l.click(); }); await page.waitForTimeout(500);
 if (!(await page.isHidden("#dlg"))) await page.click("#dlgOk");
 { const [f] = await Promise.all([page.waitForEvent("download"), page.click('#wifiApp button[data-act="logSave"]')]), t = readFileSync(await f.path(), "utf8");
-  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==\r\n.+ต่ออยู่ \d+ · หลุด \d+/.test(t) && /MAC ที่ใช้ [0-9A-F:]{17}/.test(t) && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
+  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /# .*หลุด · คนตัด: เว็บ \(สายค้าง\)/.test(t) && /# .*กลับมา · หลุดไป \d+ วิ/.test(t) && /เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==\r\n.+ต่ออยู่ \d+ · หลุด \d+/.test(t) && /MAC ที่ใช้ [0-9A-F:]{17}/.test(t) && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
   const kept = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open("idata-tools", 1); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").get("runLog"); g.onsuccess = () => { r((g.result || []).length); q.result.close(); }; }; }));
   ok((await kept()) > 5, "the log is kept on the computer, so closing the page does not lose it"); }
 

@@ -66,7 +66,7 @@ const HELP = {
    ===================================================================== */
 // The log is also kept on this computer for 3 days (IndexedDB, nothing is sent), so that one press gives a file to send.
 // E-mail addresses and Wi-Fi login names never get into it.
-const LOG_DAYS = 3, LOG_MAX = 8000;
+const LOG_DAYS = 3, LOG_MAX = 12000;
 let logNew = [];
 const logClean = (m) => String(m).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[อีเมล]").replace(/((?:ด้วยรหัส|ล็อกอิน Wi-Fi|: รหัส) )\S+/g, "$1***");
 async function logFlush() {
@@ -105,6 +105,8 @@ async function logFile() {
     `ตัวกลาง: เปิดอยู่ ${yes(wifi.up)} · รุ่นใหม่ ${yes(wifi.direct)} · ต่อพร้อมกันได้ ${yes(wifi.fast)} · รุ่นล่าสุด ${yes(wifi.calm)}`,
     "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", "== เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==", ...cmpRows, "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
 }
+/** details for the log file only, never shown on the page: how and when each wireless link broke and came back */
+const trace = (s, msg) => { logNew.push([Date.now(), "# " + (st.nameOf(s) || String(s).slice(-6)) + ": " + msg]); };
 function log(msg) {
   logNew.push([Date.now(), logClean(msg)]);
   const t = new Date().toLocaleTimeString("th-TH");
@@ -591,7 +593,10 @@ async function addDevice(d) {
     if (d.dropped) return;
     if (d.released) { dropDevice(d); return; }   // let go on purpose (cable mode), not a drop
     log("หลุดการเชื่อมต่อ: " + label(d));
-    if (d.via === "wifi") { wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
+    if (d.via === "wifi") {
+      const m = mon.monDevs().find((x) => x.s === d.serial), ago = (t) => (t ? Math.round((Date.now() - t) / 1000) + " วิก่อน" : "-");
+      trace(d.serial, `หลุด · คนตัด: ${d.endBy || "ตัวกลาง/เครื่อง"} · ตอบล่าสุด ${ago(d._okAt)} · คำถามค้าง ${ago(d._ask)} · จอ ${d.info.screenOn === undefined ? "-" : d.info.screenOn ? "เปิด" : "ปิด"} · คอมหลักเห็นว่า ${m ? (m.up ? "ต่ออยู่" : "หลุด") : "-"}`);
+      wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
       wfSay((wifi.direct ? "Wi-Fi สะดุด: " : "Wi-Fi หลุด: ") + label(d) + (wifi.direct ? " · กำลังต่อกลับให้เอง" : " · ไปเปิด Wireless debugging ที่เครื่องใหม่"), !wifi.direct); }
     // The page cannot tell a pulled cable from a device that switched USB debugging off (e.g. entering iLauncher)
     if (!d.rebooting && !d.unplugged && !(d.via === "wifi" && wifi.direct)) showHelp("DROPPED", label(d), true);
@@ -1112,16 +1117,30 @@ function pollAll() {
   if (document.hidden) return;
   for (const d of all()) {
     if (d.busy) continue;
-    if (d._ask) { if (Date.now() - d._ask > (d.via === "wifi" ? SILENT_MS.wifi : SILENT_MS.usb)) pollDrop(d); continue; }
+    if (d._ask) { const ms = Date.now() - d._ask; if (ms > (d.via === "wifi" ? SILENT_MS.wifi : SILENT_MS.usb)) pollDrop(d); else if (ms > SILENT_MS.usb && d.via === "wifi") pollProbe(d); continue; }
     d._ask = Date.now();
-    pollStatus(d).then((changed) => { d._fails = 0; if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; });
+    pollStatus(d).then((changed) => { const ms = Date.now() - d._ask; d._fails = 0; d._okAt = Date.now(); if (ms > 8000 && d.via === "wifi") trace(d.serial, "ตอบช้า " + Math.round(ms / 1000) + " วิ"); if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; });
   }
 }
+/* Silent for 20 s: is it the device or only this link? Call the device a second time. It answers = the old link hangs, so take a new one
+   now instead of waiting out the 90 s. It does not = leave the old one alone, it may still answer. (A 95W takes one computer at a time: not asked) */
+async function pollProbe(d) {
+  if (!wifi.direct || d._probe || /^95W/i.test(d.info.model || "") || Date.now() - (d._probeAt || 0) < 20000) return;
+  d._probe = true; const t0 = Date.now(), quiet = () => Math.round((Date.now() - d._ask) / 1000);
+  try {
+    const x = await adb.openDirect(d.addr, 8000), same = x.serial === d.serial; await x.close();
+    if (!d._ask || d.closed) return;
+    trace(d.serial, `สายเดิมเงียบ ${quiet()} วิ แต่โทรใหม่${same ? "ติด" : "เจอเครื่องอื่น"}ใน ${Date.now() - t0} ms`);
+    if (same) await pollDrop(d, "สายเดิมค้าง · เครื่องยังอยู่ ต่อสายใหม่ให้");
+  } catch (e) { if (d._ask && !d.closed) trace(d.serial, `สายเดิมเงียบ ${quiet()} วิ โทรใหม่ก็ไม่ติด (${e.message}, ${Date.now() - t0} ms)`); }
+  finally { d._probe = false; d._probeAt = Date.now(); }
+}
 // no answer at all = the link is dead (e.g. the device turned USB debugging off): drop it so it can reconnect
-async function pollDrop(d) {
+async function pollDrop(d, why) {
   if (d.closed || d._dropping) return;
   d._dropping = true;
-  log(`${label(d)} ไม่ตอบสนอง ตัดการเชื่อมต่อเก่าแล้ว เสียบใหม่หรือรอเครื่องกลับมา เว็บจะต่อให้เอง`);
+  d.endBy = why ? "เว็บ (สายค้าง)" : "เว็บ (เงียบครบเวลา)";
+  log(`${label(d)} ${why || "ไม่ตอบสนอง ตัดการเชื่อมต่อเก่าแล้ว เสียบใหม่หรือรอเครื่องกลับมา เว็บจะต่อให้เอง"}`);
   await d.close(); setTimeout(autoConnect, 3000);
 }
 
@@ -4219,12 +4238,14 @@ async function wifiOpen(s, a) {
     await Promise.race([add, limit, (async () => { while (!over && !devices.has(d.serial)) await sleep(200); })()]);
     wifi.why.delete(s); wifi.whyS.delete(s); wifi.ask.delete(s); wifi.soon.delete(s);
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
+    if (gone) trace(s, `กลับมา · หลุดไป ${Math.round((Date.now() - gone.at) / 1000)} วิ · โทรติดใน ${Date.now() - t0} ms`);
     if (gone && d.serial === s) dropWhy(d, gone.at).catch(() => {});
   } catch (e) {
     if (!d) wifi.fails.set(s, (wifi.fails.get(s) || 0) + 1);
     // it took the call but said nothing: probably still in a session that broke off. The bridge clears that with the next call, so call again now, once
     if (!d && wifi.clear && /TIMEOUT|UNPLUGGED/.test(e.message) && !wifi.again.has(s)) { wifi.again.add(s); wifi.tried.delete(a); } else wifi.again.delete(s);
     wifiWhy(s, e, Date.now() - t0);
+    if (gone) trace(s, `ต่อกลับไม่ได้ (${e.message}, ${Date.now() - t0} ms)`);
     if (d && devices.get(d.serial) !== d) { Promise.resolve(d.close()).catch(() => {}); }
     if (e.message !== "NEEDS_ALLOW") wifi.miss.set(s, Date.now());
     else { wifi.miss.clear(); if (!wifi.denied.has(s)) wfSay((st.nameOf(s) || s.slice(-6)) + ": ยังไม่ได้อนุญาตกุญแจกลาง · เสียบสายเพิ่มที่ปุ่ม ＋ เพิ่มเครื่อง 1 ครั้ง", true); wifi.denied.add(s); }

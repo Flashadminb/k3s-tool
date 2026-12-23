@@ -18,6 +18,7 @@ const svg = (t, a) => { const e = document.createElementNS(NS, t); for (const k 
 const SIGN = { appx: ["appx", "bad", "แอปแปลกปลอม"], job: ["down", "info dl", "กำลังลงแอป"], chg: ["bolt", "on", "กำลังชาร์จ"], low: ["low", "pick", "แบตใกล้หมด"], hot: ["hot", "bad", "เครื่องร้อน"], full: ["disk", "pick", "พื้นที่ใกล้เต็ม"], del: ["trash", "info", "กำลังลบไฟล์"], gone: ["nowifi", "bad", "หลุด"], truck: ["truck", "off", "อาจไปกับรถ"], flap: ["nowifi", "pick", "หลุดๆ ติดๆ"] };
 const icon = (k) => { const [id, c, t] = SIGN[k], s = svg("svg", { class: "wi " + c, role: "img", "aria-label": t }), h = svg("title", {}); h.textContent = t; s.append(h, svg("use", { href: "#w-" + id })); return s; };
 const STATE = { on: "ต่ออยู่", off: "เพิ่งดับ", bad: "หาย", unk: "ไม่รู้" };
+const PIN_H = 58;        // height of one of them, the gap included
 const PIN_MAX = 8;       // more problems than this turn with the rest (still sorted first), so the table always fits
 const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "เมื่อกี้" : m < 60 ? m + " นาที" : m < 1440 ? Math.floor(m / 60) + " ชม. " + (m % 60 ? m % 60 + " น." : "") : Math.floor(m / 1440) + " วัน"; };
 
@@ -89,6 +90,20 @@ function zoneList() {
   }) : [el("p", { class: "mu", text: query ? "ไม่พบเครื่องที่ค้นหาในโซนนี้" : "ตอนนี้ไม่มีเครื่องอยู่ตรงนี้" })])); box.scrollTop = was;
 }
 
+/** when it was lost: [the day, empty for today, the clock time] */
+function sinceText(t) {
+  const d = new Date(t), day = (x) => new Date(x).setHours(0, 0, 0, 0), ago = Math.round((day(Date.now()) - day(t)) / 864e5), c = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น.";
+  return [ago < 1 ? "" : ago === 1 ? "เมื่อวาน" : d.toLocaleDateString("th-TH", { day: "numeric", month: "short" }), c];
+}
+/** a row of "needs a look": what is wrong, where, and since when it cannot be reached */
+function needRow(r) {
+  const el = X.el, d = r.d, g = mood(r)[1], off = r.s === "bad" || r.s === "off", low = d.b != null && d.b < 15, k = r.i.includes("truck") ? "truck" : r.i.includes("gone") && r.i.includes("low") ? "low" : r.i[0] || "gone";
+  const tr = el("tr", { class: "wpin", onclick: () => (isToon() ? pick(d.s) : X.open(d.s)), title: isToon() ? "กดเพื่อซูมไปหา" : "กดเพื่อดูบนแผนที่" }, el("td", {}, el("div", { class: "wnd" }, el("span", { class: "ico" }, icon(k)),
+    el("div", { class: "ndn" }, el("b", { text: r.name }), el("small", { text: [r.name.startsWith(d.m || "-") ? d.s.slice(-6) : d.m, r.z ? "โซน " + r.z.n : "ไม่รู้โซน", r.ap].filter(Boolean).join(" · ") })),
+    el("div", { class: "why" }, el("b", { text: r.w, title: r.w }), el("small", { class: low ? "low" : "", text: d.b == null ? "ไม่รู้แบต" : (off ? "แบตก่อนหลุด " : "แบต ") + d.b + "%" })),
+    off && d.t ? el("div", { class: "when", title: "เชื่อมต่อไม่ได้ตั้งแต่ " + sinceText(d.t).join(" ") }, el("small", { text: ("หลุดตั้งแต่ " + sinceText(d.t)[0]).trim() }), el("b", { text: sinceText(d.t)[1] }), el("em", { text: r.t === "เมื่อกี้" ? r.t : r.t.trim().replace(/ น\.$/, " นาที") + "แล้ว" })) : el("div", { class: "when ok" }, el("b", { text: r.s === "on" ? "ยังต่ออยู่" : "-" })))));
+  tr.dataset.s = d.s; tr.dataset.g = g; tr.classList.toggle("sel", isToon() && sel.has(d.s)); return tr;
+}
 function pages() { const l = shown().filter((r) => !r.pin); return Math.max(1, Math.ceil(l.length / size)); }
 function trOf(r) {
   const el = X.el, b = r.d.b;
@@ -107,14 +122,15 @@ const cols = () => X.el("colgroup", {}, ...(isToon() ? (wide() ? [25, 18, 9, 31,
 const room = () => { if (big) return Math.max(300, innerHeight - $("wCen").getBoundingClientRect().top - 14); const t = $("wCen").getBoundingClientRect().top + scrollY; return Math.max(380, innerHeight - t - 16); };
 function tables() {
   document.body.classList.toggle("wall-zone", !!focus); $("wZoneB").hidden = !focus; if (focus) { $("wZone").style.maxHeight = Math.max(260, room() - 80) + "px"; zoneList(); return; }
-  const el = X.el, all = shown(), pin = all.filter((r) => r.pin), rest = all.filter((r) => !r.pin), toon = isToon();
+  const el = X.el, all = shown(), pin = all.filter((r) => r.pin), need = all.filter((r) => r.rank).length, rest = all.filter((r) => !r.pin), toon = isToon();
   // as many rows as the screen holds, so a screen on the wall never needs scrolling
-  size = toon ? Math.max($("wNow").hidden ? 6 : 3, Math.min(30, Math.floor((room() - 26 - 46 - ($("wNow").hidden ? 0 : $("wNow").offsetHeight + 12) - (pin.length ? 30 + 28 + pin.length * 41.5 : 28)) / 41.5))) : Math.max(6, Math.min(16, Math.floor((innerHeight - 456 - pin.length * 43) / 43)));
+  size = toon ? Math.max($("wNow").hidden ? (pin.length > 5 ? 4 : 6) : 3, Math.min(30, Math.floor((room() - 26 - 46 - ($("wNow").hidden ? 0 : $("wNow").offsetHeight + 12) - (pin.length ? 30 + 28 + pin.length * PIN_H : 28)) / 41.5))) : Math.max(6, Math.min(16, Math.floor((innerHeight - 456 - pin.length * PIN_H) / 43)));
   page %= pages();
   $("wNeed").hidden = !pin.length;
   const head = el("tr", {}, ...(toon ? ["เครื่อง", "โซน / AP", "แบต", "เกิดอะไรขึ้น", ...(wide() ? ["นานแค่ไหน"] : [])] : ["เครื่อง", "สถานะ", "แบต", "ที่อยู่", "สัญลักษณ์", "เกิดอะไรขึ้น", "นานแค่ไหน"]).map((t) => el("th", { text: t })));
-  $("wT1").replaceChildren(cols(), pin.length || !toon ? head : "", ...pin.map(trOf));
-  $("wT2").replaceChildren(cols(), toon && !pin.length ? head : "", ...rest.slice(page * size, page * size + size).map(trOf));
+  $("wNeedN").textContent = pin.length < need ? `${pin.length} จาก ${need}` : String(need);
+  $("wT1").replaceChildren(...pin.map(needRow));
+  $("wT2").replaceChildren(cols(), head, ...rest.slice(page * size, page * size + size).map(trOf));
   $("wAll").textContent = query ? "ค้นเจอ" : "ทุกเครื่อง"; $("wNone").hidden = !!all.length;
   $("wPg").textContent = toon ? (pages() > 1 ? `หน้า ${page + 1}/${pages()} ›` : all.length + " เครื่อง") : pages() > 1 ? `หน้า ${page + 1} จาก ${pages()} · หมุนเองทุก 8 วินาที เอาเมาส์วางเพื่อหยุด` : rest.length + " เครื่อง";
 }

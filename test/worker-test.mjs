@@ -547,6 +547,8 @@ try {
   const both = await page.evaluate(() => ["BULK5", "BULK6"].map((s) => document.querySelector(`#wToon .nm[data-s="${s}"] i`).textContent));
   ok(both[0].includes("กำลังชาร์จ · หลุดๆ ติดๆ") && !both[1].includes("หลุด"), "charging and dropping show together; steady for 21 minutes = no longer dizzy " + both);
   ok(tn.pin === "M2,M3" && !/null|undefined|NaN/.test(tn.all), "problems stay pinned beside it");
+  const when = await page.evaluate(() => [...document.querySelectorAll("#wT1 tr[data-s]")].map((x) => x.dataset.s + ":" + (x.querySelector(".when") || {}).textContent + ":" + (x.querySelector(".wnd").scrollWidth <= x.querySelector(".wnd").clientWidth)));
+  ok(when.some((t) => /^M3:หลุดตั้งแต่.*\d\d:\d\d น\.12 นาทีแล้ว:true$/.test(t)) && when.some((t) => /^M1:ยังต่ออยู่:true$/.test(t)), "what needs a look says since what time it is lost and for how long " + when);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-toon.png", timeout: 60000 });
   await page.evaluate(() => document.querySelector('#wT1 tr[data-s="M2"]').click());
   ok(await page.evaluate(() => document.getElementById("wNow").textContent.includes("น่าจะแบตหมด") && document.getElementById("wClr").textContent.includes("1 เครื่อง") && localStorage.getItem("wallSel") === "M2" && document.body.classList.contains("mode-wall")), "a click looks closer at one device and stays on this page");

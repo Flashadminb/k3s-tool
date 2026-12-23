@@ -123,8 +123,8 @@ ok(await until(() => D("S2").tr.length === 0), "and sent only once");
 // adb still lists it but it does not answer any more (battery pulled)
 phones.get("10.0.0.3:41000").dead = true;
 await new Promise((r) => setTimeout(r, 400));      // a reading that was already on its way still succeeds and starts the count again
-mon.links.forEach((l) => { if (l.s === "S3") { l.fails = 2; l.failAt = Date.now(); } });
-ok(await until(() => D("S3").up === 0, 16000), "a device that stops answering counts as gone although adb still lists it");
+const two = () => mon.links.forEach((l) => { if (l.s === "S3" && l.fails < 2) { l.fails = 2; l.failAt = Date.now(); } });      // again and again: on a busy computer that last reading can come later
+ok(await until(() => { two(); return D("S3").up === 0; }, 16000), "a device that stops answering counts as gone although adb still lists it");
 // adb stops: nobody is reported lost, the watcher waits and carries on
 const n1 = got.length; await new Promise((r) => { fake.close(r); socks.forEach((s) => s.destroy()); });
 await new Promise((r) => setTimeout(r, 500));

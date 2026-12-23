@@ -476,6 +476,11 @@ try {
   ok(mt.includes("ย้าย 21AP9 → 21AP14") && mt.includes("เริ่มชาร์จ") && mt.includes("com.new.game") && (await page.$$("#monDev .mmap polyline")).length === 1, "timeline with access point names, new app and today's way");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-mon.png" });
   if (process.env.SHOT) await page.locator("#monPane").screenshot({ path: process.env.SHOT + "-monfull.png" });
+  // it takes the call, but nothing was read from it for 20 minutes: not simply "connected"
+  { let who = ""; const old = async (r) => { const q = await r.fetch(), j = await q.json(), d = (j.devs || []).find((x) => x.up && x.st === "ok" && x.at); if (d) { who = d.s; d.at = j.now - 20 * 60000; } await r.fulfill({ response: q, json: j }); };
+    const on = (u) => u.pathname === "/api/mon"; await page.route(on, old); await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click()); await page.evaluate(() => document.querySelector("#modeSw button[data-mode=trk]").click());
+    ok(await page.waitForFunction(() => /เจอแต่ไม่ตอบ/.test(document.querySelector("#monPane").textContent) && /อ่านค่าไม่ได้มา 20 นาที/.test(document.querySelector("#monPane").textContent), null, { timeout: 8000 }).then(() => true, () => false), "a device that takes the call but gives no reading is not shown as connected (" + who + ")");
+    await page.unroute(on); await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click()); await page.evaluate(() => document.querySelector("#modeSw button[data-mode=trk]").click()); await page.waitForTimeout(400); }
   ok(!(await page.$("#monPane #monCfg")) && !(await page.isVisible("#monCfg")), "no settings left in the history tab");
   await page.click("#modeSw button[data-mode=set]");
   if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.SHOT + "-set.png" }); }

@@ -3,8 +3,9 @@
 export const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export const hasWebUsb = () => true;
 export class Device {
-  constructor(serial) { this.serial = serial; this.info = {}; this.closed = false; this.disconnected = new Promise((r) => (this._bye = r)).then(() => { this.closed = true; }); }
-  async sh(cmd) { if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via && !/mWakefulness/.test(cmd)) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
+  constructor(serial) { this.serial = serial; this.used = Date.now(); this.info = {}; this.closed = false; this.disconnected = new Promise((r) => (this._bye = r)).then(() => { this.closed = true; }); }
+  async rest() { if (!this._again || this.closed || this.resting) return false; this.resting = true; window.__rests = (window.__rests || 0) + 1; return true; }
+  async sh(cmd) { this.used = Date.now(); if (this.resting) { window.__wakes = (window.__wakes || 0) + 1; this.resting = false; if (!(window.__direct || {})[this.addr]) { this._bye(); throw new Error("UNPLUGGED"); } } if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via && !/mWakefulness/.test(cmd)) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
   async stop() { this.stopped = true; window.__stops = (window.__stops || 0) + 1; }
   async shStream(cmd, onLine) {
     const r = await this.sh(cmd);
@@ -64,5 +65,5 @@ export async function keepAwake(dev, on) { window.__awake = on ? 1 : 0; return o
 
 // the bridge that goes straight to the devices: window.__hub = { mon, key }; window.__direct["ip:port"] = serial, or "DENY"
 export async function bridgeHello(give) { const h = window.__hub; if (h === "late") return undefined; if (!h) return null; if (h.mon && (give || !h.key)) { h.key = true; h.given = (h.given || 0) + 1; } return { v: 2, ...h }; }
-export async function openDirect(addr) { let s = (window.__direct || {})[addr]; if (/^HELD:/.test(s || "")) { if (!window.__forced) throw new Error("TIMEOUT"); s = s.slice(5); } if (s === "HANG") return new Promise((r, bad) => setTimeout(() => bad(new Error("TIMEOUT")), 12000)); if (!s) throw new Error("NO_BRIDGE"); if (s === "DENY") throw new Error("NEEDS_ALLOW"); const d = await openWifi(addr); d.serial = s; window.__wdevs[s] = d; return d; }
+export async function openDirect(addr) { let s = (window.__direct || {})[addr]; if (/^HELD:/.test(s || "")) { if (!window.__forced) throw new Error("TIMEOUT"); s = s.slice(5); } if (s === "HANG") return new Promise((r, bad) => setTimeout(() => bad(new Error("TIMEOUT")), 12000)); if (!s) throw new Error("NO_BRIDGE"); if (s === "DENY") throw new Error("NEEDS_ALLOW"); const d = await openWifi(addr); d.serial = s; d._again = true; window.__wdevs[s] = d; return d; }
 export async function wifiPortOpen(dev) { return !!(window.__wopen || {})[dev.serial]; }

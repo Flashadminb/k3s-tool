@@ -8,7 +8,7 @@ const cutAt = last.search(/^ok\(errors\.length === 0/m), tail = last.slice(cutAt
 const at = (t) => { const i = secs.findIndex((s) => s.startsWith('console.log("' + t)); if (i < 0) throw new Error("no section: " + t); return i; };
 const SETUP = ["first visit", "connect + counts", "delete all on a fresh device", "second device + group"];
 // first section of part 2, 3, ... and what it needs from earlier sections besides SETUP
-const CUTS = [["wallpaper to the group"], ["Wi-Fi\")"], ["repair: apps", "screen off: wake", "Flash Kit check", "apps", "field lock", "settings", "Wi-Fi\")"], ["mobile width", "Flash Kit check"]];
+const CUTS = [["wallpaper to the group"], ["Wi-Fi\")"], ["repair: apps", "screen off: wake", "Flash Kit check", "apps", "field lock", "settings", "Wi-Fi\")"], ["mobile width", "Flash Kit check"], ["Wireless: a 95W"]];
 const from = CUTS.map((c) => at(c[0]));
 const parts = [0, ...from].map((a, i) => {
   const own = secs.map((_, k) => k).slice(a, from[i] ?? secs.length), need = i ? [...SETUP, ...CUTS[i - 1].slice(1)].map(at) : [];

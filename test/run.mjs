@@ -1075,6 +1075,36 @@ if (!(await page.isHidden("#dlg"))) await page.click("#dlgOk");
   const kept = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open("idata-tools", 1); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").get("runLog"); g.onsuccess = () => { r((g.result || []).length); q.result.close(); }; }; }));
   ok((await kept()) > 5, "the log is kept on the computer, so closing the page does not lose it"); }
 
+console.log("Wireless: a 95W is let go when idle, devices are asked in turns, the background is noted");
+await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
+  const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.TESTSERIAL001 = { ...r.TESTSERIAL001, wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r));
+  document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
+await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }).catch(() => {}); await page.waitForTimeout(3000);
+await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click());
+const row95 = (t) => page.waitForFunction((t) => [...document.querySelectorAll("#wfTb tr")].some((x) => x.textContent.includes("TESTSERIAL001") && x.textContent.includes(t)), t, { timeout: 6000 }).then(() => true, () => false);
+// a 95W serves one computer at a time: with the main computer at work it is let go when idle, stays on the page, and any command calls it again
+const mon1 = (o, d) => page.evaluate(([o, d]) => window.__setMon({ now: Date.now(), silent: false, jobs: [], ...o, devs: [{ s: "TESTSERIAL001", m: "95W Series", up: 1, st: "ok", at: Date.now(), t: Date.now(), ip: "10.0.0.9:5555", ...d }] }), [o, d]);
+const rest1 = () => page.waitForFunction(() => window.__wdevs.TESTSERIAL001.resting, null, { timeout: 9000 }).then(() => true, () => false);
+await page.evaluate(() => { localStorage.setItem("k3s-tool:restAfter", "1000"); window.__wdevs.TESTSERIAL001.info.model = "95W Series"; });
+await page.waitForTimeout(6500); ok(await page.evaluate(() => !window.__wdevs.TESTSERIAL001.resting), "95W, no main computer: the page keeps the link");
+await mon1({}, {}); ok(await rest1() && await row95("พักสายให้คอมหลัก", ""), "95W, main computer at work: let go when idle, still listed as ready");
+await page.evaluate(() => window.__wdevs.TESTSERIAL001.sh("echo hi")); ok(await page.evaluate(() => window.__wakes === 1 && !window.__wdevs.TESTSERIAL001.closed), "a command calls it again by itself");
+await rest1(); await mon1({ silent: true }, {});
+ok(await page.waitForFunction(() => !window.__wdevs.TESTSERIAL001.resting && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer went silent: the page takes the device back");
+await mon1({}, {}); await rest1(); await page.evaluate(() => { window.__dir = window.__direct["10.0.0.9:5555"]; delete window.__direct["10.0.0.9:5555"]; const n = Date.now; window.__now = n; Date.now = () => n() + 200000; }); await mon1({}, { up: 0, st: "lost" });
+ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer lost it and the page does not reach it either: no longer shown as ready");
+// not reached from here: "the main computer still sees it" only while that computer is really reporting
+await page.evaluate(() => { const n = window.__now; Date.now = () => n() + 200000 + 95000; }); await mon1({}, {}); ok(await row95("คอมหลักยังเห็นเครื่อง", ""), "lost here, seen by the main computer: says so");
+await mon1({ silent: true }, {}); ok(await row95("Wi-Fi หลุด ·", ""), "the main computer is off: its old report is not believed");
+await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = window.__dir; window.__setMon(null); [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")).querySelector(".wftry").click(); }); await page.waitForFunction(() => !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }).catch(() => {});
+await page.evaluate(() => { localStorage.removeItem("k3s-tool:restAfter"); window.__wdevs.TESTSERIAL001.info.model = "K3S"; }); await page.waitForTimeout(2500);
+// the page was in the background: noted in the log file, and the devices are asked a few at a time afterwards
+await page.evaluate(() => { const set = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
+  const mk = (i) => { const d = Object.assign(Object.create(window.__wdevs.TESTSERIAL001), { serial: "FAKE" + i, via: "wifi", closed: false, busy: null, resting: false, _ask: 0, _okAt: 1, _todo: 0, info: { model: "K3S" } }); d.sh = () => { window.__live = (window.__live || 0) + 1; window.__most = Math.max(window.__most || 0, window.__live); window.__done = (window.__done || new Set()).add(i); return new Promise((r) => setTimeout(() => { window.__live--; r({ out: "mWakefulness=Asleep\n level: 50\n", err: "", code: 0 }); }, 700)); }; return d; };
+  set(true); window.__devs(Array.from({ length: 12 }, (_, i) => mk(i))); setTimeout(() => set(false), 1200); });
+ok(await page.waitForFunction(() => window.__done && window.__done.size === 12, null, { timeout: 20000 }).then(() => page.evaluate(() => window.__most <= 4), () => false), "12 devices due at the same moment: all asked, never more than 4 at once (" + await page.evaluate(() => window.__most) + ")");
+await page.evaluate(() => window.__devs(null)); ok(/# หน้าเว็บถูกพับ[^]*# กลับมาเปิดหน้าเว็บ · พับไป 1 วิ/.test(await page.evaluate(() => window.__logFile())), "the log file says when the page was in the background");
+
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });
 console.log(`\n${pass} passed, ${fail} failed · screenshot ${join(ROOT, "page.png")}`);

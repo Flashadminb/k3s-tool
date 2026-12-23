@@ -83,7 +83,11 @@ async function logFlush() {
   } catch (e) { logNew = [...add, ...logNew].slice(-LOG_MAX); }      // could not be written: still in the file as long as the page is open
 }
 setInterval(logFlush, 5000);
-document.addEventListener("visibilitychange", () => { if (document.hidden) logFlush(); });
+let hidAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hidAt = Date.now(); note("หน้าเว็บถูกพับ/อยู่หลังแท็บอื่น"); logFlush(); }
+  else if (hidAt) { note("กลับมาเปิดหน้าเว็บ · พับไป " + Math.round((Date.now() - hidAt) / 1000) + " วิ"); hidAt = 0; }
+});
 /** everything needed to look into a problem, as one text file: this page, every device, why links broke, the log of 3 days */
 async function logFile() {
   await logFlush();
@@ -106,6 +110,7 @@ async function logFile() {
     "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", "== เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==", ...cmpRows, "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
 }
 /** details for the log file only, never shown on the page: how and when each wireless link broke and came back */
+const note = (msg) => { logNew.push([Date.now(), "# " + msg]); };
 const trace = (s, msg) => { logNew.push([Date.now(), "# " + (st.nameOf(s) || String(s).slice(-6)) + ": " + msg]); };
 function log(msg) {
   logNew.push([Date.now(), logClean(msg)]);
@@ -566,7 +571,7 @@ async function wifiLocate(serials) {
   trkUi.pick = new Set(known); trkUi.serial = ""; trkUi.zone = top[0]; trkUi.apHot = ""; trkUi.q = ""; trkUi.matches = null; trkUi.route = false; syncRouteChip(); $("tQ").value = ""; trkRender();
 }
 setInterval(() => {
-  const reg = st.registry(), ds = wifiDevs().filter((d) => !d.busy && (d.info.screenOn !== false || Date.now() - ((reg[d.serial] || {}).apAt || 0) > 600000));      // asleep: seldom, see askGap
+  const reg = st.registry(), ds = wifiDevs().filter((d) => !d.busy && !d.resting && !restable(d) && (d.info.screenOn !== false || Date.now() - ((reg[d.serial] || {}).apAt || 0) > 600000));      // asleep: seldom, see askGap
   if (ds.length && !document.hidden) wifiReadAps(ds, true);
 }, 60000);
 /* A wireless device back after a short break is the same device: what was read before is kept, not read again. Reading it all (over 20
@@ -624,8 +629,8 @@ async function addDevice(d) {
     log("หลุดการเชื่อมต่อ: " + label(d));
     if (d.via === "wifi") {
       keepInfo(d);
-      const m = mon.monDevs().find((x) => x.s === d.serial), ago = (t) => (t ? Math.round((Date.now() - t) / 1000) + " วิก่อน" : "-");
-      trace(d.serial, `หลุด · คนตัด: ${d.endBy || "ตัวกลาง/เครื่อง"} · ตอบล่าสุด ${ago(d._okAt)} · คำถามค้าง ${ago(d._ask)} · จอ ${d.info.screenOn === undefined ? "-" : d.info.screenOn ? "เปิด" : "ปิด"} · คอมหลักเห็นว่า ${m ? (m.up ? "ต่ออยู่" : "หลุด") : "-"}`);
+      const m = mon.seesNow(d.serial), ago = (t) => (t ? Math.round((Date.now() - t) / 1000) + " วิก่อน" : "-");
+      trace(d.serial, `หลุด · คนตัด: ${d.endBy || "ตัวกลาง/เครื่อง"} · ตอบล่าสุด ${ago(d._okAt)} · คำถามค้าง ${ago(d._ask)} · จอ ${d.info.screenOn === undefined ? "-" : d.info.screenOn ? "เปิด" : "ปิด"} · คอมหลักเห็นว่า ${m === null ? "- (คอมหลักเงียบหรือไม่รู้จัก)" : m ? "ต่ออยู่" : "หลุด"}`);
       wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
       wfSay((wifi.direct ? "Wi-Fi สะดุด: " : "Wi-Fi หลุด: ") + label(d) + (wifi.direct ? " · กำลังต่อกลับให้เอง" : " · ไปเปิด Wireless debugging ที่เครื่องใหม่"), !wifi.direct); }
     // The page cannot tell a pulled cable from a device that switched USB debugging off (e.g. entering iLauncher)
@@ -1139,12 +1144,38 @@ const SILENT_MS = { usb: 20000, wifi: 90000 };
 const askGap = (d) => (d.via === "wifi" ? st.load("askGap", [30000, 120000])[d.info.screenOn === false ? 1 : 0] : 0);
 function pollAll() {
   if (document.hidden) return;
-  for (const d of all()) {
-    if (d.busy) continue;
+  // Wi-Fi devices take turns, the longest unasked first: after the page was in the background all are due, and asking all at the same moment
+  // broke several links at once (log of 2026-12-24). One that has not answered for 8 s no longer holds a place
+  let room = ASK_LANES - all().filter((d) => d.via === "wifi" && d._ask && Date.now() - d._ask < 8000).length, more = false;
+  for (const d of all().sort((a, b) => (a._okAt || 0) - (b._okAt || 0))) {
+    if (d.busy || d.resting) continue;
     if (d._ask) { const ms = Date.now() - d._ask; if (ms > (d.via === "wifi" ? SILENT_MS.wifi : SILENT_MS.usb)) pollDrop(d); else if (ms > SILENT_MS.usb && d.via === "wifi") pollProbe(d); continue; }
-    if (Date.now() - (d._okAt || 0) < askGap(d)) continue;
+    if (Date.now() - (d._okAt || 0) < askGap(d) || restable(d)) continue;
+    if (d.via === "wifi" && room-- <= 0) { more = true; continue; }
     d._ask = Date.now();
-    pollStatus(d).then((changed) => { const ms = Date.now() - d._ask; d._fails = 0; d._okAt = Date.now(); if (ms > 8000 && d.via === "wifi") trace(d.serial, "ตอบช้า " + Math.round(ms / 1000) + " วิ"); if (d.via === "wifi" && d._todo && !d._full && !d.busy && (d.info.screenOn ? Date.now() - d._todo > 60000 : Date.now() - d._todo > TODO_MS)) readDetails(d).then(renderAll, () => {}); if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; });
+    pollStatus(d).then((changed) => { const ms = Date.now() - d._ask; d._fails = 0; d._okAt = Date.now(); if (ms > 8000 && d.via === "wifi") trace(d.serial, "ตอบช้า " + Math.round(ms / 1000) + " วิ"); if (d.via === "wifi" && d._todo && !d._full && !d.busy && (d.info.screenOn ? Date.now() - d._todo > 60000 : Date.now() - d._todo > TODO_MS)) readDetails(d).then(renderAll, () => {}); if (changed) renderDevices(); }, () => { d._fails = (d._fails || 0) + 1; if (!d.closed && d._fails >= 2) pollDrop(d); }).finally(() => { d._ask = 0; if (pollMore) pollSoon(); });
+  }
+  pollMore = more;
+}
+const ASK_LANES = 4;
+let pollTm = 0, pollMore = false;
+const pollSoon = () => { clearTimeout(pollTm); pollTm = setTimeout(pollAll, 1000); };
+/* A 95W serves one computer at a time: while this page holds it, the main computer reads nothing and calls it lost. So it is let go when nobody
+   uses it here for a minute (no job, not picked, its card not open) and the main computer is there to watch it. It stays on the page, and the
+   next command calls it again by itself (Device.rest / _use in adb.js) */
+const REST_MS = 60000, REST_CHECK = 10 * 60000;
+const restable = (d) => d.via === "wifi" && wifi.direct && !!d._again && /^95W/i.test(d.info.model || "") && !d.busy && !wifi.add.run.size && mon.watches(d.serial)
+  && (document.hidden || !(wifi.pop === d.serial || wifi.sel.has(d.serial)));
+async function restAll() {
+  for (const d of wifiDevs()) {
+    if (d.via !== "wifi" || d.busy) continue;
+    if (!d.resting) {
+      if (restable(d) && !d._ask && Date.now() - d.used > st.load("restAfter", REST_MS) && await d.rest()) { trace(d.serial, "พักสายให้คอมหลัก"); wifiDraw(); }
+      continue;
+    }
+    // resting: the main computer answers for it. It went silent, or says the device is gone: look for ourselves, not reached = lost
+    const there = mon.watches(d.serial), now = Date.now();
+    if (!there || (mon.seesNow(d.serial) === false && now - d.used > 3 * 60000 && now - (d._restCheck || 0) > REST_CHECK)) { if (there) d._restCheck = now; trace(d.serial, !there ? "คอมหลักเงียบ · ต่อสายเอง" : "คอมหลักว่าหลุด · ลองต่อเอง"); d.sh("echo 1").then(() => wifiDraw(), () => {}); }
   }
 }
 /* Silent for 20 s: is it the device or only this link? Call the device a second time. It answers = the old link hangs, so take a new one
@@ -4485,7 +4516,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw(); else $("wfLostN").textContent = wifiAllRows().filter((x) => x.k === "lost").length || "";
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -4508,7 +4539,7 @@ function wifiDraw(force) {
       line ? el("div", { class: "st", text: line }) : null,
       wfBadges(d),
       k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null,
-      el("div", { class: "wfic" }, d.via === "wifi" ? el("span", { class: "wfb", text: "📶", title: "ต่อผ่าน Wi-Fi " + d.addr }) : el("span", { class: "wfb", text: "🔌", title: "ตอนนี้เสียบสายอยู่ · ยังอยู่ในระบบไร้สาย" }),
+      el("div", { class: "wfic" }, d.via === "wifi" ? el("span", { class: "wfb", text: d.resting ? "💤" : "📶", title: d.resting ? "พร้อมใช้ · พักสายให้คอมหลักดูอยู่ สั่งงานได้เลย เว็บจะต่อให้เอง" : "ต่อผ่าน Wi-Fi " + d.addr }) : el("span", { class: "wfb", text: "🔌", title: "ตอนนี้เสียบสายอยู่ · ยังอยู่ในระบบไร้สาย" }),
         el("button", { class: "wfb map", text: "🗺", title: "หาตำแหน่งเครื่องนี้ในแผนที่ Tracker", onclick: (e) => { e.stopPropagation(); wifiLocate([d.serial]); } })));
   });
   for (const x of others) {
@@ -4607,13 +4638,13 @@ function wfPlaceNodes(L) {
 /** every device this hub knows, with how it is connected now: Wi-Fi up / USB / Wi-Fi lost / not connected */
 function wfStateOf(r) {
   const d = devices.get(r.serial);
-  if (d && !d.closed) return d.via === "wifi" ? ["wifi", "Wi-Fi ต่ออยู่"] : ["usb", wifi.addrs.has(r.serial) ? "เสียบสายอยู่ · อยู่ในระบบไร้สาย" : "USB ต่ออยู่"];
+  if (d && !d.closed) return d.via === "wifi" ? ["wifi", d.resting ? "พร้อมใช้ · พักสายให้คอมหลัก" : "Wi-Fi ต่ออยู่"] : ["usb", wifi.addrs.has(r.serial) ? "เสียบสายอยู่ · อยู่ในระบบไร้สาย" : "USB ต่ออยู่"];
   if (wifi.released.has(r.serial)) return ["off", "พักโหมด Wi-Fi (ใช้สาย USB)"];
   if (wifiOut(r)) return ["off", "เอาออกแล้ว"];
   if (wifi.ask.has(r.serial)) return ["found", "กำลังลองต่อ ..."];
   const l = wifi.lost.get(r.serial);
   if (l && wifi.direct && Date.now() - l.at < BLIP_MS) return ["found", "สะดุด · กำลังต่อกลับ ..."];
-  if (l && wifi.direct && mon.monDevs().some((x) => x.s === r.serial && x.up)) return ["found", "คอมนี้ต่อไม่ติด · คอมหลักยังเห็นเครื่อง"];
+  if (l && wifi.direct && mon.seesNow(r.serial)) return ["found", "คอมนี้ต่อไม่ติด · คอมหลักยังเห็นเครื่อง"];
   if (l) return ["lost", "Wi-Fi หลุด · " + fmtTime(l.at)];
   // added with the cable a moment ago, not reached over the air yet: that is not "dropped"
   if (wifi.up && wifi.addrs.has(r.serial) && Date.now() - Math.max(r.wifiAddrAt || 0, r.viaAt || 0) < 120000) return ["found", "กำลังต่อไร้สาย ..."];
@@ -4880,7 +4911,7 @@ function monBtn(serial) {
   return mon.monDevs().some((d) => d.s === serial) ? el("button", { class: "mini", text: "🕒 ประวัติ", title: "ดูว่าเครื่องนี้ไปไหนมา ชาร์จ / หลุดเมื่อไหร่", onclick: async (e) => { e.stopPropagation(); if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); mon.pick(serial); } }) : null;
 }
 function trkInit() {
-  mon.initMonitor({ dropNotes: () => st.load("dropWhy", []), linked: (s) => { const d = devices.get(s); return !!d && !d.closed; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
+  mon.initMonitor({ dropNotes: () => st.load("dropWhy", []), linked: (s) => { const d = devices.get(s); return !!d && !d.closed && !d.resting; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
     openPane: async () => { if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); },
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
   wall.initWall({ el, files: (s) => filesOf.get(s) || (devices.get(s) && devices.get(s).info.storage) || null, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },
@@ -5954,6 +5985,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (auto.every) scheduleAuto(); else renderAuto();
   setInterval(autoTick, 30000);
   setInterval(pollAll, 15000);
+  setInterval(restAll, 5000);
   window.addEventListener("beforeunload", (e) => { if (auto.every && all().length) { e.preventDefault(); e.returnValue = ""; } });
 
   loadStdForm(); loadBannedText(); loadFlashForm(); renderWifiSaved(); renderPortal();

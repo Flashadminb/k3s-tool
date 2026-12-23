@@ -97,6 +97,17 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   ok(x.two === "K3SREAL01" && x.still === "K3SREAL01", "two connections to one device at the same time do not disturb each other");
   ok(x.deny === "NEEDS_ALLOW" && A.log.asked + B.log.asked === 0, "a device without the shared key: NEEDS_ALLOW, and nothing pops up on it (" + x.deny + ")");
   ok(!!x.gone && x.gone !== "NEEDS_ALLOW", "a device that is away gives an error soon (" + x.gone + ")");
+  // a link put down for another computer: a device that serves one at a time is free then, and the next command calls it again by itself
+  let sn = "K3SREAL09"; const R = fakeAdbd({ solo: true, trust: [mine.publicKey], shell: (c) => c.includes("ro.serialno") ? sn + "\n" : "hi\n" }), pr = await listen(R.srv);
+  await page.evaluate(async (a) => { window.r = await adb.openDirect(a); window.rGone = false; r.disconnected.then(() => { rGone = true; }); }, "127.0.0.1:" + pr);
+  const r1 = await page.evaluate(async () => { const busy = r.sh("x"), no = await r.rest(); await busy; const yes = await r.rest(); await new Promise((f) => setTimeout(f, 400)); return { no, yes, closed: r.closed, gone: rGone }; });
+  ok(r1.no === false && r1.yes === true && !r1.closed && !r1.gone && R.log.live.size === 0, "rest: not while a command runs; afterwards the device is free and still on the page " + JSON.stringify(r1));
+  const r2 = await page.evaluate(async () => (await Promise.all([r.sh("a"), r.sh("b"), r.sh("c")])).map((v) => v.out.trim()).join());
+  ok(r2 === "hi,hi,hi" && R.log.live.size === 1, "three commands at once wake it with one call (" + r2 + ", " + R.log.live.size + ")");
+  await page.evaluate(() => r.rest()); sn = "SOMEBODYELSE"; const nCmd = R.log.cmds.length;
+  const r3 = await page.evaluate(async () => { const e = await r.sh("rm important").then(() => "ran", (x) => x.message); await new Promise((f) => setTimeout(f, 300)); return { e, closed: r.closed, gone: rGone }; });
+  ok(r3.e === "UNPLUGGED" && r3.closed && r3.gone && !R.log.cmds.slice(nCmd).some((c) => c.includes("rm important")), "the address belongs to another device by now: the command is not sent to it, the old one counts as gone " + JSON.stringify(r3));
+  R.srv.close();
   // a command cut off by a breaking link must end soon, not hang for ever
   const Q = fakeAdbd({ trust: [mine.publicKey], silent: /^tcpip:|cut-off/, shell: (c) => c.includes("ro.serialno") ? "K3SREAL02\n" : c.includes("addr show wlan0") ? "inet 10.0.0.9/24\n" : c.includes("/proc/net/tcp") ? "  sl  local_address rem_address   st\n   0: 00000000:15B3 00000000:0000 0A 0\n   1: 9578150A:15B3 4D78150A:C001 01 0\n   2: 9578150A:9999 0100007F:C001 01 0\n   0: 0000000000000000FFFF00009578150A:15B3 0000000000000000FFFF00005878150A:C2 01\n   3: 0000000000000000FFFF00009578150A:15B3 0000000000000000FFFF00005878150A:C200 01 0\n" : "" }), pq = await listen(Q.srv);
   const z = await page.evaluate(async (a) => {

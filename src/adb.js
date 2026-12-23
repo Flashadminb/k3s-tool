@@ -45,15 +45,45 @@ export const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 /** One connected Android device. Errors thrown with HELP codes are mapped to guides in app.js */
 export class Device {
   constructor(adb, serial) {
-    this.adb = adb;
     this.serial = serial;
+    this.resting = false;   // the link is put down for now (see rest); the next command calls the device again
+    this.used = Date.now(); this._n = 0;
     this.info = {};       // filled by app: model, profile, storage...
     this.closed = false;
     this.stopped = false;   // set by stop(): every further command of the current job fails at once
     this._procs = new Set();
     this._waits = new Set();
     // a link that breaks (cable, Wi-Fi, the device restarting its adb) ends in an error here, not in a clean end: both mean gone
-    this.disconnected = adb.disconnected.then(() => {}, () => {}).then(() => { this.closed = true; for (const f of this._waits) f(); this._waits.clear(); });
+    this.disconnected = new Promise((r) => { this._gone = () => { this.closed = true; for (const f of [...this._waits]) f(); this._waits.clear(); r(); }; });
+    this._link(adb);
+  }
+  _link(adb) {
+    this.adb = adb;
+    const end = () => { if (this.adb === adb && !this.resting) this._gone(); };
+    adb.disconnected.then(end, end);
+  }
+  /** Put the link down without losing the device, so that another computer can have it (a 95W serves one at a time).
+   *  Only for a device with its own way back (openDirect sets _again) and nothing running. true = resting now */
+  async rest() {
+    if (!this._again || this.closed || this.resting || this._n) return false;
+    this.resting = true;
+    try { await this.adb.close(); } catch (e) {}
+    return true;
+  }
+  /** every command goes through here: calls the device again first when it rests; not reached = gone, like any broken link */
+  async _use(work) {
+    if (this.closed) throw new Error("UNPLUGGED");
+    this._n++; this.used = Date.now();
+    try {
+      if (this.resting) {
+        if (!this._waking) this._waking = this._again().then((adb) => {
+          if (this.closed) { adb.close().catch(() => {}); throw new Error("UNPLUGGED"); }
+          this.resting = false; this._link(adb);
+        }).catch(() => { this.resting = false; this._gone(); throw new Error("UNPLUGGED"); }).finally(() => { this._waking = null; });
+        await this._waking;
+      }
+      return await work();
+    } finally { this._n--; this.used = Date.now(); }
   }
   /** a command sent into a link that is just breaking never gets an answer: fail as soon as the link is gone instead of waiting for ever */
   _alive(work) {
@@ -69,7 +99,7 @@ export class Device {
   async sh(cmd) {
     if (this.closed) throw new Error("UNPLUGGED");
     if (this.stopped) throw new Error("STOPPED");
-    try { return await this._alive(this._sh(cmd)); }
+    try { return await this._use(() => { if (this.stopped) throw new Error("STOPPED"); return this._alive(this._sh(cmd)); }); }
     catch (e) { if (this.stopped) throw new Error("STOPPED"); if (this.closed || /disconnect|closed|transfer|NetworkError|NotFoundError/i.test(String(e && (e.name + " " + e.message)))) throw new Error("UNPLUGGED"); throw e; }
   }
   async _sh(cmd) {
@@ -93,7 +123,8 @@ export class Device {
   }
 
   /** Like sh(), but hands each output line to onLine as soon as the device prints it (for live progress) */
-  async shStream(cmd, onLine) {
+  async shStream(cmd, onLine) { return this._use(() => this._shStream(cmd, onLine)); }
+  async _shStream(cmd, onLine) {
     if (this.closed) throw new Error("UNPLUGGED");
     if (this.stopped) throw new Error("STOPPED");
     const p = this.adb.subprocess.shellProtocol;
@@ -133,7 +164,7 @@ export class Device {
     const procs = [...this._procs]; this._procs.clear();
     await Promise.all(procs.map((p) => Promise.resolve(p.kill()).catch(() => {})));
     // belt and braces: anything our shell user still has running from a delete or a scan
-    await this._sh("pkill -x find; pkill -x xargs; pkill -x uiautomator; pkill -x screenrecord; pkill -x getevent; true").catch(() => {});
+    if (!this.resting) await this._sh("pkill -x find; pkill -x xargs; pkill -x uiautomator; pkill -x screenrecord; pkill -x getevent; true").catch(() => {});
   }
 
   /** Shell command, throws if exit code != 0 */
@@ -143,7 +174,8 @@ export class Device {
     return r.out;
   }
 
-  async push(blobOrBytes, remotePath, onProgress) {
+  async push(blobOrBytes, remotePath, onProgress) { return this._use(() => this._push(blobOrBytes, remotePath, onProgress)); }
+  async _push(blobOrBytes, remotePath, onProgress) {
     if (this.stopped) throw new Error("STOPPED");
     const buf = blobOrBytes instanceof Uint8Array ? blobOrBytes : new Uint8Array(await blobOrBytes.arrayBuffer());
     const sync = await this.adb.sync();
@@ -163,23 +195,25 @@ export class Device {
   }
 
   /** Read one file from the device into memory */
-  async pull(remotePath) {
+  async pull(remotePath) { return this._use(() => this._pull(remotePath)); }
+  async _pull(remotePath) {
     const sync = await this.adb.sync();
     try { return await readAll(sync.read(remotePath)); }
     finally { await sync.dispose(); }
   }
 
   /** Read many files over one sync session. cb(path, bytes, index) is awaited for each */
-  async pullMany(paths, cb) {
+  async pullMany(paths, cb) { return this._use(() => this._pullMany(paths, cb)); }
+  async _pullMany(paths, cb) {
     const sync = await this.adb.sync();
     try {
       for (let i = 0; i < paths.length; i++) await cb(paths[i], await readAll(sync.read(paths[i])), i);
     } finally { await sync.dispose(); }
   }
 
-  async reboot() { await this.adb.power.reboot(); }
-  async rebootRecovery() { await this.adb.power.recovery(); }
-  async close() { try { await this.adb.close(); } catch (e) {} this.closed = true; }
+  async reboot() { await this._use(() => this.adb.power.reboot()); }
+  async rebootRecovery() { await this._use(() => this.adb.power.recovery()); }
+  async close() { const r = this.resting; try { await this.adb.close(); } catch (e) {} this.closed = true; if (r) this._gone(); }
 }
 
 async function readAll(stream) {
@@ -311,6 +345,13 @@ export async function openDirect(addr, ms = 12000) {
     const dev = new Device(new Adb(transport), addr);
     dev.via = "wifi"; dev.addr = addr;
     dev.serial = (await Promise.race([dev.sh("getprop ro.serialno"), late])).out.trim() || addr;
+    // back after a rest: the address may belong to another device by now, so the serial is checked before anything is sent to it.
+    // Taken but silent = the main computer is reading it this moment: once more
+    dev._again = async () => {
+      let x; try { x = await openDirect(addr); } catch (e) { if (!/TIMEOUT|UNPLUGGED/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); x = await openDirect(addr); }
+      if (x.serial !== dev.serial) { await x.close(); throw new Error("OTHER"); }
+      return x.adb;
+    };
     return dev;
   } catch (e) {
     c.close(); if (c.code() === 4502) throw new Error("NO_BRIDGE");      // the bridge could not reach the device

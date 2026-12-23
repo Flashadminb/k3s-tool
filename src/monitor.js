@@ -44,6 +44,10 @@ const batt = (d) => (d.b == null ? "-" : d.b + "%" + (d.c ? " · ⚡ชาร์
 const appLabel = (p) => (X.appName(p) ? X.appName(p) + " (" + p + ")" : p);
 /** it takes the call but nothing was read from it for a while: another computer is on it, or it is stuck in a session that broke off */
 export const mute = (d, now) => !!d.up && d.st !== "unk" && d.at > 0 && now - d.at > 15 * 60000;
+/** what the main computer says about a device NOW: true / false, or null = not known (it is off or silent, or its last report could not be fetched) */
+export const seesNow = (s) => { const d = data && !data.silent && !err && data.devs.find((x) => x.s === s); return !d || d.st === "unk" || mute(d, data.now) ? null : !!d.up; };
+/** is the main computer at work and does it look after this device? (whatever it says about it) */
+export const watches = (s) => !!data && !data.silent && !err && data.devs.some((x) => x.s === s);
 /** a guess only, and the page says so */
 function hint(d) {
   if (mute(d, nowT())) return `อ่านค่าไม่ได้มา ${dur(nowT() - d.at)} · มีคอมอื่นใช้อยู่ หรือสายค้าง (ปิดเปิด USB debugging ที่เครื่อง)`;

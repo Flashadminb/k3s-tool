@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ม็อกอัป: แบตเสื่อม</title>
+<style>
+:root{--tx:#eef1f7;--mut:#aab3c5;--dim:#7f8aa3;--line:rgba(140,160,230,.22);--card:#0a1128;--ok:#6fd49a;--warn:#f2c14e;--bad:#ff7a6b;--cy:#2fe0ff;--gold:#f3cd8c}
+*{box-sizing:border-box}
+body{margin:0;padding:22px;background:radial-gradient(1000px 500px at 70% -10%,#1b2a66,transparent),#05070d;color:var(--tx);font:16px/1.5 "Anuphan","Noto Sans Thai",system-ui,sans-serif;width:1100px}
+h1{margin:0 0 4px;font-size:25px}h1 small,h2 small{font-size:14px;color:var(--dim);font-weight:400;margin-left:8px}
+h2{margin:0 0 10px;font-size:17px;color:var(--cy)}
+.tabs{display:flex;gap:8px;margin:14px 0}
+.tabs span,.chip,.btn{border:1px solid var(--line);border-radius:12px;padding:7px 14px;background:rgba(13,18,40,.7);color:var(--mut)}
+.tabs span.on{border-color:var(--cy);color:var(--tx);background:rgba(47,224,255,.14);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.tile{border:1px solid var(--line);border-radius:16px;padding:12px 16px;background:var(--card)}
+.tile b{display:block;font-size:34px;line-height:1.15}.tile span{color:var(--mut);font-size:14px}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:16px;margin-bottom:14px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.chip{padding:4px 12px;font-size:14px}.chip.on{border-color:var(--cy);color:var(--tx)}
+.btn{padding:5px 12px;font-size:14px;color:var(--tx)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--dim);font-weight:400;font-size:13.5px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr.sel td{background:rgba(47,224,255,.09)}
+.meter{display:inline-block;width:150px;height:9px;border-radius:5px;background:rgba(255,255,255,.07);vertical-align:middle;margin-right:8px}
+.meter i{display:block;height:100%;border-radius:5px}
+.pill{border:1px solid;border-radius:20px;padding:1px 10px;font-size:13px}
+.bad{color:var(--bad)}.warn{color:var(--warn)}.ok{color:var(--ok)}.dim{color:var(--dim)}
+.two{display:grid;grid-template-columns:1.7fr 1fr;gap:14px}.two .card{margin:0}
+.kv{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:7px 0;gap:10px}.kv span{color:var(--mut)}
+.legend{display:flex;gap:18px;font-size:13.5px;color:var(--mut)}.legend i{display:inline-block;width:22px;vertical-align:middle;margin-right:6px}
+.note{font-size:14px;color:var(--mut);margin-top:12px}
+</style></head><body>
+<h1>🔋 แบตเสื่อม<small>ม็อกอัป · ยังไม่ได้ทำจริง · ชื่อเครื่องและตัวเลขสมมติทั้งหมด</small></h1>
+<div class="tabs"><span>📋 รายชื่อเครื่อง</span><span>🕒 ประวัติเครื่อง</span><span class="on">🔋 แบตเตอรี่</span><span>🗺 แผนที่</span></div>
+<div class="tiles">
+<div class="tile"><b class="bad">3</b><span>🔴 ควรเปลี่ยนแบต / ตรวจ</span></div>
+<div class="tile"><b class="warn">5</b><span>🟡 เฝ้าดู</span></div>
+<div class="tile"><b class="ok">41</b><span>🟢 ปกติ</span></div>
+<div class="tile"><b class="dim">12</b><span>⚪ ข้อมูลยังไม่พอ</span></div>
+</div>
+<section class="card">
+<div class="bar"><span class="chip on">ทุกรุ่น</span><span class="chip">K3S</span><span class="chip">Q9</span><span class="chip">95W</span><span class="chip">CT48</span><span style="width:14px"></span><span class="chip">7 วัน</span><span class="chip on">14 วัน</span><span class="chip">30 วัน</span><span style="flex:1"></span><span class="btn">📋 คัดลอกรายชื่อที่ควรเปลี่ยน</span><span class="btn">⬇ CSV</span></div>
+<table><thead><tr><th>เครื่อง (แย่สุดอยู่บน)</th><th>รุ่น</th><th>แบตลดชั่วโมงละ</th><th>เต็ม 100% ใช้ได้ราว</th><th>เทียบรุ่นเดียวกัน</th><th>ผล</th><th>ข้อมูล</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="note">… อีก 55 เครื่อง (ในภาพตัดมาให้ดู 7 แถว)</div>
+</section>
+<div class="two">
+<section class="card"><h2>Area07<small>K3S · แบตลดชั่วโมงละ รายวัน (14 วัน)</small></h2>
+<div class="legend"><span><i style="border-top:3px solid var(--gold)"></i>Area07</span><span><i style="border-top:3px dashed #7f8aa3"></i>ค่ากลางของ K3S</span></div>
+<svg id="chart" width="100%" viewBox="0 0 640 230"></svg></section>
+<section class="card"><h2>ทำไมขึ้นแดง</h2>
+<div class="kv"><span>ลดชั่วโมงละ</span><b>21%</b></div>
+<div class="kv"><span>K3S ส่วนใหญ่ลด</span><b>9%</b></div>
+<div class="kv"><span>เร็วกว่า</span><b class="bad">2.3 เท่า</b></div>
+<div class="kv"><span>เป็นติดกัน</span><b>14 วัน</b></div>
+<div class="note">ใช้งานหนักก็ทำให้ลดเร็วได้ ลองสลับไปให้คนอื่นใช้ 2-3 วัน ถ้ายังแดง = น่าจะแบตเสื่อม</div></section>
+</div>
+<div class="note">วิธีคิด: นับเฉพาะตอนไม่ได้ชาร์จ · 🔴 ลดเร็วกว่ารุ่นเดียวกัน 1.6 เท่าขึ้นไป · 🟡 1.3–1.6 เท่า · ต้องมีข้อมูลรวมอย่างน้อย 6 ชม. ถึงจะตัดสิน · เห็นเฉพาะเครื่องที่อยู่ในระบบไร้สาย</div>
+<script>
+const R=[["Area07","K3S",21,9,"b","14 วัน · 58 ชม.",1],["OUT4W 03","95W",19,11,"b","12 วัน · 31 ชม."],["NW 20","K3S",15.5,9,"b","14 วัน · 49 ชม."],["IN FD 07","K3S",12.5,9,"w","14 วัน · 52 ชม."],["Area12","Q9",11,8,"w","10 วัน · 27 ชม."],["Area20","K3S",9,9,"o","14 วัน · 61 ชม."],["Area33","95W",null,11,"n","มีแค่ 2 ชม."]];
+const S={b:["bad","🔴 ควรเปลี่ยน","#ff7a6b"],w:["warn","🟡 เฝ้าดู","#f2c14e"],o:["ok","🟢 ปกติ","#6fd49a"],n:["dim","⚪ ข้อมูลไม่พอ","#7f8aa3"]};
+document.getElementById("rows").innerHTML=R.map(([n,m,r,med,k,d,sel])=>{const s=S[k];return `<tr class="${sel?"sel":""}"><td><b>${n}</b></td><td>${m}</td><td>${r==null?'<span class="dim">—</span>':`<span class="meter"><i style="width:${r/22*100}%;background:${s[2]}"></i></span>${r}%`}</td><td>${r==null?"—":(100/r).toFixed(1)+" ชม."}</td><td>${r==null?"—":(r/med).toFixed(1)+" เท่า"}</td><td><span class="pill ${s[0]}">${s[1]}</span></td><td class="dim">${d}</td></tr>`}).join("");
+const a=[19,20,18,21,22,20,19,21,23,22,21,20,22,23],b=[9,9,8.5,9,9.5,9,8.8,9.2,9,9,8.7,9.1,9,9];
+const x=i=>44+i*(560/13),y=v=>195-v*7;
+let h="";
+for(const v of[0,5,10,15,20,25])h+=`<line x1="44" x2="604" y1="${y(v)}" y2="${y(v)}" stroke="rgba(170,190,230,.13)"/><text x="36" y="${y(v)+4}" fill="#7f8aa3" font-size="12" text-anchor="end">${v}%</text>`;
+const p=l=>l.map((v,i)=>(i?"L":"M")+x(i)+" "+y(v)).join("");
+h+=`<path d="${p(b)}" fill="none" stroke="#7f8aa3" stroke-width="2" stroke-dasharray="6 5"/><path d="${p(a)}" fill="none" stroke="#f3cd8c" stroke-width="2"/>`;
+a.forEach((v,i)=>h+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#f3cd8c" stroke="#0a1128" stroke-width="2"><title>${i+1}: ${v}%</title></circle>`);
+h+=`<text x="${x(13)+8}" y="${y(a[13])+4}" fill="#eef1f7" font-size="13">23%</text><text x="${x(13)+8}" y="${y(b[13])+4}" fill="#aab3c5" font-size="13">9%</text>`;
+[["13 วันก่อน",0],["7 วันก่อน",6],["เมื่อวาน",13]].forEach(([t,i])=>h+=`<text x="${x(i)}" y="218" fill="#7f8aa3" font-size="12" text-anchor="middle">${t}</text>`);
+document.getElementById("chart").innerHTML=h;
+</script>
+</body></html>

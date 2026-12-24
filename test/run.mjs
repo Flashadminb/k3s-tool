@@ -366,6 +366,7 @@ console.log("a device that refuses to delete");
   await click("all"); await accept(); await idle(); const lg = await page.textContent("#log");
   ok(count("imagePath/success") === "6" && (await page.textContent("#help")).includes("เครื่องไม่ยอมให้ลบไฟล์"), "says that the device refuses, not \"done\"");
   ok(/⛔ .*Operation not permitted/.test(lg) && /ไฟล์ทดสอบ \(Download\): สร้างได้ ลบได้/.test(lg) && lg.includes("สิทธิ์: uid="), "the log has the reason and what the connection may do");
+  ok(!/ไม่ยอมให้ลบ ขยะ/.test(lg), "no trash on the device: the Android folder is not taken for a file that cannot be deleted");
   ok(readFileSync(join(ROOT, "rmno"), "utf8").split("\n").length - 1 <= 5, "it stops after the first files instead of trying them all");
   execFileSync("/bin/rm", ["-f", join(BIN, "rm")]); await page.evaluate(() => { document.getElementById("help").hidden = true; });
   await click("all"); await accept(); await idle(); ok(count("imagePath/success") === "0", "allowed again: deleted"); 

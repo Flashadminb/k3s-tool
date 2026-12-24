@@ -1513,7 +1513,7 @@ async function logDeleteTrouble(d, kinds, left, errs, later = false) {
 /** Before thousands of files: does the device let us delete at all? Tries the first 3 (they are to be deleted anyway). -> { gone, kept, say } */
 async function delProbe(d, k) {
   if (!hasCap(d, "find") || (k === "trash" && noTrash(d))) return { gone: 0, kept: 0, say: "" };
-  const dir = d.info.profile[k], list = k === "trash" ? `${TRASH_FIND} 2>/dev/null` : `[ -d ${q(dir)} ] && ${findIn(d, dir)} -type f 2>/dev/null`;
+  const dir = d.info.profile[k], list = k === "trash" ? `${TRASH_FIND} -print 2>/dev/null` : `[ -d ${q(dir)} ] && ${findIn(d, dir)} -type f 2>/dev/null`;
   const r = await d.sh(`{ ${list}; } | head -n 3 | while IFS= read -r f; do rm -f "$f" 2>&1; if [ -e "$f" ]; then echo @@kept; else echo @@gone; fi; done`);
   const l = r.out.split("\n"), n = (t) => l.filter((x) => x.trim() === t).length;
   return { gone: n("@@gone"), kept: n("@@kept"), say: l.filter((x) => x.trim() && !x.startsWith("@@")).join(" | ").slice(0, 300) };
@@ -1527,7 +1527,7 @@ async function whyDenied(d, k) {
     "echo \"permission: $(dumpsys package com.android.shell 2>/dev/null | grep -E 'STORAGE.*granted|MEDIA.*granted' | sort -u | tr -s ' \\n' ' ')\"",
     "echo \"ผู้จัดการเครื่อง: $(dumpsys device_policy 2>/dev/null | grep -i -E 'owner|admin=|package=' | head -n 6 | tr -s ' \\n' ' ')\"",
     "echo \"ข้อห้าม: $(dumpsys user 2>/dev/null | grep -E 'no_[a-z_]+' | sort -u | head -n 12 | tr -s ' \\n' ' ')\"",
-    `echo "ไฟล์ทดสอบ (Download): $({ touch ${t} 2>&1 && echo สร้างได้; rm -f ${t} 2>&1; [ -e ${t} ] && echo ลบไม่ได้ || echo ลบได้; } | tr '\\n' ' ')"`,
+    `echo "ไฟล์ทดสอบ (Download): $({ touch ${t} 2>&1 && { echo สร้างได้; rm -f ${t} 2>&1; [ -e ${t} ] && echo ลบไม่ได้ || echo ลบได้; }; } | tr '\\n' ' ')"`,
     `echo "โฟลเดอร์: $(ls -ld ${q(dir)} 2>&1)"`].join("; ")).catch((e) => ({ out: "อ่านสาเหตุไม่ได้: " + e.message }));
   r.out.split("\n").map((x) => x.trim()).filter(Boolean).forEach((x) => log("   " + x.slice(0, 500)));
 }
@@ -1753,6 +1753,9 @@ async function loadInfo(d) {
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
   i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0;
+  // for the log file: was a device that came back switched off in between, and which devices do not let the page touch files
+  const noUsb = (await d.sh("dumpsys user 2>/dev/null | grep -c no_usb_file_transfer").catch(() => ({ out: "" }))).out.trim();
+  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${(await g("ro.build.display.id")) || "-"} · ข้อห้ามแตะไฟล์ ${+noUsb ? "มี" : "ไม่มี"}`);
   // Which app is the home screen? iLauncher (company kiosk) switches USB debugging off when you leave Settings
   const home = hasCap(d, "cmd")
     ? (await d.sh("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1")).out.trim()

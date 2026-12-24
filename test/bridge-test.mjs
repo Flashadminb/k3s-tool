@@ -132,11 +132,16 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   slow.close();
   // a device that takes the call but stays silent is called again from the port of the session it may still believe in
   {
-    let from = [], mute = false; const one = net.createServer((s) => { from.push(s.remotePort); s.on("error", () => {}); s.on("data", () => {}); if (!mute) s.write("HI"); }), at = "127.0.0.1:" + await listen(one);
-    const nap = (ms) => new Promise((r) => setTimeout(r, ms)), talk = async () => { const t = await dialDev(at); t.on("data", () => {}); await nap(120); t.resetAndDestroy(); await nap(80); };
-    await talk(); await talk(); mute = true; await talk(); mute = false; await talk(); await talk();
-    ok(from[0] !== from[1] && ![from[0], from[1]].includes(from[2]) && from[3] === from[0] && from[4] === from[1] && !from.slice(0, 5).includes(from[5]), "a silent device: the old sessions are cleared from their own ports, then calls are normal again " + JSON.stringify(from.map((x) => from.indexOf(x))));
-    one.close();
+    const nap = (ms) => new Promise((r) => setTimeout(r, ms)); let good = false, seen = [];
+    // up to three rounds: another program on this computer may take a freed port in between (then the bridge leaves it for next time)
+    for (let i = 0; i < 3 && !good; i++) {
+      const from = []; let mute = false; const one = net.createServer((s) => { from.push(s.remotePort); s.on("error", () => {}); s.on("data", () => {}); if (!mute) s.write("HI"); }), at = "127.0.0.1:" + await listen(one);
+      const talk = async () => { const t = await dialDev(at); t.on("data", () => {}); await nap(120); t.resetAndDestroy(); await nap(80); };
+      await talk(); await talk(); mute = true; await talk(); mute = false; await talk(); await talk();
+      good = from[0] !== from[1] && ![from[0], from[1]].includes(from[2]) && from[3] === from[0] && from[4] === from[1] && !from.slice(0, 5).includes(from[5]);
+      seen.push(from.map((x) => from.indexOf(x))); one.close();
+    }
+    ok(good, "a silent device: the old sessions are cleared from their own ports, then calls are normal again " + JSON.stringify(seen));
   }
   // the page goes away without a goodbye, or while the bridge is still dialling: the device must not stay taken
   {

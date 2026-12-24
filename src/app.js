@@ -90,6 +90,24 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hidAt = Date.now(); note("หน้าเว็บถูกพับ/อยู่หลังแท็บอื่น"); logFlush(); }
   else if (hidAt) { note("กลับมาเปิดหน้าเว็บ · พับไป " + Math.round((Date.now() - hidAt) / 1000) + " วิ"); hidAt = 0; }
 });
+/* Settings that can make a wireless link drop (Wi-Fi, sleep, power saving, ADB), read from every device and set side by side in the log file.
+   Reading only, and only numbers and on/off values: names, addresses, passwords and keys are left out */
+const setsOf = new Map();      // serial -> { key: value }
+const SET_ASK = "(for n in global system secure; do settings list $n 2>/dev/null; done; echo deviceidle_enabled=$(dumpsys deviceidle enabled 2>/dev/null | head -n 1)) | grep -iE '^[a-z0-9_.]*(wifi|wlan|roam|band|sleep|doze|idle|power|battery|standby|screen_off|stay_on|airplane|adb|background)[a-z0-9_.]*='";
+function readSets(out) {
+  const o = {};
+  for (const l of out.split("\n")) { const m = l.trim().match(/^([\w.]+)=(-?\d{1,12}|true|false)$/i); if (m && !/pass|psk|key|token|secret|ssid|mac|addr|name|account|serial|imei|phone/i.test(m[1])) o[m[1]] = m[2]; }
+  return o;
+}
+function setRows() {
+  const all = [...setsOf].map(([s, sets]) => ({ n: st.nameOf(s) || s.slice(-6), sets })), same = [], diff = [];
+  for (const k of [...new Set(all.flatMap((x) => Object.keys(x.sets)))].sort()) {
+    const by = new Map(); for (const x of all) { const v = x.sets[k] ?? "ไม่มีค่า"; by.set(v, [...(by.get(v) || []), x.n]); }
+    if (by.size === 1) same.push(k + "=" + [...by.keys()][0]);
+    else diff.push(by.size > 8 ? `${k}: ต่างกันแทบทุกเครื่อง (${by.size} ค่า)` : `${k}: ` + [...by].sort((a, b) => b[1].length - a[1].length).map(([v, n]) => `${v} (${n.length}) ${n.join(", ")}`).join(" | "));
+  }
+  return ["", `== ตั้งค่าที่เกี่ยวกับการหลุด (อ่านมา ${all.length} เครื่อง) ==`, "ต่างกัน:", ...(diff.length ? diff : ["-"]), "เหมือนกันทุกเครื่อง: " + (same.join(" · ") || "-")];
+}
 /** everything needed to look into a problem, as one text file: this page, every device, why links broke, the log of 3 days */
 async function logFile() {
   await logFlush();
@@ -109,7 +127,7 @@ async function logFile() {
   const drops = st.load("dropWhy", []).map((x) => { const { t, s, ms, many, why, ...rest } = x; return [sec(t), st.nameOf(s) || s, "หาย " + Math.round(ms / 1000) + " วิ", "พร้อมกันอีก " + many, why, JSON.stringify(rest)].join(" | "); });
   return logClean(["IDATA TOOLS · ไฟล์ Log", "สร้างเมื่อ: " + sec(Date.now()), "เบราว์เซอร์: " + navigator.userAgent,
     `ตัวกลาง: เปิดอยู่ ${yes(wifi.up)} · รุ่นใหม่ ${yes(wifi.direct)} · ต่อพร้อมกันได้ ${yes(wifi.fast)} · รุ่นล่าสุด ${yes(wifi.calm)}`,
-    "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", "== เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==", ...cmpRows, "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
+    "", `== เครื่องทั้งหมด (${rows.length}) ==`, ...rows, "", "== เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==", ...cmpRows, ...setRows(), "", `== สาเหตุที่หลุดบนคอมนี้ (${drops.length}) ==`, ...drops, "", `== Log ${LOG_DAYS} วันล่าสุด (${kept.length} บรรทัด, ใหม่อยู่ล่าง) ==`, ...kept.map(([t, m]) => sec(t) + "  " + m)].join("\r\n"));
 }
 /** details for the log file only, never shown on the page: how and when each wireless link broke and came back */
 const note = (msg) => { logNew.push([Date.now(), "# " + msg]); };
@@ -1785,6 +1803,8 @@ async function noteFacts(d) {
   const i = d.info, [rom, ban, own, ver] = (await d.sh(`getprop ro.build.display.id; echo @@; dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'; echo @@; ${i.home ? `dumpsys package ${q(i.home)} 2>/dev/null | grep -m1 versionName` : "true"}`)).out.split("@@").map((x) => x.trim());
   if (ver === undefined) return;      // the link broke half way: say nothing instead of something wrong
   note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${rom || "-"} · หน้าหลัก ${i.home || "-"} ${(ver.split("=")[1] || "").trim() || "-"} · ผู้ดูแลเครื่อง ${(own.match(/package=([\w.]+)/) || [])[1] || "ไม่มี"} · ข้อห้ามแตะไฟล์ ${/^\d+$/.test(ban) ? (+ban ? "มี" : "ไม่มี") : "อ่านไม่ได้"}`);
+  const sets = readSets((await d.sh(SET_ASK)).out);
+  if (Object.keys(sets).length) setsOf.set(d.serial, sets);
 }
 
 /* ---------- Wi-Fi MAC: kept in the device register so IT can find a lost device in the Wi-Fi system ---------- */

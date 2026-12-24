@@ -827,6 +827,10 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .wfgrid .wfdev .mt,.wfgrid .wfdev .st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .wfgrid[data-z="s"] .wfdev .mt,.wfgrid[data-z="s"] .wfdev .st{display:none}
 .wfgrid .wfdev .wfbd{flex-wrap:nowrap;overflow:hidden;gap:3px;margin-top:2px}.wfgrid .wfdev .wfbd span{padding:0 4px;font-size:10px}
+/* the mark on a device's frame: gives way to the counts (first its text, then itself); the coloured edge stays at every size */
+.wfneed{display:inline-flex;flex-wrap:wrap;column-gap:4px;box-sizing:border-box;flex:0 1 auto;min-width:23px;height:17px;overflow:hidden;margin-left:auto;font-style:normal;font-size:10px;font-weight:700;line-height:15px;border-radius:7px;padding:0 4px;border:1px solid #ffb84a;color:#ffd58a;background:rgba(255,170,50,.16)}.wfneed i{font-style:normal;white-space:nowrap}.wfneed.out{border-color:#4fd6a0;color:#9df0cc;background:rgba(60,210,150,.14)}.wfgrid .wfdev .wfbd span{flex:none}.wfgrid[data-z="s"] .wfneed{display:none}
+.wfgrid .wfdev:has(.wfneed):before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#ffb84a}.wfgrid .wfdev:has(.wfneed.out):before{background:#4fd6a0}
+.wfx #wfIl{font-size:12px;border-radius:12px;padding:3px 11px;border:1px solid #ffb84a;color:#ffd58a;background:rgba(255,170,50,.13)}
 .wfgrid .wfdev .pg{position:absolute;left:8px;right:8px;bottom:3px}
 .wfgrid .wfdev .wfic{position:absolute;right:6px;top:6px;display:flex;gap:4px}
 .wfgrid .wfdev .wfb{width:20px;height:20px;font-size:11px;padding:0;border-radius:50%;display:grid;place-items:center;line-height:1}
@@ -1470,7 +1474,7 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
     <div class="monbar"></div>
     <div class="wfbar">
       <span class="wpill wn" id="wfBridge">กำลังตรวจ</span><span class="wnote" id="wfBridgeNote"></span>
-      <span class="wpill ok" id="wfSum" hidden></span>
+      <span class="wpill ok" id="wfSum" hidden></span><button id="wfIl" title="กดเพื่อดูว่าเครื่องไหนบ้าง · กดอีกครั้งเพื่อเลิก" hidden></button>
       <span style="flex:1"></span>
       <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด</button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiAdd2" id="wfAddBtn" class="go">＋ เพิ่มเครื่อง</button><button data-act="logSave" title="โหลดไฟล์ Log 3 วันล่าสุดกับสถานะทุกเครื่อง ไว้ส่งให้ Claude">💾 บันทึก Log</button><button data-act="wifiSetup">⚙ ตัวกลาง</button>
     </div>

@@ -40,7 +40,7 @@ case "$1" in
  connectivity) P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null); [ -z "$ps" ] && exit 0; [ "$ps" = done ] && echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&VALIDATED}" || echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&CAPTIVE_PORTAL}";;
  activity) [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 com.android.app.ilauncher/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
  account) [ "$(cat "${join(ROOT, "g-")}$SERIAL" 2>/dev/null)" = done ] && echo "  Account {name=hub@example.com, type=com.google}";;
- device_policy) echo "  Device Owner: admin=ComponentInfo{com.mdm.agent/com.mdm.agent.Admin} package=com.mdm.agent";;
+ device_policy) [ -n "$IL" ] && [ -f "${join(ROOT, "il-do")}" ] && { echo "  Device Owner: admin=ComponentInfo{com.android.app.ilauncher/.Admin} package=com.android.app.ilauncher"; exit 0; }; echo "  Device Owner: admin=ComponentInfo{com.mdm.agent/com.mdm.agent.Admin} package=com.mdm.agent";;
  wifi) printf '  mFactoryMacAddress: a0:b1:c2:00:00:0%s\\n  mWifiInfo SSID: "Hub", BSSID: 11:22:33:44:55:66, MAC: da:00:00:00:00:01, Supplicant state: COMPLETED\\n' "\${SERIAL#TESTSERIAL00}";;
  power) [ -f "${join(ROOT, "awake-")}$SERIAL" ] && echo "  mWakefulness=Awake" || echo "  mWakefulness=Asleep";;
 esac`);
@@ -1276,18 +1276,26 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   const help = () => page.textContent("#help"), logT = () => page.textContent("#log"), clear = async (t) => { await page.evaluate(() => { document.getElementById("help").hidden = true; }); for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes(t)) errors.splice(i, 1); };
   // inside, the company's rule refuses every photo; outside they go
   stub("rm", `case "$(cat "${il}" 2>/dev/null)" in home|box|menu|apps) for a; do case "$a" in */success/*|*/fail/*) echo "rm: $a: Operation not permitted" >&2; no=1;; esac; done;; esac; [ -n "$no" ] && exit 1; [ -f "${join(ROOT, "rm-slow")}" ] && sleep 4; exec /bin/rm "$@"`);
+  // iLauncher is the manager of this device, and it is outside right now (AREA01, 24 Dec): nothing was ever refused on this computer
+  writeFileSync(il, "out"); writeFileSync(join(ROOT, "il-do"), ""); let fresh = false;
+  const tile = () => page.evaluate(() => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return e ? e.textContent : ""; }), tileIs = (t) => page.waitForFunction((t) => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return (e ? e.textContent : "") === t; }, t, { timeout: 6000 }).then(() => true, () => false);
   // as its own part of the page test: the device first goes from the cable to wireless, as the section above does it
   if (!(await page.evaluate(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed))) {
-    await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true, quick: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
+    fresh = true; await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true, quick: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
       const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.TESTSERIAL001 = { ...r.TESTSERIAL001, wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r));
       document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
     await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }); await page.waitForTimeout(3000);
   }
-  writeFileSync(il, "out"); await page.evaluate(() => { window.__wdevs.TESTSERIAL001.info.il = ["com.android.app.ilauncher"]; localStorage.removeItem("k3s-tool:ilPw"); [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click(); });
+  await page.evaluate(() => { window.__wdevs.TESTSERIAL001.info.il = ["com.android.app.ilauncher"]; localStorage.removeItem("k3s-tool:ilPw"); [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click(); });
+  if (fresh) ok(await tileIs("✓ออกอยู่"), "outside: its frame in the list says so by itself, as soon as the device was read");
   await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); await page.waitForSelector("#wfDetail .wfsel.wide");
-  ok(!(await page.$("#wfDetail .wfil")) && await way() === "", "a device that never refused: no mark, plain deleting is chosen");
+  ok(await mark("ออก iLauncher อยู่") && await tileIs("✓ออกอยู่") && await way() === "" && (await page.textContent("#wfIl")).includes("ก่อนลบ 0 · ออกอยู่ 1"), "outside: green mark in the card and the list, plain deleting is chosen, counted at the top");
   await btn("↩ กลับเข้า"); await ask(); await idle();
   ok(await mark("ต้องออก iLauncher ก่อนลบ") && await way() === "out", "inside: the frame in the head of the card says that it has to leave first, and that way is chosen");
+  ok(await tileIs("🚪ต้องออก") && (await page.textContent("#wfIl")).includes("ก่อนลบ 1"), "the same on its frame in the list, and in the count");
+  await page.click("#wfIl"); const found = await page.evaluate(() => [document.querySelectorAll("#wfList .hit").length, document.getElementById("wfFindN").textContent].join());
+  await page.click("#wfIl"); ok(found === "1,ต้องออกก่อนลบ 1 เครื่อง" && await page.inputValue("#wfFind") === "" && !(await page.$("#wfList .hit")), "the count shows which ones, pressed again it lets go (" + found + ")");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-list.png" });
   if (process.env.SHOT) {      // the card on its own, sharp
     const cdp = await page.context().newCDPSession(page);
     await page.evaluate(() => { const x = window.__wdevs.TESTSERIAL001.info.storage; Object.assign(x, { success: [1245, 312000], trash: [86, 41000], fail: [3, 900] }); });
@@ -1318,6 +1326,8 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   ok(await way() === "" && await page.$eval("#wfDetail .wfsel.wide option[value=out]", (o) => o.disabled), "nothing to leave: only the plain way can be chosen");
   fill(); put(join(SD, "DCIM", ".trashed-1-a.jpg"), 10); const q2 = await del("ลบ fail"); await idle(); ok(!q2.includes("กลับเข้า iLauncher") && none(F) && count(S) === "5" && trashCount() === "1", "fail only");
   await del("ล้างถังขยะ"); await idle(); ok(trashCount() === "0" && count(S) === "5", "trash only"); await del("ลบรูปที่ส่งแล้ว"); await idle(); ok(none(S) && at() === "out", "sent photos only, and it stays outside");
+  // the other iLauncher manages nothing and refuses nothing: no mark. Opening the card asks the device again
+  rmSync(join(ROOT, "il-do")); await page.click("#wfDetail .wfx2"); await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); ok(await tileIs("") && await page.waitForFunction(() => !document.querySelector("#wfDetail .wfil") && document.getElementById("wfIl").hidden, null, { timeout: 6000 }).then(() => true, () => false), "an iLauncher that refuses nothing: no mark anywhere");
   execFileSync("/bin/rm", ["-f", join(BIN, "rm")]); for (const f of [il, il + ".n", il + ".pw"]) rmSync(f, { force: true });
 }
 

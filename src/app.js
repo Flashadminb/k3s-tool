@@ -1887,8 +1887,12 @@ async function loadInfo(d) {
   if (i.home) i.homes.add(i.home);
   // iLauncher on the device, in use or not: once left it is no home app any more, and the way back must still be offered
   i.il = [...(await d.sh("pm list packages -u 2>/dev/null | grep -i ilauncher")).out.matchAll(/package:([\w.]+)/g)].map((m) => m[1]);
-  // with iLauncher on it: does the company's rule refuse deleting right now?
-  if (i.il.length || i.kiosk) { const n = (await d.sh("dumpsys user 2>/dev/null | grep -c no_usb_file_transfer")).out.trim(); if (/^\d+$/.test(n)) ilBan(d, +n > 0); }
+  // with iLauncher on it: is it the manager of the device, and does the company's rule refuse deleting right now?
+  if (i.il.length || i.kiosk) {
+    const [n, o] = (await d.sh("dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'")).out.split("@@").map((x) => x.trim());
+    if (/^\d+$/.test(n)) i.ban = +n > 0;
+    if (o !== undefined) i.ilOwner = IL.test((o.match(/package=([\w.]+)/) || [])[1] || "");
+  }
   if (IL.test(i.home)) ilWas(d.serial, i.home);
   await noteFacts(d).catch(() => {});
   i.flash = [];
@@ -3125,10 +3129,13 @@ const quickTaps = (d, x, y, n, gap = "0.12") => d.sh(`for i in ${Array.from({ le
 const IL = /ilauncher/i;
 /** which iLauncher a device used last: a device can have both apps, and only its own one is to be opened again */
 const ilWas = (serial, pkg) => { const m = st.load("ilWas", {}); if (pkg && m[serial] !== pkg) st.save("ilWas", { ...m, [serial]: pkg }); return m[serial] || ""; };
-/** The company's "no file transfer" rule, which refuses every delete while the device is inside iLauncher. Serials that had it are remembered */
-const ilBan = (d, ban) => { d.info.ban = ban; const m = st.load("ilNeed", {}); if (ban && !m[d.serial]) st.save("ilNeed", { ...m, [d.serial]: 1 }); };
-/** "in" = it has to leave iLauncher before anything can be deleted, "out" = such a device, outside right now, "" = deletes as it is */
-const ilNeed = (d) => (d.info.kiosk && (d.info.ban || d.info.delNo) ? "in" : !d.info.kiosk && d.info.ban === false && (d.info.il || []).length && st.load("ilNeed", {})[d.serial] ? "out" : "");
+/** Must this device leave iLauncher before anything can be deleted? The iLauncher that is also the manager of the device (Device Owner) sets the
+ *  company's "no file transfer" rule while it is in use, and that refuses every delete. It stays the manager outside too, so such a device is known
+ *  either way: "in" = has to leave first, "out" = outside right now, deletes as it is, "" = deletes as it is anyway */
+const ilNeed = ({ info: i }) => (i.kiosk ? (i.ban || i.delNo || (i.ilOwner && i.ban === undefined) ? "in" : "") : i.ilOwner && !i.ban ? "out" : "");
+const IL_TILE = { in: ["🚪", "ต้องออก", "ต้องออก iLauncher ก่อนลบ · กดที่เครื่อง แล้วลบด้วยแบบ ออก iLauncher ก่อนลบ"], out: ["✓", "ออกอยู่", "ตอนนี้ออก iLauncher อยู่ · ลบได้เลย เสร็จแล้วกด ↩ กลับเข้า"] };
+/** what the button with the count puts into the search box */
+const IL_FIND = "ต้องออก iLauncher";
 /** Where the device stands with iLauncher, reading only: the home app, the file restriction, who manages it, what is in front */
 async function ilState(d) {
   const p = (await d.sh(["cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1",
@@ -3142,7 +3149,7 @@ async function ilState(d) {
     owner: (p[5].match(/package=([\w.]+)/) || [])[1] || "", top: at(p[6]) };
 }
 const ilLine = (s) => `หน้าหลัก ${s.home || "-"} · ข้อห้ามลบไฟล์ ${s.ban === null ? "อ่านไม่ได้" : s.ban ? "มี" : "ไม่มี"} · ผู้ดูแลเครื่อง ${s.owner || "ไม่มี"} · บนจอ ${s.top || "-"}`;
-const ilKeep = (d, s) => { if (s.ban !== null) ilBan(d, s.ban); if (IL.test(s.home)) ilWas(d.serial, s.home); if (s.had.length) d.info.il = s.had; if (s.home) { d.info.home = s.home; d.info.kiosk = /ilauncher|kiosk/i.test(s.home); } };
+const ilKeep = (d, s) => { if (s.ban !== null) d.info.ban = s.ban; d.info.ilOwner = IL.test(s.owner); if (IL.test(s.home)) ilWas(d.serial, s.home); if (s.had.length) d.info.il = s.had; if (s.home) { d.info.home = s.home; d.info.kiosk = /ilauncher|kiosk/i.test(s.home); } };
 /** Outside for sure: another home app, or the file restriction is gone. A home app that cannot be read (Android 6) proves nothing */
 const ilOutside = (s, before) => (!!s.home && !IL.test(s.home)) || (!!before.ban && s.ban === false);
 const ilInside = (s) => IL.test(s.home || s.top);
@@ -4846,12 +4853,12 @@ const WF_ICON = {
 const wfKind = (d) => (!d.busy ? "" : /ลบ|ล้าง/.test(d.busy) ? "del" : /ปลดล็อก/.test(d.busy) ? "unlock" : /ล็อก/.test(d.busy) ? "lock" : "work");
 // S success · T trash · F fail · P photos (only for a device with no success/fail files)
 function wfBadges(d) {
-  const s = d.info.storage;
-  if (!s || s.counting || !s.success) return el("div", { class: "wfbd" }, el("span", { class: "z", text: "นับไฟล์ ..." }));
+  const s = d.info.storage, t = IL_TILE[ilNeed(d)], need = t ? el("em", { class: "wfneed " + ilNeed(d), title: t[2] }, t[0], el("i", { text: t[1] })) : null;
+  if (!s || s.counting || !s.success) return el("div", { class: "wfbd" }, el("span", { class: "z", text: "นับไฟล์ ..." }), need);
   const n = (k) => (s[k] ? s[k][0].toLocaleString() : "0"), mk = (c, t, k, title) => el("span", { class: c, title }, el("b", { text: t }), document.createTextNode(n(k)));
   const out = [mk("s", "S", "success", "รูปที่ส่งแล้ว (success)"), mk("t", "T", "trash", "ถังขยะ"), mk("f" + (s.fail && s.fail[0] ? " on" : ""), "F", "fail", "ยังไม่ส่ง (fail)")];
   if (s.photo && !s.success[0] && !s.fail[0]) out.push(mk("p", "P", "photo", "รูปในเครื่อง (DCIM/Pictures)"));
-  return el("div", { class: "wfbd" }, ...out);
+  return el("div", { class: "wfbd" }, ...out, need);
 }
 const onPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 /** open the bridge program (idata-bridge://, set up by its installer) in a hidden frame, so the page itself never moves away */
@@ -4920,7 +4927,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d)]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), !d.info.il]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -4960,6 +4967,8 @@ function wifiDraw(force) {
   L.H = Math.max(L.rows * (L.th + 8) - 8, stg.clientHeight - 32); wfZoneBg(L, apUsed);
   if (tiles.length) { grid.replaceChildren(...tiles); wfPlace(tiles, L, tiles.map((_, i) => (conn[i] ? zOf(conn[i]) : null))); } else grid.replaceChildren(el("div", { class: "wnote", style: "grid-column:1/-1", text: wifi.up ? "ยังไม่มีเครื่องไร้สาย · กด ＋ เพิ่มเครื่อง แล้วเสียบสาย" : "รอตัวกลาง" }));
   $("wfSum").textContent = conn.length + " เครื่อง"; $("wfSum").hidden = !conn.length;
+  const nIn = conn.filter((d) => ilNeed(d) === "in").length, nOut = conn.filter((d) => ilNeed(d) === "out").length, nAsk = conn.filter((d) => !d.info.il && !d.resting).length;
+  $("wfIl").hidden = !(nIn || nOut); $("wfIl").textContent = [`🚪 ต้องออก iLauncher ก่อนลบ ${nIn}`, nOut ? `ออกอยู่ ${nOut}` : "", nAsk ? `กำลังเช็กอีก ${nAsk}` : ""].filter(Boolean).join(" · ");
   // middle: one node per kind of work; the ones in use light up and the lines run to them
   const tg = $("wfTarget");
   tg.hidden = !L.mid || !tiles.length;
@@ -5002,6 +5011,9 @@ function wfTileClick(serial) {
   if (wifi.selMode) { if (wifi.sel.has(serial)) wifi.sel.delete(serial); else wifi.sel.add(serial); }
   else wifi.pop = wifi.pop === serial ? "" : serial;
   wifiDraw(true);
+  // looked at closely: ask again how it stands with iLauncher, somebody may have left or entered it at the device
+  const d = devices.get(serial);
+  if (wifi.pop === serial && !wifi.selMode && d && !d.closed && !d.busy && !d.resting && (d.info.il || []).length) ilState(d).then((s) => { if (!d.busy) ilKeep(d, s); }).catch(() => {});
 }
 const WF_SIZES = [[236, 84], [208, 76], [184, 70], [164, 64], [148, 58], [134, 54], [122, 50]];
 /** how many columns/rows of tiles fit the frame, with a hole in the middle for the task nodes; shrinks the tiles until all fit */
@@ -5186,11 +5198,12 @@ function wfCard(d) {
 function wfFindMark() {
   const q = $("wfFind").value.trim(), tiles = [...document.querySelectorAll("#wfList .wfdev:not(.off)")], stage = $("wfStage"), note = $("wfFindN");
   stage.classList.toggle("finding", !!q); $("wfFindX").hidden = !q;
-  const m = findNames(tiles.map((t) => { const d = devices.get(t.dataset.serial); return { s: t.dataset.serial, n: st.nameOf(t.dataset.serial) || (d && d.info.model) || "" }; }), q);
+  const m = findNames(tiles.map((t) => { const d = devices.get(t.dataset.serial); return { s: t.dataset.serial, n: st.nameOf(t.dataset.serial) || (d && d.info.model) || "" }; }), q), il = q === IL_FIND;
+  if (il) { m.clear(); for (const t of tiles) { const d = devices.get(t.dataset.serial), k = d ? ilNeed(d) : ""; if (k) m.set(t.dataset.serial, k === "in" ? "hit" : "near"); } }
   for (const t of document.querySelectorAll("#wfList .wfdev")) { t.classList.toggle("hit", m.get(t.dataset.serial) === "hit"); t.classList.toggle("near", m.get(t.dataset.serial) === "near"); }
   note.replaceChildren(); if (!q) return null;
   const n = (k) => [...m.values()].filter((v) => v === k).length;
-  if (m.size) note.append(...[["hit", "ตรง", n("hit")], ["near", "ใกล้เคียง", n("near")]].filter((x) => x[2]).map(([c, t, v]) => el("span", { class: c, text: t + " " + v + " เครื่อง" })));
+  if (m.size) note.append(...[["hit", il ? "ต้องออกก่อนลบ" : "ตรง", n("hit")], ["near", il ? "ออกอยู่" : "ใกล้เคียง", n("near")]].filter((x) => x[2]).map(([c, t, v]) => el("span", { class: c, text: t + " " + v + " เครื่อง" })));
   else {
     // not connected now: say so instead of "not found" when the hub knows it
     const all = wifiAllRows().filter((x) => x.r), o = findNames(all.map((x) => ({ s: x.r.serial, n: x.name })), q), x = all.find((y) => o.get(y.r.serial) === "hit") || all.find((y) => o.has(y.r.serial));
@@ -5358,6 +5371,7 @@ function trkInit() {
   }));
   document.querySelectorAll("#tFilt button").forEach((b) => b.addEventListener("click", () => { trkUi.filt = b.dataset.f; trkRender(); }));
   if ($("wfFind")) {
+    $("wfIl").addEventListener("click", () => { $("wfFind").value = $("wfFind").value.trim() === IL_FIND ? "" : IL_FIND; if (wifi.view !== "live") wifiView("live"); wifiLines(); });
     $("wfFind").addEventListener("input", wifiLines); $("wfFindX").addEventListener("click", () => { $("wfFind").value = ""; wifiLines(); $("wfFind").focus(); });
     $("wfFind").addEventListener("keydown", (e) => {
       if (e.key === "Escape") { $("wfFind").value = ""; wifiLines(); }

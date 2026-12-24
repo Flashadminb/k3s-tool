@@ -363,7 +363,7 @@ export function bridgeHello(give) {
  *  like the cable: allowed once = works on every computer somebody is logged in on. Never pops up "Allow" on the device. */
 export async function openDirect(addr, ms = 12000) {
   const c = await wsConnector(BRIDGE_URL + "/dev?a=" + encodeURIComponent(addr), Math.min(9000, ms)).connect();
-  const out = new AdbPacketSerializeStream();
+  const t0 = Date.now(), out = new AdbPacketSerializeStream();
   out.readable.pipeTo(c.writable).catch(() => {});
   let rounds = 0;
   const keys = { generateKey: () => { throw new Error("NEEDS_ALLOW"); }, async *iterateKeys() {
@@ -387,7 +387,7 @@ export async function openDirect(addr, ms = 12000) {
     };
     return dev;
   } catch (e) {
-    c.close(); if (c.code() === 4502) throw new Error("NO_BRIDGE");      // the bridge could not reach the device
+    c.close(); if (c.code() === 4502) throw Object.assign(new Error("NO_BRIDGE"), { far: true, ms: Date.now() - t0 });      // the bridge could not reach the device: how long that took says why (wfwhy.js)
     throw /NEEDS_ALLOW/.test(String(e && e.message)) ? new Error("NEEDS_ALLOW") : e; }
   finally { clearTimeout(tm); }
 }

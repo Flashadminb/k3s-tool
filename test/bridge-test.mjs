@@ -123,12 +123,12 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   const slow = await startBridge({ port: 0, adbPort: 1, quiet: true, hub, addrOk: () => true, dial: (x) => x.startsWith("10.9.") ? new Promise((r, bad) => setTimeout(() => bad(new Error("TIMEOUT")), 3000)) : new Promise((r) => { const t = net.connect(+x.split(":")[1], "127.0.0.1", () => r(t)); }) });
   await page.addScriptTag({ content: await code(slow.address().port) });
   const w = await page.evaluate(async ([keys, a]) => {
-    adb.setSharedKeys(keys.map(adb.unb64u)); const dead = [1, 2, 3, 4].map((i) => adb.openDirect("10.9.0." + i + ":5555").then(() => "opened", (e) => e.message));
+    adb.setSharedKeys(keys.map(adb.unb64u)); const dead = [1, 2, 3, 4].map((i) => adb.openDirect("10.9.0." + i + ":5555").then(() => "opened", (e) => e.message + (e.far && e.ms > 2500 && e.ms < 6000 ? "" : " far " + e.far + " ms " + e.ms)));
     let t = performance.now(); const h = await adb.bridgeHello(), hello = performance.now() - t; t = performance.now(); const d = await adb.openDirect(a), open = performance.now() - t; await d.close();
     const h2 = await adb.bridgeHello(); return { v: h && h.v, fast: h && h.fast, again: h2 && h2.v, hello, open, dead: await Promise.all(dead) };
   }, [[b64(mine)], "127.0.0.1:" + pa]);
   ok(w.v === 2 && w.fast === true && w.again === 2 && w.hello < 1500 && w.open < 1500, "4 devices that are away do not hold up the hello (" + Math.round(w.hello) + " ms) nor another device (" + Math.round(w.open) + " ms)");
-  ok(w.dead.every((x) => x === "NO_BRIDGE"), "and each is reported as not reached " + JSON.stringify(w.dead));
+  ok(w.dead.every((x) => x === "NO_BRIDGE"), "and each is reported as not reached, by the bridge itself and with the time it took " + JSON.stringify(w.dead));
   slow.close();
   // a device that takes the call but stays silent is called again from the port of the session it may still believe in
   {

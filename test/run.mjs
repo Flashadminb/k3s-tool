@@ -1176,13 +1176,21 @@ await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; })
 ok(await page.isVisible("#wfUpd") && await page.isHidden("#wfOldBridge"), "a program that can leave a device taken: the page asks to install it again");
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
-ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 20000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");      // an old program calls one device at a time: a silent one holds the line for 12 s
+ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · โหมดไร้สายที่เครื่องปิดอยู่/.test(document.querySelector("#log").textContent), null, { timeout: 20000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");      // an old program calls one device at a time: a silent one holds the line for 12 s
 // the list says why, and "try now" answers at once
 await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); });
-await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /พอร์ตปิด/.test(r.textContent) && r.classList.contains("cable") && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
+await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /โหมดไร้สายปิดอยู่.*ถอดแบต/.test(r.textContent) && r.classList.contains("cable") && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
 await page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); r && r.querySelector(".wftry") && r.querySelector(".wftry").click(); });
-ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
+ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · โหมดไร้สายที่เครื่องปิดอยู่/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-try.png" });
+{ // its Wi-Fi sleeps afterwards (no answer for 6 s): the port is still closed, so the list still asks for the cable
+  const tryIt = async (v) => { await page.evaluate((v) => { window.__direct["10.0.0.9:5555"] = v; const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); document.querySelector("#wfMsg").textContent = ""; r.querySelector(".wftry").click(); }, v);
+      await page.waitForFunction(() => /ยังต่อไม่ได้/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).catch(() => {}); await page.waitForTimeout(700);
+      return page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); return r.className.trim() + "|" + r.querySelector(".wst").textContent + "|" + (r.querySelector(".wst + .sub") || {}).textContent; }); };
+  const s1 = await tryIt("MS:6010"); ok(s1.startsWith("cable|ต้องเสียบสายใหม่ · โหมดไร้สายปิดอยู่|"), "restarted, then asleep: still needs the cable: " + s1);
+  // never said no, just no answer: off, no battery or no Wi-Fi. Nobody is sent to it with a cable
+  await page.evaluate(() => window.__fresh("TESTSERIAL001")); const s2 = await tryIt("MS:6010"); ok(s2 === "lost|เคยต่อ · ตอนนี้ต่อไม่ได้|ติดต่อไม่ได้เลย · เครื่องปิดอยู่ แบตหมด หรือ Wi-Fi หลุด", "no answer at all: the list says off, no battery or no Wi-Fi: " + s2);
+  await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; }); }
 // taken out of the list (asks first), and put back
 const rowOf = (t, b) => page.waitForFunction(([t, b]) => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); return !!r && r.textContent.includes(t) && r.textContent.includes(b); }, [t, b], { timeout: 6000 }).then(() => true, () => false);
 const outBtn = () => page.evaluate(() => [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")).querySelector(".wfout").click());

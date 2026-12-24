@@ -45,7 +45,7 @@ input[type=range]{width:100%;height:46px;accent-color:var(--cy)}
 #wave{position:absolute;inset:0;width:100%;height:100%}.fone>*:not(#wave){position:relative}
 .ftop>div{background:rgba(3,8,18,.86);border-radius:14px;padding:4px 12px;margin-left:-2px}.ftop{display:flex;justify-content:space-between;gap:10px;align-items:center}.ftop b{display:block;font-size:19px;line-height:1.3}.ftop span{font-size:14px}.ftop button{flex:none;background:#071425}.ftop button[aria-pressed=true]{background:#1c3203;border-color:var(--lime);color:var(--lime)}
 .area{display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:center;background:rgba(3,8,18,.82);border:1px solid var(--wl);border-radius:16px;padding:9px 12px}.area span{display:block;color:var(--mu);font-size:14px;line-height:1.4}.area b{display:block;font-size:22px;line-height:1.35;color:var(--ye);white-space:nowrap}.area svg{display:block;width:100%}
-.stage{flex:1;display:grid;place-items:center;min-height:250px}.core{width:172px;height:172px;border-radius:50%;background:#030812;border:4px solid var(--c,#22e6ff);display:grid;place-content:center;text-align:center;gap:2px}.core b{font-size:27px;line-height:1.25;color:var(--c)}.core span{font-size:15px;color:#cfe0f3}
+.stage{flex:1;display:grid;place-items:center;min-height:250px}.core{width:172px;height:172px;border-radius:50%;background:#030812;border:4px solid var(--c,#22e6ff);display:grid;place-content:center;text-align:center;gap:2px}.core b{font-size:27px;white-space:pre-line;line-height:1.25;color:var(--c)}.core span{font-size:15px;color:#cfe0f3}.core.none{border-style:dashed}.core.none b{color:#fff}
 .trend{align-self:center;border-radius:14px;padding:6px 18px;font-weight:700;font-size:18px;background:rgba(3,8,18,.85);border:1px solid;min-width:240px;text-align:center}
 .hist{background:rgba(3,8,18,.82);border:1px solid var(--wl);border-radius:14px;padding:8px 12px}.hist canvas{display:block;width:100%;height:42px}.hist span{font-size:14px;color:var(--mu)}
 .fbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fbtn button{min-height:54px;background:#071425}.fbtn .done{background:#1c3203;border:2px solid var(--lime);color:var(--lime)}
@@ -121,8 +121,8 @@ input[type=range]{width:100%;height:46px;accent-color:var(--cy)}
   <div class="bt">
     <div class="fone" id="fone">
       <canvas id="wave" aria-hidden="true"></canvas>
-      <div class="ftop"><div><b>ตามหา ทดสอบ 01</b><span class="lime">● กำลังส่งสัญญาณ</span></div><button id="snd2" aria-pressed="false">🔇 เปิดเสียง</button></div>
-      <div class="area"><div><span>อยู่บริเวณ</span><b>AP 15 - AP 16</b><span>แถวล่างของฮับ</span></div>
+      <div class="ftop"><div><b>ตามหา ทดสอบ 01</b><span class="lime" id="send"></span></div><button id="snd2" aria-pressed="false">🔇 เปิดเสียง</button></div>
+      <div class="area"><div><span id="near">เครื่องอยู่บริเวณ</span><b>AP 15 - AP 16</b><span>แถวล่างของฮับ</span></div>
         <svg viewBox="190 322 465 198" role="img" aria-label="แผนที่ย่อ จุดที่คาดว่าอยู่ระหว่าง AP 15 กับ AP 16"><defs><radialGradient id="ga"><stop offset="0" stop-color="#ffd24a" stop-opacity=".85"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient></defs><circle cx="408" cy="421" r="98" fill="url(#ga)"/><g font-size="42" font-weight="700" text-anchor="middle"><circle cx="232" cy="421" r="32" fill="#0c2036"/><text x="232" y="436" fill="#9db4d0">14</text><circle cx="347" cy="421" r="38" fill="#ffd24a"/><text x="347" y="436" fill="#1b1306">15</text><circle cx="485" cy="421" r="38" fill="#ffd24a"/><text x="485" y="436" fill="#1b1306">16</text><circle cx="612" cy="421" r="32" fill="#0c2036"/><text x="612" y="436" fill="#9db4d0">17</text></g></svg></div>
       <div class="stage" id="stage"><div class="core" id="core" role="status"><b id="word"></b><span id="lvl"></span></div></div>
       <div class="trend" id="trend"></div>
@@ -130,8 +130,10 @@ input[type=range]{width:100%;height:46px;accent-color:var(--cy)}
       <div class="fbtn"><button data-go="on">🔊 ให้เครื่องร้อง</button><button class="done" data-go="found">✓ เจอแล้ว</button></div>
     </div>
     <div class="demo">
-      <div class="box ctl"><label for="dist"><b>ลองเดินดู</b> <span class="mu" id="dm"></span></label><input type="range" id="dist" min="0" max="20" step="0.1" value="4"><div class="ends mu"><span>ไกล</span><span>ใกล้</span></div><button id="auto" aria-pressed="true">⏸ หยุด</button></div>
-      <div class="box"><h3>อ่านหน้าจอยังไง</h3><ul><li><b>คลื่นจาง ขาด ๆ</b> ยังไกล</li><li><b>คลื่นคม ถี่ สีร้อน</b> ใกล้แล้ว</li><li><b>เสียงติ๊ด</b> ยิ่งใกล้ยิ่งรัวและแหลม</li><li><b>ใกล้ขึ้น / ไกลออก</b> ใช้แทนทิศทาง ถ้าไกลออกให้หันกลับ</li><li><b>แท่งด้านล่าง</b> ย้อนดูว่าเมื่อกี้ตรงไหนแรงสุด</li></ul></div>
+      <div class="box ctl"><label for="dist"><b>ลองเดินดู</b> <span class="mu" id="dm"></span></label><input type="range" id="dist" min="0" max="25" step="0.1" value="0"><div class="ends mu"><span>ไกล</span><span>ใกล้</span></div><button id="auto" aria-pressed="true">⏸ หยุด</button></div>
+      <div class="box"><h3>ลองกรณีอื่น</h3><div class="chips"><button data-case="out">จับสัญญาณไม่ได้</button><button data-case="dead">เครื่องหลุด Wi-Fi</button></div></div>
+      <div class="box"><h3>อ่านหน้าจอยังไง</h3><ul><li><b>ยังไม่อยู่ในบริเวณ</b> มือถือจับสัญญาณไม่ได้ ไม่มีคลื่น ไม่มีเสียง</li><li><b>คลื่นจาง ขาด ๆ</b> ยังไกล</li><li><b>คลื่นคม ถี่ สีร้อน</b> ใกล้แล้ว</li><li><b>เสียงติ๊ด</b> ยิ่งใกล้ยิ่งรัวและแหลม</li><li><b>ใกล้ขึ้น / ไกลออก</b> ใช้แทนทิศทาง ถ้าไกลออกให้หันกลับ</li><li><b>แท่งด้านล่าง</b> ย้อนดูว่าเมื่อกี้ตรงไหนแรงสุด</li></ul></div>
+      <div class="box"><h3>ใช้ได้ทั้ง Android และ iPhone</h3><p style="margin:0">หน้าจอเดียวกัน ต่างกันแค่ตัวเปิด<br><b>Android</b> แอปของเรา โหลดจากเว็บ<br><b>iPhone</b> เปิดในแอป Bluefy <span class="mu">ต้องลองกับเครื่องจริงก่อน</span></p></div>
       <div class="box mu">ไม่มีจุดเรดาร์และไม่บอกเป็นเมตร เพราะบลูทูธบอกได้แค่แรงหรือเบา</div>
     </div>
   </div>
@@ -178,54 +180,58 @@ function trap(on,back=0){st.trap=on;st.back=back;$("trap").className="big"+(on?"
   $("op").textContent=back?"● กลับมาแล้ว 14:32 น.":"● หลุดตั้งแต่ 13:12 น.";$("op").className="pill "+(back?"lime":"bad");$("ob").textContent=back?"แบตตอนนี้":"แบตตอนหลุด";$("obv").textContent=back?"38%":"41%";
   $("ow").innerHTML=back?'น่าจะอยู่ใกล้ <b>AP 13</b><br><span class="mu">แถวกลาง ขวาสุด · เครื่องกำลังร้องอยู่</span>':'เห็นครั้งสุดท้ายใกล้ <b>AP 18</b><br><span class="mu">13:12 น. · แถวล่าง ค่อนไปทางขวา · ตอนนี้อาจไม่อยู่ตรงนี้แล้ว</span>';maps()}
 // ---- walking with Bluetooth: no direction, so no radar dot. The wave itself gets clear, dense, fast and hot when near
-const W={on:0,auto:1,d:16,t0:0,L:0,run:0,last:0,next:0,snd:0,log:[],hit:0,seed:Array.from({length:40},()=>Math.random()*6.28)};
+const FAR=25,GREY=[124,143,168];      // no signal: grey, no wave, no sound
+const W={on:0,auto:1,d:25,has:0,had:0,dead:0,v:0,t0:0,L:0,run:0,last:0,next:0,snd:0,log:[],hit:0,seed:Array.from({length:40},()=>Math.random()*6.28)};
 const mix=(a,b,k)=>a+(b-a)*k,still=matchMedia("(prefers-reduced-motion:reduce)").matches;
 const HEAT=[[0,95,127,156],[.3,34,230,255],[.62,255,210,74],[1,255,86,56]];
 const heat=(l)=>{let i=1;while(i<HEAT.length-1&&l>HEAT[i][0])i++;const a=HEAT[i-1],b=HEAT[i],k=Math.max(0,Math.min(1,(l-a[0])/(b[0]-a[0])));return [1,2,3].map((n)=>Math.round(mix(a[n],b[n],k)))};
 const loud=(d)=>Math.max(0,Math.min(1,(27-20*Math.log10(Math.max(d,.5)))/33));      // metres of the demo -> 0..1
-const PATH=[[0,18],[4,11],[7,7],[8,7],[11,12],[12,12],[17,4],[20,1.6],[23,.5],[27,.5],[30,18]];      // one wrong turn on the way
-const walk=(t)=>{t%=30;let i=1;while(PATH[i][0]<t)i++;const a=PATH[i-1],b=PATH[i];return mix(a[1],b[1],(t-a[0])/(b[0]-a[0]))};
-const WORD=[[.06,"ยังไม่ได้ยิน"],[.34,"ยังไกล"],[.6,"ใกล้เข้ามา"],[.85,"ใกล้มาก"],[2,"อยู่ตรงนี้!"]];
+const PATH=[[0,25],[3.5,25],[6,15],[9,8],[10,8],[13,13],[14,13],[19,4],[22,1.6],[25,.5],[29,.5],[32,25]];      // starts out of range, one wrong turn on the way
+const walk=(t)=>{t%=32;let i=1;while(PATH[i][0]<t)i++;const a=PATH[i-1],b=PATH[i];return mix(a[1],b[1],(t-a[0])/(b[0]-a[0]))};
+const WORD=[[.34,"ยังไกล"],[.6,"ใกล้เข้ามา"],[.85,"ใกล้มาก"],[2,"อยู่ตรงนี้!"]];
 function fit(c){const k=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return [g,w,h]}
 function drawWave(now,L,rgb){
   const [g,w,h]=fit($("wave")),st=$("stage"),cx=w/2,cy=st.offsetTop+st.offsetHeight/2,R0=$("core").offsetWidth/2,far=Math.hypot(w/2,Math.max(cy,h-cy)),reach=mix(.55,1.05,L),gap=mix(46,23,L),c=rgb.join();
-  const bg=g.createRadialGradient(cx,cy,R0*.6,cx,cy,far);bg.addColorStop(0,`rgba(${c},${mix(.1,.5,L*L)})`);bg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=bg;g.fillRect(0,0,w,h);
+  const bg=g.createRadialGradient(cx,cy,R0*.6,cx,cy,far);bg.addColorStop(0,`rgba(${c},${mix(.1,.5,L*L)*W.v})`);bg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=bg;g.fillRect(0,0,w,h);
   g.lineCap="round";const N=132,mess=(1-L)**1.5;
   for(let k=0;;k++){const r=R0+8+W.run%gap+k*gap;if(r>far)break;const fade=Math.max(0,1-(r-R0)/((far-R0)*reach));if(!fade)continue;
     const id=(k-Math.floor(W.run/gap)+4000)%40,a=W.seed[id],b=W.seed[(id+13)%40];g.beginPath();let pen=0;
     for(let i=0;i<=N;i++){const q=i%N/N*6.2832,hole=Math.sin(q*5+a+now*.0013)+Math.sin(q*11+b*2-now*.0021)*.8+Math.sin(q*23+a*3)*.5;
       if(hole<mix(-2.4,.75,mess)){pen=0;continue}
       const rr=r+mess*(Math.sin(q*7+b+now*.004)*7+Math.sin(q*19+a-now*.007)*5)+(1-mess)*Math.sin(q*6+now*.0016+k*.5)*3*L,x=cx+Math.cos(q)*rr,y=cy+Math.sin(q)*rr;pen?g.lineTo(x,y):g.moveTo(x,y);pen=1}
-    const al=fade**.8*mix(.38,1,L);if(L>.3){g.strokeStyle=`rgba(${c},${al*.2*L})`;g.lineWidth=mix(4,17,L);g.stroke()}g.strokeStyle=`rgba(${c},${al})`;g.lineWidth=mix(1.3,5.5,L)*mix(.6,1,fade);g.stroke()}
+    const al=fade**.8*mix(.38,1,L)*W.v;if(L>.3){g.strokeStyle=`rgba(${c},${al*.2*L})`;g.lineWidth=mix(4,17,L);g.stroke()}g.strokeStyle=`rgba(${c},${al})`;g.lineWidth=mix(1.3,5.5,L)*mix(.6,1,fade);g.stroke()}
 }
 function drawHist(now){const [g,w,h]=fit($("hist")),n=60,bw=w/n;let best=-1,bv=0;W.log.forEach((v,i)=>{if(v>=bv){bv=v;best=i}});
   for(let i=0;i<n;i++){const v=W.log[W.log.length-n+i];if(v===undefined)continue;const k=W.log.length-n+i===best,y=Math.max(3,v*(h-4));g.fillStyle=k?"#fff":`rgb(${heat(v).join()})`;g.fillRect(i*bw+1,h-y,bw-2,y)}
   const ago=Math.round((W.log.length-1-best)/2);$("peak").textContent=bv<.06?"30 วินาทีล่าสุด":ago<2?"ตอนนี้แรงสุดในรอบ 30 วินาที":`แรงสุดเมื่อ ${ago} วินาทีก่อน (แท่งขาว)`}
 let logAt=0;
 function frame(now){if(!W.on)return;const dt=Math.min(60,now-(W.last||now));W.last=now;
-  if(W.auto){W.d=walk((now-W.t0)/1000);$("dist").value=20-W.d}
-  const aim=Math.max(0,Math.min(1,loud(W.d)+Math.sin(now*.003)*.012+Math.sin(now*.0071)*.012));W.L+=(aim-W.L)*Math.min(1,dt/220);const L=W.L,rgb=heat(L),css=`rgb(${rgb.join()})`;
+  if(W.auto){W.d=walk((now-W.t0)/1000);$("dist").value=FAR-W.d}
+  const aim=Math.max(0,Math.min(1,loud(W.d)+Math.sin(now*.003)*.012+Math.sin(now*.0071)*.012));W.L+=(aim-W.L)*Math.min(1,dt/220);if(W.dead){W.has=0;W.had=0}else if(!W.has&&W.L>.07){W.has=1;W.had=now}else if(W.has&&W.L<.045)W.has=0;if(W.has)W.had=now;W.v+=((W.has?1:0)-W.v)*Math.min(1,dt/260);
+  const L=W.L,rgb=W.has?heat(L):GREY,css=`rgb(${rgb.join()})`;
   if(!still)W.run+=dt*mix(.022,.15,L);
   drawWave(now,L,rgb);
-  if(now>logAt){logAt=now+500;W.log.push(L);if(W.log.length>60)W.log.shift();drawHist(now);
-    const n=W.log.length,up=n>4?W.log[n-1]-W.log[n-4]:0,t=$("trend"),v=L<.06?["เดินไปแถว AP 15 - 16 ก่อน","#9db4d0"]:L>.85?["มองหาแถวนี้ได้เลย","#b6ff3b"]:up>.025?["▲ ใกล้ขึ้น เดินต่อ","#b6ff3b"]:up<-.025?["▼ ไกลออก หันกลับ","#ff7a6b"]:["เท่าเดิม ลองเดินดู","#9db4d0"];t.textContent=v[0];t.style.color=v[1];
-    $("word").textContent=WORD.find((x)=>L<x[0])[1];$("lvl").textContent=L<.06?"รอสัญญาณ":`แรง ${Math.max(1,Math.round(L*10))} จาก 10`;$("dm").textContent=`ในม็อกอัปนี้ห่าง ${W.d.toFixed(W.d<3?1:0)} เมตร`}
+  if(now>logAt){logAt=now+500;W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist(now);
+    const n=W.log.length,up=n>4?W.log[n-1]-W.log[n-4]:0,t=$("trend"),v=W.dead?["ไปดูจุดล่าสุด AP 15 - 16","#ffd24a"]:!W.has?(W.had&&now-W.had<15000?["สัญญาณหาย เดินกลับทางเดิม","#ff7a6b"]:["เดินไปแถว AP 15 - 16 ก่อน","#ffd24a"]):L>.85?["มองหาแถวนี้ได้เลย","#b6ff3b"]:up>.025?["▲ ใกล้ขึ้น เดินต่อ","#b6ff3b"]:up<-.025?["▼ ไกลออก หันกลับ","#ff7a6b"]:["เท่าเดิม ลองเดินดู","#9db4d0"];t.textContent=v[0];t.style.color=v[1];
+    $("core").classList.toggle("none",!W.has);$("send").textContent=W.dead?"● เครื่องหลุด Wi-Fi":"● เครื่องส่งสัญญาณอยู่";$("near").textContent=W.dead?"เห็นล่าสุดที่":"เครื่องอยู่บริเวณ";$("send").style.color=W.dead?"#ff7a6b":"";
+    $("word").textContent=W.dead?"เครื่องไม่ได้\nส่งสัญญาณ":W.has?WORD.find((x)=>L<x[0])[1]:"ยังไม่อยู่\nในบริเวณ";$("lvl").textContent=W.dead?"สั่งไม่ได้แล้ว":!W.has?"จับสัญญาณไม่ได้":`แรง ${Math.max(1,Math.round(L*10))} จาก 10`;$("dm").textContent=`ในม็อกอัปนี้ห่าง ${W.d.toFixed(W.d<3?1:0)} เมตร`}
   $("core").style.setProperty("--c",css);
-  if(L>.06&&now>=W.next){W.next=now+1250*.068**L;W.hit=now;if(W.snd){beep(mix(750,1900,L),mix(750,1900,L),.055,"square");try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}}
+  if(W.has&&now>=W.next){W.next=now+1250*.068**L;W.hit=now;if(W.snd){beep(mix(750,1900,L),mix(750,1900,L),.055,"square");try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}}
   const p=Math.max(0,1-(now-W.hit)/140);$("core").style.boxShadow=`0 0 ${mix(6,46,p*L)}px ${mix(0,16,p*L)}px rgba(${rgb.join()},${.25+p*.5})`;if(!still)$("core").style.transform=`scale(${1+p*.05*L})`;
   requestAnimationFrame(frame)}
 function btOn(on){if(on&&!W.on){W.on=1;W.last=0;logAt=0;if(W.auto)W.t0=performance.now();requestAnimationFrame(frame)}else if(!on){W.on=0}}
-function auto(on){W.auto=on;if(on){W.t0=performance.now()}$("auto").setAttribute("aria-pressed",!!on);$("auto").textContent=on?"⏸ หยุด":"▶ เดินให้ดูเอง"}
+function auto(on){W.auto=on;if(on){W.dead=0;W.t0=performance.now()}$("auto").setAttribute("aria-pressed",!!on);$("auto").textContent=on?"⏸ หยุด":"▶ เดินให้ดูเอง"}
 document.addEventListener("click",(e)=>{const b=e.target.closest("button");if(!b)return;
   if(b.dataset.go){const o=b.closest("#p-off");if(b.dataset.go==="found"){$("fn").textContent=o?"ทดสอบ 02":"ทดสอบ 01";document.querySelector("#spot button").textContent=o?"ใกล้ AP 13":"ใกล้ AP 15"}go(b.dataset.go)}else if(b.dataset.full){full[b.dataset.full]=!full[b.dataset.full];maps()}
   else if(b.id==="ring"){try{ac=ac||new AudioContext();ac.resume()}catch(x){}ring(st.ring?0:1)}
   else if(b.dataset.s){st.snd=+b.dataset.s;all("#snd button").forEach((x)=>x.setAttribute("aria-pressed",x===b));play()}
   else if("p" in b.dataset)all("#spot button").forEach((x)=>x.setAttribute("aria-pressed",x===b));
   else if(b.id==="again"){$("age").textContent="กำลังวัด ...";setTimeout(()=>$("age").textContent="วัดเมื่อสักครู่",1500)}
-  else if(b.id==="auto")auto(W.auto?0:1);else if(b.id==="snd2"){try{ac=ac||new AudioContext();ac.resume()}catch(x){}W.snd=!W.snd;b.setAttribute("aria-pressed",W.snd);b.textContent=W.snd?"🔊 เสียงเปิด":"🔇 เปิดเสียง"}
+  else if(b.id==="auto")auto(W.auto?0:1);else if(b.dataset.case){auto(0);W.d=FAR;$("dist").value=0;W.had=0;W.dead=b.dataset.case==="dead";logAt=0;if(innerWidth<=820)$("fone").scrollIntoView({behavior:still?"auto":"smooth"})}
+  else if(b.id==="snd2"){try{ac=ac||new AudioContext();ac.resume()}catch(x){}W.snd=!W.snd;b.setAttribute("aria-pressed",W.snd);b.textContent=W.snd?"🔊 เสียงเปิด":"🔇 เปิดเสียง"}
   else if(b.id==="trap")trap(st.trap?0:1);else if(b.id==="back")trap(1,1)
   else if(b.id==="save"){b.textContent="บันทึกแล้ว ✓";setTimeout(()=>b.textContent="บันทึก และหยุดเสียง",1800)}});
-$("dist").addEventListener("input",()=>{auto(0);W.d=20-$("dist").value});addEventListener("resize",maps);addEventListener("hashchange",()=>go(location.hash.slice(1)));
+$("dist").addEventListener("input",()=>{auto(0);W.dead=0;W.d=FAR-$("dist").value});addEventListener("resize",maps);addEventListener("hashchange",()=>go(location.hash.slice(1)));
 trap(0);go(location.hash.slice(1)||"bt");
 }
 </script>

@@ -1781,6 +1781,9 @@ async function loadInfo(d) {
   // every app that can be the home screen: never switched off by the field lock (no home app = stuck on the logo)
   i.homes = await homeApps(d).catch(() => new Set());
   if (i.home) i.homes.add(i.home);
+  // iLauncher on the device, in use or not: once left it is no home app any more, and the way back must still be offered
+  i.il = [...(await d.sh("pm list packages -u 2>/dev/null | grep -i ilauncher")).out.matchAll(/package:([\w.]+)/g)].map((m) => m[1]);
+  if (IL.test(i.home)) ilWas(d.serial, i.home);
   await noteFacts(d).catch(() => {});
   i.flash = [];
   for (const p of await flashPackages(d)) {
@@ -3014,19 +3017,22 @@ function renderIlBoard(code, left, now) {
  */
 const quickTaps = (d, x, y, n, gap = "0.12") => d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep ${gap}; done; wait`);
 const IL = /ilauncher/i;
+/** which iLauncher a device used last: a device can have both apps, and only its own one is to be opened again */
+const ilWas = (serial, pkg) => { const m = st.load("ilWas", {}); if (pkg && m[serial] !== pkg) st.save("ilWas", { ...m, [serial]: pkg }); return m[serial] || ""; };
 /** Where the device stands with iLauncher, reading only: the home app, the file restriction, who manages it, what is in front */
 async function ilState(d) {
   const p = (await d.sh(["cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1",
     "dumpsys user 2>/dev/null | grep -c no_usb_file_transfer", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -i ilauncher",
     "pm list packages 2>/dev/null | grep -i ilauncher", "pm list packages -d 2>/dev/null | grep -i ilauncher", "dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'",
-    "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'"].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
-  if (p.length < 7) throw new Error("อ่านสถานะ iLauncher ไม่ครบ · ลองใหม่");
-  const pk = (t) => [...t.matchAll(/package:([\w.]+)/g)].map((m) => m[1]), at = (t) => (t.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
-  return { home: at(p[0]), ban: /^\d+$/.test(p[1]) ? +p[1] > 0 : null, comps: [...p[2].matchAll(/[\w.]+\/[\w.$]+/g)].map((m) => m[0]), pkgs: pk(p[3]), off: pk(p[4]),
+    "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | grep -i ilauncher",
+    "pm list packages -u 2>/dev/null | grep -i ilauncher"].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
+  if (p.length < 9) throw new Error("อ่านสถานะ iLauncher ไม่ครบ · ลองใหม่");
+  const pk = (t) => [...t.matchAll(/package:([\w.]+)/g)].map((m) => m[1]), cs = (t) => [...t.matchAll(/[\w.]+\/[\w.$]+/g)].map((m) => m[0]), at = (t) => (t.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+  return { home: at(p[0]), ban: /^\d+$/.test(p[1]) ? +p[1] > 0 : null, comps: cs(p[2]), icons: cs(p[7]), pkgs: pk(p[3]), off: pk(p[4]), had: pk(p[8]),
     owner: (p[5].match(/package=([\w.]+)/) || [])[1] || "", top: at(p[6]) };
 }
 const ilLine = (s) => `หน้าหลัก ${s.home || "-"} · ข้อห้ามลบไฟล์ ${s.ban === null ? "อ่านไม่ได้" : s.ban ? "มี" : "ไม่มี"} · ผู้ดูแลเครื่อง ${s.owner || "ไม่มี"} · บนจอ ${s.top || "-"}`;
-const ilKeep = (d, s) => { if (s.home) { d.info.home = s.home; d.info.kiosk = /ilauncher|kiosk/i.test(s.home); } };
+const ilKeep = (d, s) => { if (IL.test(s.home)) ilWas(d.serial, s.home); if (s.had.length) d.info.il = s.had; if (s.home) { d.info.home = s.home; d.info.kiosk = /ilauncher|kiosk/i.test(s.home); } };
 /** Outside for sure: another home app, or the file restriction is gone. A home app that cannot be read (Android 6) proves nothing */
 const ilOutside = (s, before) => (!!s.home && !IL.test(s.home)) || (!!before.ban && s.ban === false);
 const ilInside = (s) => IL.test(s.home || s.top);
@@ -3044,27 +3050,41 @@ async function ilLeft(d, before) {
   if (s.top && !IL.test(s.top)) return "soft";
   throw new Error("ยังอยู่ใน iLauncher (ออกไม่สำเร็จ) · กด 👆 สอนจุดแตะ แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ");
 }
-/** Back into the company's iLauncher: open it, and make it the home app again when leaving had changed that. Turns nothing off. */
+/** Back into the company's iLauncher: open it, and make it the home app again when leaving had changed that. Turns nothing off.
+ *  Once left, iLauncher is no longer listed as a home app: it is opened by its own icon, and lists itself again */
 async function ilauncherEnter(d) {
-  const say = (t) => log(`${label(d)}: iLauncher · ${t}`), before = await ilState(d);
+  const say = (t) => log(`${label(d)}: iLauncher · ${t}`), before = await ilState(d), was = ilWas(d.serial);
+  const one = (list) => [was, IL.test(before.owner) ? before.owner : "", ...before.comps.map((c) => c.split("/")[0]), ...before.pkgs].find((p) => p && list.includes(p));
   say("ก่อนกลับเข้า: " + ilLine(before));
-  const pkg = (IL.test(before.owner) && before.owner) || (before.comps[0] || "").split("/")[0] || before.pkgs[0];
+  say(`แอป: ${before.had.join(", ") || "ไม่มี"} · ปิดอยู่: ${before.off.join(", ") || "-"} · หน้าหลักที่มี: ${before.comps.join(", ") || "-"} · ไอคอน: ${before.icons.join(", ") || "-"}`);
+  const pkg = one(before.pkgs) || (before.had.includes(was) ? was : before.had[0]);
   if (!pkg) throw new Error("เครื่องนี้ไม่มีแอป iLauncher");
+  if (!before.pkgs.includes(pkg)) say("ใส่แอปคืน: " + (await d.sh(`cmd package install-existing ${q(pkg)}`)).out.trim().slice(0, 120));
   if (before.off.includes(pkg)) { say("แอปถูกปิดอยู่ · เปิดคืน"); await d.sh(`pm enable ${q(pkg)}`); }
-  const comp = before.comps.find((c) => c.startsWith(pkg + "/")) || pkg + "/.MainActivity";
+  const of = (list) => list.find((c) => c.startsWith(pkg + "/")), home = of(before.comps);
+  let icon = of(before.icons);
+  if (!home && !icon) icon = of((await ilState(d)).icons);      // it was switched on just now
   await d.sh("input keyevent 224");
-  await d.sh(`am start -a android.intent.action.MAIN -c android.intent.category.HOME -n ${q(comp)}`);
-  await sleep(1500);
-  let s = await ilState(d);
-  if (!ilInside(s)) {
-    const r = await d.sh(`cmd package set-home-activity ${q(comp)}`);
-    say("ตั้งเป็นหน้าหลัก: " + ((r.out + " " + r.err).trim().slice(0, 160) || "-"));
-    await d.sh("input keyevent 3");
+  const r = await d.sh(`am start -a android.intent.action.MAIN -c android.intent.category.${home || !icon ? "HOME" : "LAUNCHER"} -n ${q(home || icon || pkg + "/.MainActivity")}`);
+  if (/error|exception/i.test(r.out + r.err)) say("เปิดแอป: " + (r.out + " " + r.err).replace(/\s+/g, " ").trim().slice(0, 200));
+  let s, set = false;
+  for (let i = 0; i < 6; i++) {
+    await sleep(1200);
+    s = await ilState(d);
+    if (ilInside(s) && IL.test(s.top)) break;
+    const c = of(s.comps);
+    if (!ilInside(s) && c && !set) {
+      set = true;
+      const o = await d.sh(`cmd package set-home-activity ${q(c)}`);
+      say("ตั้งเป็นหน้าหลัก: " + ((o.out + " " + o.err).trim().slice(0, 160) || "-"));
+    } else if (ilInside(s)) await d.sh("input keyevent 3");
   }
-  for (let i = 0; i < 5; i++) { s = await ilState(d); if (ilInside(s) && IL.test(s.top)) break; await sleep(1000); }
   ilKeep(d, s);
   say("หลังกลับเข้า: " + ilLine(s));
-  if (!ilInside(s)) throw new Error("ยังไม่กลับเข้า iLauncher · เปิดแอป iLauncher ที่เครื่องเอง");
+  if (!ilInside(s)) {
+    say("บนจอตอนนี้: " + (ilWords(await readScreen(d)) || "-"));
+    throw new Error(IL.test(s.top) ? "เปิดแอป iLauncher ให้แล้ว · กดต่อที่จอเครื่องให้จบ" : "ยังไม่กลับเข้า iLauncher · เปิดแอป iLauncher ที่เครื่องเอง");
+  }
   if (IL.test(s.owner) && s.ban === false) say("⚠️ เข้าแล้ว แต่ข้อห้ามของบริษัทยังไม่กลับมา · ดูที่เครื่องอีกครั้ง");
   return s;
 }
@@ -4907,7 +4927,7 @@ function wfCard(d) {
       ...kv("Flash Kit", i.flash ? (i.flash.length ? i.flash.map((f) => f.ver || f.pkg).join(", ") + (fs === "old" ? " (เก่า)" : "") : "ไม่มี") : "-"),
       ...kv("หน้าจอ", i.screenOn === false ? "ดับอยู่" : i.screenOn ? "เปิดอยู่" : "-"),
       ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
-      ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : "ไม่ใช้"),
+      ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : "ไม่มี"),
       ...kv("ตำแหน่งล่าสุด", r && r.apBssid ? wfWhere(r) : "ยังไม่รู้")),
     el("div", { class: "acts" },
       el("button", { class: "go", text: "ลบรูปที่ส่งแล้ว", onclick: only(() => actions.success()) }),
@@ -4916,6 +4936,9 @@ function wfCard(d) {
     el("div", { class: "acts" }, mode,
       el("button", { class: "blue", text: "🔒 ล็อก", onclick: () => wifiLockDo(mode.value, [d.serial]) }),
       el("button", { class: "lime", text: "🔓 ปลดล็อก", onclick: only(() => actions.lockRelease()) })),
+    i.kiosk || (i.il || []).length ? el("div", { class: "acts" },
+      el("button", { text: "🚪 ออก iLauncher", title: "ใช้รหัสวันนี้ · ออกแล้วลบรูปได้", onclick: only(() => actions.ilOut()) }),
+      el("button", { text: "↩ กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) })) : null,
     el("div", { class: "acts" },
       el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([d.serial]) }),
       monBtn(d.serial),
@@ -4923,9 +4946,6 @@ function wfCard(d) {
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
       el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })),
-    i.kiosk || [...(i.homes || [])].some((p) => IL.test(p)) ? el("div", { class: "acts" },
-      el("button", { text: "🚪 ออก iLauncher", title: "ใช้รหัสวันนี้ · ออกแล้วลบรูปได้", onclick: only(() => actions.ilOut()) }),
-      el("button", { text: "↩ กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) })) : null,
     el("div", { class: "acts" },
       el("button", { text: "💡 ค้างจอ", title: "จอไม่ดับตอนชาร์จ และ Wi-Fi ไม่หลับ", onclick: () => wifiAwake([d.serial], true) }),
       el("button", { text: "💤 ปล่อยจอ", title: "คืนค่าเดิม", onclick: () => wifiAwake([d.serial], false) }),

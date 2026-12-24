@@ -187,6 +187,23 @@ mon.stop();
   ok(await until(steady, 8000), "silent for one call: afterwards it is held again, not visited like a 95W");
   m.stop(); clearInterval(tick); cutAll(); air.close(); srv.close(); K.srv.close(); K.log.live.forEach((s) => s.destroy());
 }
+/* ---------- 4d) what changes is told within moments, not at the next full minute (reports and calls every 60 s here) ---------- */
+{
+  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }); let ap = AP1; const AP9 = "AA:BB:CC:DD:EE:99";
+  const K = fakeAdbd({ trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "Q1", a: ap })) }), pk = await listen(K.srv);
+  let off = false, stand = false; const open = new Set(), air = net.createServer((s) => { s.on("error", () => {}); if (off) return s.destroy(); open.add(s); const t = net.connect(pk, "127.0.0.1"); t.on("error", () => {}); s.pipe(t).pipe(s); s.on("close", () => t.destroy()); t.on("close", () => s.destroy()); }), a = "127.0.0.1:" + await listen(air);
+  const got = [], srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { got.push(JSON.parse(b)); r.statusCode = stand ? 409 : 200; r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "Q1"]] })); }); }), hub = newHub(); hub.keys = [key.privateKey];
+  const m = startMonitor({ url: "http://127.0.0.1:" + await listen(srv), token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 60000, graceMs: 50, readMs: 200, dialMs: 60000, blipMs: 400, soonMs: 50, gapMs: 150, apMs: 50, nearMs: 200, hub, addrOk: () => true, startAdb: () => {} });
+  hub.on(); await new Promise((r) => setTimeout(r, 120)); m.report();
+  const q1 = () => (got[got.length - 1] || { d: [] }).d.find((d) => d.s === "Q1");
+  ok(await until(() => q1() && q1().up === 1 && q1().a === AP1, 4000), "a new address from the server is called at once, and that it is there is told at once");
+  ap = AP9; ok(await until(() => q1().a === AP9, 3000), "moved to another access point: told at once (two readings, the second right after the first)");
+  off = true; open.forEach((s) => s.destroy()); ok(await until(() => q1().up === 0, 4000), "gone: told as soon as it is sure");
+  off = false; ok(await until(() => q1().up === 1, 4000), "back again: called and told within moments");
+  await new Promise((r) => setTimeout(r, 600)); const n = got.length; await new Promise((r) => setTimeout(r, 800)); ok(got.length === n, "nothing changes: nothing is sent (" + (got.length - n) + ")");
+  stand = true; await m.report(); const n2 = got.length; off = true; open.forEach((s) => s.destroy()); await new Promise((r) => setTimeout(r, 1500)); ok(got.length === n2, "a computer standing by sends nothing extra");
+  m.stop(); air.close(); srv.close(); K.srv.close(); K.log.live.forEach((s) => s.destroy()); open.forEach((s) => s.destroy());
+}
 /* ---------- 4c) a 95W is let go right after reading: a page must always be able to get in ---------- */
 {
   const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W9", m: "95W Series" })) }), a = "127.0.0.1:" + await listen(W.srv);

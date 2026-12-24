@@ -24,10 +24,11 @@ let n = 0;
 const cancelled = new Set();
 // window.__pick (test only) makes the browser popup return a given serial once, e.g. a device already connected
 export async function requestUsb() {
-  if (window.__pick) { const s = window.__pick; window.__pick = null; return { serial: s }; }
+  if (window.__pick) { const s = window.__pick; window.__pick = null; if (s === "none") throw new Error("NO_DEVICE_SELECTED"); return { serial: s }; }
   n++; return { serial: (window.__serials && window.__serials[n - 1]) || "TESTSERIAL00" + n };
 }
 export async function openUsb(u, onAuth) {
+  window.__opens = (window.__opens || 0) + 1;
   onAuth && onAuth(u.serial);
   const until = Date.now() + (window.__authDelay || 0);
   while (Date.now() < until) { if (cancelled.has(u.serial)) { cancelled.delete(u.serial); throw new Error("CANCELLED"); } await new Promise((r) => setTimeout(r, 50)); }

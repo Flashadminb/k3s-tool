@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true, w95: true }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true, w95: true, quick: true }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -278,7 +278,7 @@ export function parseRead(out, now = Date.now()) {
     u: up == null ? null : Math.round(now - up * 1000), f: df && +df[1] ? Math.round((+df[3] / +df[1]) * 100) : null, g: foc ? foc[1] : null };
 }
 
-export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, startAdb: wake = null, say = console.log, reportMs = 60000, graceMs = 60000, readMs = 0, appsMs = 7 * 60000, dialMs = 60000, atOnce = 20, blipMs = 90000, hub = newHub(), addrOk = devAddr, open = null }) {
+export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, startAdb: wake = null, say = console.log, reportMs = 60000, graceMs = 60000, readMs = 0, appsMs = 7 * 60000, dialMs = 60000, atOnce = 20, blipMs = 90000, soonMs = 3000, gapMs = 15000, apMs = 5000, nearMs = 20000, hub = newHub(), addrOk = devAddr, open = null }) {
   const devs = new Map();     // serial -> what is known now
   const links = new Map();    // adb name (ip:port, adb-…, USB serial) -> { s, fails, failAt, busy, dev = the straight link }
   const denied = new Map();   // address -> when it refused the shared key
@@ -304,7 +304,10 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   const next = () => { while (running < atOnce && line.length) { running++; line.shift()(); } };
 
   const alive = (s) => [...links.values()].some((l) => l.s === s);
-  const turn = (d, up, at, y) => { if (d.up === up) return; d.up = up; d.tr.push(y ? [at, 0, y] : [at, up ? 1 : 0]); if (d.tr.length > 60) d.tr.shift(); };
+  // a device came, went or moved to another access point: told a moment later, not at the next full minute (at most one report per gapMs)
+  let soonT = null, lastRep = 0, standby = false;
+  const soon = () => { if (!stop && !soonT && !standby) soonT = setTimeout(() => { soonT = null; if (!stop) report(); }, Math.max(soonMs, lastRep + gapMs - Date.now(), readyAt === Infinity ? 0 : readyAt - Date.now() + 50)); };
+  const turn = (d, up, at, y) => { if (d.up === up) return; d.up = up; if (!up) d.downAt = at; d.tr.push(y ? [at, 0, y] : [at, up ? 1 : 0]); if (d.tr.length > 60) d.tr.shift(); soon(); };
   // a link that breaks is not yet a device that is gone: call it again every few seconds first, and only then say so (from when it broke)
   const blips = new Map();    // serial -> [since, how the link ended]
   const lose = (l, at, y) => {
@@ -338,8 +341,11 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       let d = devs.get(x.s);
       if (!d) devs.set(x.s, (d = { up: false, tr: [], a: null }));
       const now = Date.now(); blips.delete(x.s); turn(d, true, now);
-      // an access point counts after two readings in a row (a device between two APs flips back and forth)
-      if (x.a && x.a !== d.a) { if (d.cand === x.a) { d.a = x.a; d.aT = d.candT; d.cand = null; } else { d.cand = x.a; d.candT = now; } } else if (x.a) d.cand = null;
+      // an access point counts after two readings in a row (a device between two APs flips back and forth); the second one comes at once
+      if (x.a && x.a !== d.a) {
+        if (d.cand === x.a) { d.a = x.a; d.aT = d.candT; d.cand = null; soon(); }
+        else { d.cand = x.a; d.candT = now; setTimeout(() => { if (!stop && links.get(addr) === l && d.cand) queue(() => read(addr, l)); }, apMs); }
+      } else if (x.a) d.cand = null;
       Object.assign(d, { m: x.m, b: x.b, c: x.c, h: x.h, u: x.u, f: x.f, g: x.g, r: x.r, at: now });
       if (now - (d.pkAt || 0) >= appsMs) {
         const t = await ask(addr, l, "pm list packages", 20000), pk = [...t.matchAll(/^package:([\w.]+)\s*$/gm)].map((m) => m[1]).sort();
@@ -428,6 +434,11 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       else for (const [a, x] of Object.entries(mem.addrs)) if (x[0] === s && addrOk(a)) call(a);
     }
   }
+  /** gone within the last hour (a truck that left, a restart, Wi-Fi off and on): called every 20 s, the others every minute */
+  function dialNear() {
+    if (stop || !direct() || !hub.keys.length) return;
+    for (const [a, [s]] of Object.entries(mem.addrs)) { const d = devs.get(s); if (d && !d.up && Date.now() - (d.downAt || 0) < 3600e3 && !blips.has(s) && !alive(s) && addrOk(a) && Date.now() - (denied.get(a) || 0) > 10 * 60000) call(a); }
+  }
   async function dialDirect() {
     if (dialing || stop) return;
     if (!hub.keys.length) { once("รอกุญแจกลาง: เปิดเว็บ IDATA TOOLS ที่คอมนี้แล้วล็อกอิน (ช่วงนี้ไม่ส่งข้อมูล)"); if (open && !opened) { opened = true; open(); } return; }
@@ -462,7 +473,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
 
   async function report() {
     if (sending || Date.now() < readyAt) return;
-    sending = true;
+    sending = true; lastRep = Date.now();
     // a device that was there before adb restarted and did not come back
     for (const [s, d] of devs) if (d.up && !alive(s) && !blips.has(s)) turn(d, false, d.at || Date.now());
     const cut = new Map([...devs].map(([s, d]) => [s, d.tr.length]));
@@ -472,10 +483,12 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       const r = await fetch(url + "/api/mon/report", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
       const j = await r.json().catch(() => ({}));
       // devices added on any computer: their addresses come back with the answer (to a computer standing by as well)
-      for (const [a, s] of Array.isArray(j.addrs) ? j.addrs.slice(0, 1000) : []) if (addrOk(a) && !mem.addrs[a]) mem.addrs[a] = [String(s), Date.now()];
-      if (r.status === 409) return once("⏸ คอมสำรอง: มีคอมอื่นเก็บประวัติอยู่ · ถ้าคอมนั้นปิด เครื่องนี้จะเก็บต่อให้เอง");
+      for (const [a, s] of Array.isArray(j.addrs) ? j.addrs.slice(0, 1000) : []) if (addrOk(a) && !mem.addrs[a]) { mem.addrs[a] = [String(s), Date.now()]; if (direct() && hub.keys.length && !alive(String(s))) call(a); }
+      standby = r.status === 409;
+      if (standby) return once("⏸ คอมสำรอง: มีคอมอื่นเก็บประวัติอยู่ · ถ้าคอมนั้นปิด เครื่องนี้จะเก็บต่อให้เอง");
       if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
       for (const [s, n] of cut) devs.get(s).tr.splice(0, n);
+      if ([...devs.values()].some((d) => d.tr.length)) soon();      // changed while this report was on its way
       for (const [s, t] of lists) if ((j.took || []).includes(s)) devs.get(s).pkSent = t;
       if (!readMs && j.read >= 15 && j.read <= 120 && j.read * 1000 !== every) { every = j.read * 1000; clearInterval(tRead); tRead = setInterval(readAll, every); }
       once("📡 ส่งประวัติแล้ว · ต่ออยู่ " + [...devs.values()].filter((d) => d.up).length + " จาก " + devs.size + " เครื่อง");
@@ -484,8 +497,8 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
   }
   if (direct()) { readyAt = Infinity; dial(); } else watch();
   let tRead = setInterval(readAll, every);
-  const tDial = setInterval(dial, dialMs), tRep = setInterval(report, reportMs), tBlip = setInterval(redial, Math.max(50, Math.min(5000, blipMs / 4)));
-  return { devs, links, report, stop() { stop = true; clearInterval(tRead); clearInterval(tDial); clearInterval(tRep); clearInterval(tBlip); if (track) track.destroy(); for (const l of links.values()) if (l.dev) { l.dev.onclose = null; l.dev.close(); } } };
+  const tDial = setInterval(dial, dialMs), tNear = setInterval(dialNear, nearMs), tRep = setInterval(report, reportMs), tBlip = setInterval(redial, Math.max(50, Math.min(5000, blipMs / 4)));
+  return { devs, links, report, stop() { stop = true; clearTimeout(soonT); clearInterval(tRead); clearInterval(tDial); clearInterval(tNear); clearInterval(tRep); clearInterval(tBlip); if (track) track.destroy(); for (const l of links.values()) if (l.dev) { l.dev.onclose = null; l.dev.close(); } } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

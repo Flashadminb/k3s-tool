@@ -263,7 +263,7 @@ export function initWall(deps) {
   addEventListener("resize", () => { if (on()) draw(); });
   setInterval(() => {
     if (!on() || document.hidden) return;
-    if (++tick % 15 === 0) X.load();       // every 30 s
+    if (++tick % 5 === 0) X.load();       // every 10 s
     if (hold || !D.length || query) return;
     cur++;
     if (!focus && tick % 4 === 0 && pages() > 1) { page = (page + 1) % pages(); tables(); }

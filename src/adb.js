@@ -223,7 +223,33 @@ async function readAll(stream) {
 // Connections still waiting for "Allow", so the page can cancel a wait that will never finish
 const waiting = new Map();   // serial -> raw USBDevice
 
+// One cable, one opener. Two connections on the same USB device read each other's answers, and then both wait for ever
+// (log 2026-12-24: the page connecting by itself + "choose device" pressed at the same moment). A later call takes over.
+const opening = new Map();   // serial -> { stop, done, taken }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function open(usbDev, onAuth, opts = {}) {
+  const s = usbDev.serial;
+  while (opening.has(s)) await opening.get(s).stop();
+  let over;
+  const me = { taken: false, done: new Promise((r) => (over = r)) };
+  me.stop = async () => { me.taken = true; await hangUp(usbDev); await Promise.race([me.done, wait(2000)]); if (opening.get(s) === me) opening.delete(s); };
+  opening.set(s, me);
+  try {
+    for (let i = 1; ; i++) {
+      try { return await openOnce(usbDev, onAuth, opts); }
+      catch (e) {
+        if (me.taken && e.message !== "CANCELLED") throw new Error("TAKEN");
+        if (e.message !== "USB_MUTE" || i >= 3) throw e;
+        if (opts.onMute) opts.onMute(i);
+        await wait(700);
+        if (me.taken) throw new Error("TAKEN");
+      }
+    }
+  } finally { if (opening.get(s) === me) opening.delete(s); over(); }
+}
+const hangUp = async (usbDev) => { try { await Promise.race([usbDev.raw.close(), wait(1500)]); } catch (e) {} };
+
+async function openOnce(usbDev, onAuth, opts) {
   let conn;
   const tryConnect = () => usbDev.connect();
   try { conn = await tryConnect(); }
@@ -239,11 +265,16 @@ async function open(usbDev, onAuth, opts = {}) {
   }
   // The keys are tried first (signatures); only when none is accepted does the library go over them again to send
   // a public key, and that is when the device shows "Allow USB debugging?". Tell the page then, not before.
-  let rounds = 0;
+  // Not one word from the device before that (or after a signature) = the first packet was lost: close and call again (USB_MUTE).
+  // Once "Allow" is on its screen there is no limit
+  let rounds = 0, timer = 0, mute = false, fail;
+  const silent = new Promise((ok, no) => { fail = no; });
+  const arm = () => { clearTimeout(timer); if (rounds < 2) timer = setTimeout(async () => { mute = true; await hangUp(usbDev); fail(new Error("USB_MUTE")); }, opts.muteMs || 6000); };
   const connStore = {
     generateKey: () => store.generateKey(),
     iterateKeys() {
-      if (++rounds === 2) {
+      ++rounds; arm();
+      if (rounds === 2) {
         // noPrompt (plug-in auto-connect): a device that knows none of our keys is new; leave the first "Allow"
         // to the + add-device button instead of popping it up on its screen
         if (opts.noPrompt) return (async function* () { throw new Error("NEEDS_ALLOW"); })();
@@ -255,15 +286,17 @@ async function open(usbDev, onAuth, opts = {}) {
   };
   waiting.set(usbDev.serial, usbDev.raw);
   try {
-    const transport = await AdbDaemonTransport.authenticate({ serial: usbDev.serial, connection: conn, credentialStore: connStore });
+    arm();
+    const transport = await Promise.race([AdbDaemonTransport.authenticate({ serial: usbDev.serial, connection: conn, credentialStore: connStore }), silent]);
     const dev = new Device(new Adb(transport), usbDev.serial);
     if (usbDev.raw) dev.usbIds = { vid: usbDev.raw.vendorId, pid: usbDev.raw.productId };
     return dev;
   } catch (e) {
     if (waiting.get(usbDev.serial) === "cancelled") throw new Error("CANCELLED");
+    if (mute) throw new Error("USB_MUTE");
     if (/NEEDS_ALLOW/.test(String(e && e.message))) { try { await usbDev.raw.close(); } catch (e2) {} throw new Error("NEEDS_ALLOW"); }
     throw e;
-  } finally { waiting.delete(usbDev.serial); }
+  } finally { clearTimeout(timer); waiting.delete(usbDev.serial); }
 }
 
 /** Stop waiting for "Allow" on a device (closes that USB connection; the device can be connected again) */

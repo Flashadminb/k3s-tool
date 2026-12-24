@@ -606,20 +606,21 @@ console.log("iLauncher: out with today's code, and back in");
   for (const f of ["il-stuck", "il-noback", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
   quiet(); await page.evaluate(() => { document.getElementById("help").hidden = true; });
   // the other iLauncher (AREA12, log of 14:17): menu "Setting · Exit" -> Exit -> the code -> out at once. A person does it once, the page watches
-  writeFileSync(join(ROOT, "il-old"), ""); writeFileSync(il, "home"); execFileSync("mkfifo", [join(ROOT, "touch")]);
-  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const person = (async () => {
+  writeFileSync(join(ROOT, "il-old"), ""); const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const person = async (fast) => {
+    writeFileSync(il, "home"); execFileSync("mkfifo", [join(ROOT, "touch")]);
     const f = await open(join(ROOT, "touch"), "w"); let t = 100;
     const ev = (type, code, val) => { const b = Buffer.alloc(16); b.writeInt32LE(Math.floor(t), 0); b.writeInt32LE(Math.round((t % 1) * 1e6), 4); b.writeUInt16LE(type, 8); b.writeUInt16LE(code, 10); b.writeInt32LE(val, 12); return b; };
     const tap = (x, y, gap) => { t += gap; const down = [ev(3, 57, 1), ev(3, 53, x), ev(3, 54, y)]; t += 0.05; return f.write(Buffer.concat([...down, ev(3, 57, -1)])); };
     const next = async (x, y, state) => { await wait(3000); await tap(x, y, 3); writeFileSync(il, state); };
-    await next(670, 70, "apps"); await next(560, 240, "box");
+    if (fast) { await wait(3000); await tap(670, 70, 3); await tap(560, 240, 0.7); writeFileSync(il, "box"); }      // the menu is gone again before the screen was read
+    else { await next(670, 70, "apps"); await next(560, 240, "box"); }
     // typing: the keyboard is switched to numbers first, and one key lies where Confirm was
     await wait(3000); for (const [x, y] of [[61, 1381], [111, 1111], [530, 850], [222, 1222], [333, 1133]]) await tap(x, y, 0.4);
     await next(530, 850, "out");
-    await wait(4000); await f.close();
-  })();
-  await click("ilTeach"); await idle(); await person;
+    await wait(4000); await f.close(); rmSync(join(ROOT, "touch"), { force: true });
+  };
+  { const p = person(); await wait(200); await click("ilTeach"); await idle(); await p; }
   lg = await page.textContent("#log");
   ok((await res()).includes("✓ จำแล้ว · เปิดเมนู แล้วกด Exit") && /จอ: com\.android\.app\.ilauncher · Setting · Exit\n/.test(lg) && /ตอนจบ: หน้าหลัก com\.oem\.home/.test(lg), "the iLauncher with Exit in its menu: learnt from one round, each screen in the log: " + (await res()));
   const T = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("k3s-tool:ilTeach") || "{}"))[0] || {});
@@ -628,8 +629,15 @@ console.log("iLauncher: out with today's code, and back in");
   ok(!lg.includes("765432"), "digits on screen are not written to the log");
   const keys = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("k3s-tool:ilTeach") || "{}")));
   ok(keys.join() === "com.android.app.ilauncher|720x1440", "kept for this iLauncher only: " + keys.join());
-  rmSync(join(ROOT, "touch"), { force: true }); writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
+  writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
   ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว"), "next time the page does the same by itself: " + (await res()));
+  // done quickly: the menu was never read, only the home screen and then the box
+  await page.evaluate(() => localStorage.removeItem("k3s-tool:ilTeach")); quiet();
+  { const p = person(true); await wait(200); await click("ilTeach"); await idle(); await p; }
+  const Q = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("k3s-tool:ilTeach") || "{}"))[0] || {}), ql = await page.textContent("#log");
+  ok(Q.menu && Q.menu.length === 1 && Q.menu[0].x === 670 && Q.ok && Q.ok.x === 530 && !/1381|1111|1222|1133/.test(ql + JSON.stringify(Q)), "the menu closed before it was read: learnt all the same " + JSON.stringify(Q));
+  writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
+  ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว"), "and it works: " + (await res()));
   // never shown: the Menu key opens the menu, or the button without a name at the top
   for (const key of [true, false]) {
     await page.evaluate(() => localStorage.removeItem("k3s-tool:ilTeach")); if (key) writeFileSync(join(ROOT, "il-key"), ""); else rmSync(join(ROOT, "il-key"), { force: true });
@@ -1118,7 +1126,18 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   await addAgain(() => { window.__safe = 1; }); { const t0 = Date.now(), y = await says("Safe mode", 15000); ok(y, "adding: a device in safe mode is to be restarted first (" + (Date.now() - t0) + " ms)" + (y ? "" : " " + await page.textContent("#wfAdd") + (await page.textContent("#wfLog")).slice(0, 900))); }
   await addAgain(() => { window.__safe = 0; window.__noAnswer = 1; }); ok(await says("เครื่องไม่ตอบทางสาย", 14000), "adding: no answer over the cable ends after 10 s and says what to do");
   await addAgain(() => { window.__noAnswer = 0; }); ok(await says("ผ่านแล้ว ✓", 12000), "and it goes on once the device answers");
-  ok(await page.waitForFunction(() => document.querySelectorAll("#wfAdd .wfam").length >= 3, null, { timeout: 5000 }).then(() => true, () => false), "two devices on the cable: each keeps its own line"); }
+  ok(await page.waitForFunction(() => document.querySelectorAll("#wfAdd .wfam").length >= 3, null, { timeout: 5000 }).then(() => true, () => false), "two devices on the cable: each keeps its own line");
+  // a device this browser knows but that was never allowed, plugged in while adding: asked here, in the box, without "choose device"
+  const card = () => page.textContent("#wfAdd"), asks0 = await page.evaluate(() => { window.__opens = 0; window.__authDelay = 3000; window.__direct["10.0.0.9:5555"] = "FAKECABLE1"; window.__known = ["FAKECABLE1"]; navigator.usb.dispatchEvent(new Event("connect")); return 1; });
+  ok(asks0 && await says("รอกด Allow ที่เครื่อง", 6000) && (await card()).includes("ยกเลิกการรอ"), "plugged in while adding: the box on the Wi-Fi page asks for Allow and has a way to stop waiting");
+  await page.evaluate(() => { window.__pick = "FAKECABLE1"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); });
+  ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfAdd .wfam")].some((x) => /CABLE1.*แบบเสียบสายก็จำแล้ว ✓/.test(x.textContent)), null, { timeout: 25000 }).then(() => true, () => false) && !(await card()).includes("รอกด Allow"), "allowed: works by cable and wireless, the waiting line is gone");
+  ok((await page.evaluate(() => window.__opens)) === 1, "choosing it meanwhile does not open the same cable twice (" + await page.evaluate(() => window.__opens) + ")");
+  // nothing chosen in the browser's window: said here too
+  await page.evaluate(() => { window.__authDelay = 0; window.__known = []; window.__pick = "none"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); });
+  ok(await says("ยังไม่ได้เลือกเครื่อง", 5000), "nothing chosen: the box says what to check");
+  for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("NO_DEVICE_SELECTED")) errors.splice(i, 1);
+  await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__devs([]); const k = "k3s-tool:registry", r = JSON.parse(localStorage[k]); delete r.FAKECABLE1; localStorage[k] = JSON.stringify(r); document.getElementById("help").hidden = true; }); }
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
 ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
@@ -1212,7 +1231,7 @@ if (!(await page.isHidden("#dlg"))) await page.click("#dlgOk");
   ok((await kept()) > 5, "the log is kept on the computer, so closing the page does not lose it"); }
 
 console.log("Wireless: a 95W is let go when idle, devices are asked in turns, the background is noted");
-await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
+await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
   const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.TESTSERIAL001 = { ...r.TESTSERIAL001, wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r));
   document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
 await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }).catch(() => {}); await page.waitForTimeout(3000);

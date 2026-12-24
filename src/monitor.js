@@ -2,7 +2,7 @@
 // and the Tracker tab "🕒 ประวัติเครื่อง". The data comes from the always-on bridge through worker/monitor.js.
 import { diagnose, CAUSES } from "./diag.js";
 let X = null;            // helpers handed over by app.js
-let data = null, loading = false, err = "", loadedAt = 0;
+let data = null, loading = false, err = "", loadedAt = 0, histAt = 0;
 const ui = { filt: "all", q: "", serial: "", evs: [], more: false, model: "", review: null, seq: 0 };
 const MIN = 60000;
 const $ = (id) => document.getElementById(id);
@@ -15,8 +15,8 @@ export function initMonitor(deps) {
   if (!$("monPane")) return;
   $("monDiagGo").addEventListener("click", drops);
   $("monQ").addEventListener("input", () => { ui.q = $("monQ").value; draw(); });
-  // the cable page only shows the bar: it asks every 5 minutes, the other pages every minute
-  setInterval(() => { if (!document.hidden && (here() || Date.now() - loadedAt > 5 * MIN - 5000)) load(); }, MIN);
+  // the cable page only shows the bar: it asks every 5 minutes, the other pages every 20 s (the status centre every 10 s, by itself)
+  setInterval(() => { if (!document.hidden && Date.now() - loadedAt > (here() ? 19000 : 5 * MIN - 5000)) load(); }, 20000);
   load();
 }
 /** the devices the bridge knows (for the Tracker map) */
@@ -25,10 +25,11 @@ export const monDevs = () => (data ? data.devs : []);
 export async function load() {
   if (!X || !$("monPane") || X.auth.me.role === "local" || loading) return;
   loading = true; loadedAt = Date.now();
+  const mark = () => { const d = data && data.devs.find((x) => x.s === ui.serial); return d ? [d.up, d.t, d.a].join() : ""; }, was = mark();
   try { data = await X.auth.apiGet("/api/mon"); err = ""; X.mapLoad().then(() => { draw(); X.onData(); }); } catch (e) { err = e.message; X.onData(); }
   loading = false;
   draw();
-  if (ui.serial && !$("monPane").hidden) hist(false);
+  if (ui.serial && !$("monPane").hidden && (mark() !== was || Date.now() - histAt > 55000)) hist(false);      // its own story: when something happened, else once a minute
 }
 
 /* ---------- words ---------- */
@@ -90,7 +91,7 @@ function draw() {
   drawSet();
   if (!$("monPane") || $("monPane").hidden) return;
   const el = X.el;
-  $("monMsg").textContent = err ? "โหลดไม่ได้: " + err : !data ? "กำลังโหลด…" : !data.at ? "ยังไม่มีข้อมูล: ต้องตั้งตัวกลางที่คอมประจำก่อน" + (owner() ? " (วิธีอยู่ที่เมนู ตั้งค่า)" : " (ให้เจ้าของตั้ง)") : "ข้อมูลล่าสุด " + hm(data.at) + " · อัปเดตทุก 1 นาที · \"ต่อไม่ได้\" = ADB ผ่าน Wi-Fi ต่อไม่ติด ไม่ได้แปลว่าเครื่องดับเสมอไป";
+  $("monMsg").textContent = err ? "โหลดไม่ได้: " + err : !data ? "กำลังโหลด…" : !data.at ? "ยังไม่มีข้อมูล: ต้องตั้งตัวกลางที่คอมประจำก่อน" + (owner() ? " (วิธีอยู่ที่เมนู ตั้งค่า)" : " (ให้เจ้าของตั้ง)") : "ข้อมูลล่าสุด " + hm(data.at) + " · อัปเดตเองทุก 20 วินาที · \"ต่อไม่ได้\" = ADB ผ่าน Wi-Fi ต่อไม่ติด ไม่ได้แปลว่าเครื่องดับเสมอไป";
   if (!data) return;
   const D = data.devs;
   $("monChips").replaceChildren(...FILT.map(([k, t, f]) => [k, t, D.filter(f).length]).filter(([k, , n]) => n || ["all", "ok", "lost", "flap"].includes(k) || k === ui.filt)
@@ -114,7 +115,7 @@ export function paneOpen() { draw(); load(); }
 export function pick(serial) { ui.serial = serial; ui.evs = []; ui.more = false; draw(); hist(false); $("monDev").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 
 async function hist(older) {
-  const s = ui.serial, my = ++ui.seq, last = ui.evs[ui.evs.length - 1];
+  const s = ui.serial, my = ++ui.seq, last = ui.evs[ui.evs.length - 1]; histAt = Date.now();
   const u = "/api/mon/hist?serial=" + encodeURIComponent(s) + (older && last ? "&before=" + last.at : "");
   try {
     const { l, miss } = await X.auth.apiGet(u);

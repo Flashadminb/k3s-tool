@@ -2,7 +2,7 @@
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { MON_SCHEMA, monApi, cleanCfg } from "../worker/monitor.js";
-import { tgTick, tgPlan, cleanTg } from "../worker/telegram.js";
+import { tgTick, tgPlan, tgHook, cleanTg } from "../worker/telegram.js";
 let fails = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
 const db = new DatabaseSync(":memory:"); MON_SCHEMA.forEach((q) => db.exec(q));
 db.exec("CREATE TABLE devices (serial TEXT, name TEXT); CREATE TABLE settings (k TEXT, v TEXT); INSERT INTO devices VALUES('AAA000001','PACK 01')");
@@ -10,10 +10,11 @@ db.prepare("INSERT INTO settings VALUES('trkMap',?)").run(JSON.stringify({ zones
 let writes = 0;
 const prepare = (sql) => { const mk = (a) => ({ bind: (...b) => mk(b), all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) || null, run: async () => { writes++; return { meta: { changes: db.prepare(sql).run(...a).changes } }; } }); return mk([]); };
 const DB = { prepare, batch: (l) => Promise.all(l.map((s) => s.run())) };
-const TOK = "123456789:" + "A".repeat(35), sent = [], urls = []; let mode = "ok", updates = [];
+const TOK = "123456789:" + "A".repeat(35), sent = [], urls = [], calls = []; let mode = "ok", updates = [];
 const srv = http.createServer((q, r) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => {
   const m = q.url.split("/").pop(), p = JSON.parse(b), out = (c, j) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(j)); }; urls.push(q.url);
   if (mode === "bad") return out(401, { ok: false, description: "Unauthorized" });
+  if (m === "setWebhook" || m === "setMyCommands" || m === "answerCallbackQuery") { if (mode === "nohook") return out(400, { ok: false, description: "bad webhook" }); calls.push([m, p]); return out(200, { ok: true, result: true }); }
   if (m === "getMe") return out(200, { ok: true, result: { username: "hub_bot" } });
   if (m === "getUpdates") return out(200, { ok: true, result: updates });
   if (mode === "down") return out(500, { ok: false, description: "oops" });
@@ -67,4 +68,28 @@ const many = { at: now, d: Object.fromEntries(Array.from({ length: 150 }, (_, i)
 const big = tgPlan(many, cleanCfg({}), cleanTg({ on: true }), {}, now, Object.fromEntries(Object.keys(many.d).map((s) => [s, "ก".repeat(40)])), JSON.parse(db.prepare("SELECT v FROM settings").get().v)).text;
 ok(big.includes("150 เครื่อง") && big.includes("และอีก 135 เครื่อง") && big.length < 4000, "150 at once still fit one message (" + big.length + ")");
 ok(urls.every((u) => u.startsWith("/bot" + TOK + "/")), "a line break pasted with the token does no harm");
+/* ---------- questions ---------- */
+{ mode = "ok"; for (const s of Object.keys(st.d)) delete st.d[s]; dev("AAA000001", { t: now - 60 * M }); dev("AAA000002", { up: 0, t: now - 90 * M, b: 5 }); await tick(); const G = -1005;
+  const hk = calls.filter((c) => c[0] === "setWebhook"), key = hk[0][1].secret_token, n0 = calls.length; await tick(); await tick();
+  ok(hk.length >= 1 && hk.at(-1)[1].url === "https://hub.example/api/tg" && /^[0-9a-f]{64}$/.test(key) && !key.includes("AAAA") && calls.length === n0 && calls.some((c) => c[0] === "setMyCommands" && c[1].scope.chat_id === G && c[1].commands.length === 3), "Telegram is told once where to bring the questions, and the commands of the group");
+  const hook = async (u, k = key) => { const a = sent.length, r = await tgHook({ headers: new Headers(k ? { "x-telegram-bot-api-secret-token": k } : {}) }, env, u, now); return { s: r.status, out: sent.slice(a) }; };
+  const msg = (text, o = {}) => ({ message: { message_id: 11, chat: { id: G, type: "supergroup", title: "ทีมฮับ" }, from: { id: 5, username: "somchai" }, text, ...o } });
+  let r = await hook(msg("/all"), ""), q = await hook(msg("/all"), "x".repeat(64)); ok(r.s === 403 && q.s === 403 && !r.out.length && !q.out.length, "without the secret word: refused, nothing sent");
+  r = await hook(msg("/lost@hub_bot")); ok(r.out.length === 1 && r.out[0].chat_id === G && r.out[0].text.includes("ต่อไม่ได้ 1") && r.out[0].reply_parameters.message_id === 11 && r.out[0].reply_markup.inline_keyboard[0].length === 3, "/lost in the group is answered, with the buttons below");
+  r = await hook(msg("/find pack 01")); ok(r.out[0].text.startsWith("🟢 PACK 01"), "one device by its name on the site");
+  r = await hook({ callback_query: { id: "c1", data: "find", from: { id: 5, username: "somchai" }, message: { message_id: 9, chat: { id: G, type: "supergroup" }, from: { is_bot: true, username: "hub_bot" } } } });
+  ok(r.out[0].reply_markup.force_reply && r.out[0].text.includes("@somchai") && calls.at(-1)[0] === "answerCallbackQuery", "the button หาเครื่อง asks for the name");
+  r = await hook(msg("pack01", { reply_to_message: { from: { is_bot: true, username: "hub_bot" }, text: r.out[0].text } })); ok(r.out[0].text.startsWith("🟢 PACK 01"), "and the name alone is enough as the answer");
+  const w1 = writes, quiet = [msg("เดี๋ยวไปดูให้"), msg("/all@other_bot"), msg("รับทราบ", { reply_to_message: { from: { is_bot: true, username: "hub_bot" }, text: "🔴 ต่อไม่ได้" } }), msg("PACK 01", { reply_to_message: { from: { is_bot: true, username: "other_bot" }, text: "x" } }), { ...msg("/all"), message: { ...msg("/all").message, from: { is_bot: true } } }, {}, { edited_message: {} }];
+  ok((await Promise.all(quiet.map((x) => hook(x)))).every((x) => x.s === 200 && !x.out.length) && writes === w1, "people's talk, other bots, thanks to an alert: no answer, nothing kept");
+  const other = { chat: { id: -44, type: "group", title: "กลุ่มอื่น" }, from: { id: 6 }, message_id: 1 };
+  r = await hook({ message: { ...other, text: "/all" } }); ok(!r.out.length, "another group gets nothing"); r = await hook({ message: { ...other, chat: { id: 6, type: "private" }, text: "/all" } }); ok(r.out.length === 1 && !/PACK|AAA/.test(r.out[0].text), "in private: only a word where to ask");
+  const l = (await api("/api/mon/tg/find")).j.l; ok(l.length === 2 && l.some((x) => x.id === G) && l.some((x) => x.id === -44), "groups are still found on the settings page: " + JSON.stringify(l));
+  await hook({ my_chat_member: { chat: other.chat, from: { id: 6 }, new_chat_member: { status: "left" } } }); ok((await api("/api/mon/tg/find")).j.l.length === 1, "one it was put out of is forgotten");
+  let v2 = (await api("/api/mon", {}, true, "GET")).j.tg; ok(v2.ask === "ok" && v2.bot === "hub_bot" && !JSON.stringify(v2).includes(key), "the settings page knows it works, not the secret word");
+  await api("/api/mon/tg", { on: false, k: {} }); r = await hook(msg("/all")); ok(r.out.length === 1, "alerts off: questions are still answered");
+  await api("/api/mon/tg", { on: true, k: { ask: false } }); r = await hook(msg("/all")); ok(!r.out.length, "questions switched off: silent"); st.d.AAA000001.up = 0; st.d.AAA000001.t = now; const al = sent.length; await tick(9); ok(sent.length === al + 1 && !sent.at(-1).reply_markup, "and no buttons under the alerts then");
+  await api("/api/mon/tg", { on: true, k: {} }); st.d.AAA000001.up = 1; st.d.AAA000001.t = now; await tick(); ok(sent.at(-1).reply_markup.inline_keyboard, "buttons under an alert");
+  await hook({ message: { message_id: 1, chat: { id: -2009, type: "supergroup" }, migrate_from_chat_id: G } }); r = await hook({ message: { ...msg("/all").message, chat: { id: -2009, type: "supergroup" } } }); ok(r.out.length === 1 && r.out[0].chat_id === -2009, "the group got a new number: still answered");
+  mode = "nohook"; const n1 = urls.length; await tick(); await tick(); v2 = (await api("/api/mon", {}, true, "GET")).j.tg; const tries = urls.slice(n1).filter((x) => x.endsWith("setWebhook")).length; mode = "ok"; await tick(11); ok(tries === 1 && v2.ask.includes("Telegram") && (await api("/api/mon", {}, true, "GET")).j.tg.ask === "ok", "Telegram refuses the address: said on the page, tried again after 10 minutes"); }
 srv.close(); console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);

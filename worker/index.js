@@ -28,7 +28,7 @@
  * Device history + lost-device alerts: worker/monitor.js (tables mon_*).
  */
 import { MON_SCHEMA, monReport, monApi } from "./monitor.js";
-import { tgTick } from "./telegram.js";
+import { tgTick, tgHook } from "./telegram.js";
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
 const VERIFY_MS = 8 * 3600e3;            // "remember verification for 8 hours"
@@ -715,6 +715,7 @@ async function publicApi(req, env, url, body) {
   const p = url.pathname, ip = ipOf(req);
   if (p === "/api/t/report") return trackerReport(env, body);
   if (p === "/api/mon/report") return monReport(req, env, body, json);
+  if (p === "/api/tg") return tgHook(req, env, body);
   if (p === "/api/login") {
     // only failed tries count: a whole hub often shares one internet address
     if (await over(env, "login:" + ip, 20)) return bad("ใส่รหัสผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่", 429);

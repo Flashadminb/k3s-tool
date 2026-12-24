@@ -1,7 +1,7 @@
 // AI doctor (docs/ideas/ai-doctor.md): the exam window, its lock (password + PIN) and the owner's settings card.
 // The page reads the device with fixed commands (src/aidata.js), cleans the text, and shows it before it is sent. The server
 // (worker/doctor.js) holds the key, the lock and the money limits; the AI's words are only ever shown as text, never run.
-import { PARTS, CHECKS, MODELS, SURE, scrub, fit, peers, dropLines } from "./aidata.js";
+import { PARTS, CHECKS, MODELS, SURE, scrub, netsOf, squash, fit, peers, dropLines } from "./aidata.js";
 import { diagnose, CAUSES } from "./diag.js";
 import { capture } from "./live.js";
 
@@ -127,7 +127,7 @@ async function gather(d, c, say) {
     if (p.id === "shot") { images.push({ ...(await shrink(new Blob([await capture(d)], { type: "image/png" })).catch(() => { throw new Error("ถ่ายภาพหน้าจอไม่ได้ เอาติ๊กออกแล้วลองใหม่"); })), k: "shot" }); continue; }
     if (p.id === "photo") { if (!c.photo) throw new Error("ติ๊กรูปถ่ายตัวเครื่องไว้ แต่ยังไม่ได้เลือกรูป"); images.push({ ...c.photo, k: "photo" }); continue; }
     const t = [];
-    for (const [h, cmd] of p.cmds) t.push(`# ${h}\n` + (await read(d, cmd)));
+    for (const [h, cmd] of p.cmds) { const r = await read(d, cmd); t.push(`# ${h}\n` + (p.id === "log" ? squash(r) : r)); }
     if (p.id === "wifi" || p.id === "peers") {
       if (!g) g = await X.auth.apiGet("/api/mon/diag").then((r) => diagnose(r.l, r.now)).catch(() => "x");
       if (p.id === "wifi") t.push("# drops seen by the hub's main computer\n" + (g === "x" ? "(could not be read)" : dropLines(g, d.serial, CAUSES, X.apName, when)));
@@ -139,7 +139,9 @@ async function gather(d, c, say) {
     }
     out.push([p.t, t.join("\n"), p.max || 9000]);
   }
-  return { at: Date.now(), key: keyOf(c), images, text: out.map(([h, t, max]) => `== ${h} ==\n` + fit(scrub(t, [d.serial]), max)).join("\n\n") };
+  // the name of its Wi-Fi is needed to take it out, also when the owner did not tick Wi-Fi
+  c.nets = netsOf(out.map((x) => x[1]).join("\n") + (c.on.has("wifi") ? "" : "\n" + (await read(d, PARTS.find((p) => p.id === "wifi").cmds[0][1]))));
+  return { at: Date.now(), key: keyOf(c), images, text: out.map(([h, t, max]) => `== ${h} ==\n` + fit(scrub(t, [d.serial], c.nets), max)).join("\n\n") };
 }
 const keyOf = (c) => [...c.on].sort().join() + (c.photo && c.on.has("photo") ? c.photo.d.length : "");
 /** what was read a moment ago with the same ticks is sent as it was shown */
@@ -180,7 +182,7 @@ const reply = (c, a, yes) => work(c, yes ? "กำลังตรวจ" : "ก�
   if (yes) for (const q of a.v.ask) {
     const k = CHECKS[q.check], d = devOf(c), t = [], n = k.n || 1;
     for (let i = 0; i < n; i++) { say(n > 1 ? `${k.t} · ครั้งที่ ${i + 1}/${n}` : k.t); if (i) await new Promise((r) => setTimeout(r, k.gap)); t.push((n > 1 ? `-- ${new Date().toTimeString().slice(0, 8)}\n` : "") + (await read(d, k.cmd))); }
-    res.push({ id: q.use, ok: true, out: fit(scrub(t.join("\n"), [d.serial]), 14000) });
+    res.push({ id: q.use, ok: true, out: fit(scrub(squash(t.join("\n")), [d.serial], c.nets), 14000) });
   }
   a.done = yes ? "ให้ตรวจแล้ว" : "ไม่ต้อง";
   if (yes) c.log.push({ k: "me", t: "ผลตรวจ: " + a.v.ask.map((q) => CHECKS[q.check].t).join(", "), sent: { text: res.map((r) => r.out).join("\n\n"), images: [] } });

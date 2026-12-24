@@ -114,17 +114,17 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:10px 6px;
       <p>เครื่องที่หายส่งสัญญาณออกมาตลอด เราถืออีกเครื่องเดินหา <b>ยิ่งใกล้ สัญญาณยิ่งแรง</b> เหมือนเล่นเกมร้อน-หนาว</p>
       <div class="map" id="walk"></div>
       <div class="box"><label for="dist"><b>เลื่อนเพื่อเดินเข้าใกล้</b> <span class="mu" id="dm"></span></label><input type="range" id="dist" min="0" max="20" step="0.5" value="8"><label class="ck"><input type="checkbox" id="shelf"> มีชั้นเหล็กบังอยู่</label></div>
-      <div class="box" id="pair"><h3>ใช้คู่กับแผนที่ AP</h3><p>1. ดูแผนที่ก่อนว่าอยู่แถว AP ไหน<br>2. เดินไปแถวนั้น<br>3. เปิดบลูทูธหาต่อจนเจอ</p><p class="mu" style="margin-top:8px">ในอาคารจับสัญญาณได้ราว 10-20 เมตร เป็นค่าประมาณ ต้องลองในฮับจริง</p></div>
+      <div class="box" id="pair"><h3>ใช้คู่กับแผนที่ AP</h3><p>1. ดูแผนที่ก่อนว่าอยู่แถว AP ไหน<br>2. เว็บสั่งเครื่องที่หายผ่าน Wi-Fi ให้ส่งสัญญาณบลูทูธ<br>3. เดินไปแถวนั้น เปิดแอปสแกนในมือถือ หาต่อจนเจอ</p><p class="mu" style="margin-top:8px">ในอาคารจับสัญญาณได้ราว 10-20 เมตร เป็นค่าประมาณ ต้องลองในฮับจริง</p></div>
     </div>
     <div class="col">
       <div class="box"><span class="mu">เครื่องในมือเราขึ้นว่า</span><div class="hot" id="hot"></div><div class="meter" id="meter"></div><p class="mu">บอกได้ว่าใกล้หรือไกล แต่บอกไม่ได้ว่าอยู่ซ้ายหรือขวา ต้องลองเดินดู</p></div>
       <div class="box"><h3>แบบไหนหาเจอตอนไหน</h3>
         <table><thead><tr><th></th><th>ร้องผ่าน <span class="nb">Wi-Fi</span></th><th>บลูทูธในเครื่อง</th><th>ป้ายแปะเครื่อง</th></tr></thead><tbody>
         <tr><th>ต่อ Wi-Fi อยู่</th><td class="lime">ได้</td><td class="lime">ได้</td><td class="lime">ได้</td></tr>
-        <tr><th>Wi-Fi หลุด เครื่องยังเปิด</th><td class="ye">ดักรอ</td><td class="lime">ได้</td><td class="lime">ได้</td></tr>
+        <tr><th>Wi-Fi หลุด เครื่องยังเปิด</th><td class="ye">ดักรอ</td><td class="ye">ได้ ถ้าลงแอปไว้ก่อน</td><td class="lime">ได้</td></tr>
         <tr><th>แบตหมด หรือปิดเครื่อง</th><td class="bad">ไม่ได้</td><td class="bad">ไม่ได้</td><td class="lime">ได้</td></tr>
         <tr><th>ไปกับรถแล้ว</th><td class="bad">ไม่ได้</td><td class="bad">ไม่ได้</td><td class="bad">ไม่ได้</td></tr>
-        <tr><th>ต้องเตรียมอะไร</th><td>ไม่ต้องลงแอป</td><td>ลงแอปทุกเครื่อง</td><td>ซื้อป้ายทุกเครื่อง</td></tr></tbody></table></div>
+        <tr><th>ต้องเตรียมอะไร</th><td>ไม่ต้องลงแอป</td><td>ต่อ Wi-Fi อยู่ ไม่ต้องลงแอป</td><td>ซื้อป้ายทุกเครื่อง</td></tr></tbody></table></div>
     </div>
   </div>
 </section>

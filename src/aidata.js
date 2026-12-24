@@ -1,7 +1,11 @@
 // AI doctor (docs/ideas/ai-doctor.md): what may be read from a device, and how it is cleaned before it leaves the page.
 // The server (worker/doctor.js) takes only the names of CHECKS from here: the AI picks a name, it can never write a command.
-// Every command only reads (test/doctor-test.mjs checks that). Not yet tried on real devices: K3S, Q9, 95W, CT48.
+// Every command only reads (test/doctor-test.mjs checks that). Seen on a real K3S (Android 12, Wi-Fi, 2026-12-25); not yet on Q9, 95W, CT48.
 const G = "2>/dev/null";
+// who plays sound now or did a moment ago (Android numbers the apps, so their names follow), and how loud
+const SOUND = `dumpsys audio ${G} | grep AudioPlaybackConfiguration | tail -n 14; echo --; dumpsys audio ${G} | grep "player piid" | tail -n 16; echo --; for u in $(dumpsys audio ${G} | grep -oE "pid:[0-9]+/" | grep -oE "[0-9]+" | sort -u); do pm list packages --uid $u ${G}; done; dumpsys audio ${G} | grep -E "^- STREAM_|streamVolume" | head -n 26`;
+// what the page's own reading leaves in the log: cut-off dumps and files the shell may not open. On the first real case it was 84% of the text
+const OWN = `FastPrintWriter:S ${G} | grep -v "scontext=u:r:shell:s0"`;
 const crash = ["data_app_crash", "system_app_crash", "data_app_anr", "system_app_anr", "system_server_crash", "system_server_watchdog", "SYSTEM_TOMBSTONE"];
 
 /** the ticks of the exam window: id, name, small print, on from the start, [heading, command] read for it */
@@ -12,13 +16,13 @@ export const PARTS = [
   { id: "boot", t: "ประวัติดับ รีสตาร์ต แอปเด้ง", s: "ที่เครื่องจดไว้เอง", on: true, cmds: [["uptime", "uptime"],
     ["boot reasons", `getprop sys.boot.reason.last; echo --; getprop sys.boot.reason; echo --; getprop ro.boot.bootreason; echo --; getprop persist.sys.boot.reason.history`],
     ["crashes, restarts and freezes Android kept (newest last)", `dumpsys dropbox ${G} | tail -n 80`]] },
-  { id: "mem", t: "ความจำ RAM แอปที่กินเครื่อง", on: true, cmds: [["memory", `head -n 5 /proc/meminfo; cat /proc/loadavg`], ["storage", `df /data /sdcard ${G}`],
-    ["busy processes", `{ top -b -n 1 -m 12 ${G} || top -n 1 -m 12 ${G}; } | head -n 24`], ["cpu", `dumpsys cpuinfo ${G} | head -n 16`]] },
+  { id: "mem", t: "ความจำ RAM แอปที่กินเครื่อง", on: true, max: 14000, cmds: [["memory", `head -n 5 /proc/meminfo; cat /proc/loadavg`], ["storage", `df /data /sdcard ${G}`],
+    ["busy processes", `{ top -b -n 1 -m 12 ${G} || top -n 1 -m 12 ${G}; } | head -n 24`], ["cpu", `dumpsys cpuinfo ${G} | head -n 16`], ["sound: who plays it", SOUND]] },
   { id: "wifi", t: "Wi-Fi และการหลุด 7 วัน", on: true, cmds: [["Wi-Fi now", `dumpsys wifi ${G} | grep -m 1 mWifiInfo`],
     ["Wi-Fi drops in the log", `logcat -d -v time ${G} | grep -E "CTRL-EVENT-(DISCONNECTED|CONNECTED)" | tail -n 30`], ["Wi-Fi drops Android kept", `dumpsys wifi ${G} | grep NETWORK_DISCONNECTION_EVENT | tail -n 8`]] },
   { id: "peers", t: "เทียบกับเครื่องรุ่นเดียวกัน", on: true, cmds: [] },
   { id: "log", t: "Log ของระบบ", s: "ตัดรหัส เบอร์โทร เลขพัสดุออกก่อนส่ง", on: true, max: 26000, cmds: [["app crashes", `logcat -d -b crash -v time ${G} | tail -n 50`],
-    ["app and battery events", `logcat -d -b events -v time ${G} | grep -E "am_(crash|anr|low_memory|proc_died)|battery_(level|status)" | tail -n 40`], ["warnings and errors", `logcat -d -v time "*:W" ${G} | tail -n 220`]] },
+    ["app and battery events", `logcat -d -b events -v time ${G} | grep -E "am_(crash|anr|low_memory|proc_died)|battery_(level|status)" | tail -n 40`], ["warnings and errors", `logcat -d -v time "*:W" ${OWN} | tail -n 900`]] },
   { id: "shot", t: "ภาพหน้าจอตอนนี้", s: "ปิดไว้ก่อน · อาจเห็นข้อมูลลูกค้า", on: false, img: true },
   { id: "photo", t: "รูปถ่ายตัวเครื่อง", s: "จอแตก แบตบวม พอร์ตหลวม", on: false, img: true }
 ];
@@ -31,6 +35,7 @@ export const CHECKS = {
   flash_log: { t: "อ่าน Log เฉพาะแอป Flash", d: "The last log lines that mention the Flash work app (Flash Kit).", cmd: `logcat -d -v time ${G} | grep -i flash | tail -n 180` },
   memory_apps: { t: "ดู RAM ของแต่ละแอป", d: "Memory used per app.", cmd: `dumpsys meminfo ${G} | head -n 45` },
   storage_detail: { t: "ดูที่เก็บข้อมูลละเอียด", d: "Free space of every partition and disk speed.", cmd: `df ${G}; dumpsys diskstats ${G} | head -n 10` },
+  sound: { t: "ดูว่าแอปไหนกำลังเล่นเสียง", d: "Which app plays sound right now or did a moment ago, and the volume. For noises, beeps, or a loudspeaker that will not stop. Best read while the noise can be heard.", cmd: SOUND },
   touch_keys: { t: "ดูจอสัมผัสและปุ่มที่ระบบมองเห็น", d: "Input devices Android sees: touch screen, side keys, scan trigger.", cmd: `dumpsys input ${G} | head -n 130` },
   sensors: { t: "ดูเซนเซอร์ที่ระบบมองเห็น", d: "Sensors Android sees.", cmd: `dumpsys sensorservice ${G} | head -n 60` },
   usb_port: { t: "ดูพอร์ต USB", d: "USB port state: connected, role, power.", cmd: `dumpsys usb ${G} | head -n 70` },
@@ -48,11 +53,12 @@ export const SURE = { low: "ยังไม่แน่ใจ", medium: "มั�
 
 /**
  * Takes out what a stranger must not read. Not perfect (nobody can list every form a secret has): that is why the page shows the text before it is sent.
- * own: words of this device that go too, e.g. its serial number
+ * own: words of this device that go too, e.g. its serial number · nets: names of its Wi-Fi, which logs also write in web form (%23 for #)
  */
-export function scrub(text, own = []) {
+export function scrub(text, own = [], nets = []) {
   let t = String(text || "").replace(/\u0000/g, "");
   for (const w of own) if (w && String(w).length > 3) t = t.split(String(w)).join("[เลขเครื่อง]");
+  for (const n of nets) if (n && n.length > 2) for (const w of new Set([n, encodeURIComponent(n)])) t = t.split(w).join("[ชื่อ Wi-Fi]");
   return t
     .replace(/-----BEGIN[\s\S]*?(?:-----END[^\n]*|$)/g, "[กุญแจ]")
     .replace(/<\/?device_data[^>]*>/gi, "[แท็ก]")
@@ -60,8 +66,9 @@ export function scrub(text, own = []) {
     .replace(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/gi, "$1 [รหัส]")
     .replace(/((?:pass(?:word|wd|phrase|code)|(?<![a-z])(?:pass|pwd|psk|pin|otp)|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|session(?:[_-]?id)?|cookie|authorization|signature|credential)s?["']?\s*[=:]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;&)}\]]+)/gi, "$1[รหัส]")
     .replace(/(\bSSID\s*[=:]\s*)("[^"\n]*"|'[^'\n]*'|[^,\s]+)/g, "$1[ชื่อ Wi-Fi]")
+    .replace(/(\bSSID\s+)("[^"\n]*"|'[^'\n]*')/g, "$1[ชื่อ Wi-Fi]").replace(/(\bid_str=)[^\s\]]+/g, "$1[ชื่อ Wi-Fi]").replace(/"[^"\n]{1,64}"(?=-?(?:WPA|WEP|SAE|OWE|NONE\b))/g, "[ชื่อ Wi-Fi]")
     .replace(/(Account\s*\{\s*name=)[^,}]*/gi, "$1[บัญชี]")
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[อีเมล]")
+    .replace(/[\w.+-]+@(?!\d+\.\d+(?:[^.\d]|$))[\w-]+(\.[\w-]+)+/g, "[อีเมล]")   // not Android's own parts, "...thermal@2.0-service"
     .replace(/\beyJ[\w-]{8,}\.[\w-]+(?:\.[\w-]+)?/g, "[รหัส]")
     .replace(/\b(?:[0-9a-f]{2}:){3}((?:[0-9a-f]{2}:){2}[0-9a-f]{2})\b/gi, "xx:xx:xx:$1")
     .replace(/-?\b\d{1,2}\.\d{4,}\s*,\s*-?\d{2,3}\.\d{4,}/g, "[ตำแหน่ง]")
@@ -71,6 +78,17 @@ export function scrub(text, own = []) {
     .replace(/\b(?:(?=[A-Z0-9]*\d{6})[A-Z]{2,6}\d[A-Z0-9]{8,}|TH(?=(?:[A-Z]*\d){4})[A-Z0-9]{9,})\b/g, "[เลขพัสดุ]")
     .replace(/\b[0-9a-f]{32,}\b/gi, "[รหัสยาว]")
     .replace(/(^|[^\w/+.-])(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{40,}={0,2}/g, "$1[รหัสยาว]");
+}
+/** the Wi-Fi names in what the device said about its link, to take them out everywhere else too */
+export const netsOf = (t) => [...new Set([...String(t || "").matchAll(/\bSSID\s*[=:]\s*(?:"([^"\n]+)"|([^"<,\n]+), BSSID)/g)].map((m) => m[1] || m[2]))];
+/** log lines that come again and again (more than 3 times, numbers aside) become the last one with how often and since when: more of the log fits, and a rhythm shows */
+export function squash(text) {
+  const by = new Map(), out = [];
+  for (const l of String(text || "").replace(/\r/g, "").split("\n")) {
+    const m = l.match(/^\d\d-\d\d (\d\d:\d\d:\d\d)\.\d+ ([A-Z]\/.*)$/); if (!m) { out.push({ l }); continue; }
+    const k = m[2].replace(/\d+/g, "#"), x = { l, at: m[1], k }; out.push(x); by.set(k, [...(by.get(k) || []), x]);
+  }
+  return out.filter((x) => !x.k || by.get(x.k).length < 4 || by.get(x.k).at(-1) === x).map((x) => (x.k && by.get(x.k).length > 3 ? `${x.l}  [${by.get(x.k).length} times since ${by.get(x.k)[0].at}]` : x.l)).join("\n");
 }
 /** keeps the end (the newest lines) when there is too much, and no line longer than 300 letters */
 export function fit(text, max) {

@@ -1753,9 +1753,6 @@ async function loadInfo(d) {
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
   i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0;
-  // for the log file: was a device that came back switched off in between, and which devices do not let the page touch files
-  const noUsb = (await d.sh("dumpsys user 2>/dev/null | grep -c no_usb_file_transfer").catch(() => ({ out: "" }))).out.trim();
-  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${(await g("ro.build.display.id")) || "-"} · ข้อห้ามแตะไฟล์ ${+noUsb ? "มี" : "ไม่มี"}`);
   // Which app is the home screen? iLauncher (company kiosk) switches USB debugging off when you leave Settings
   const home = hasCap(d, "cmd")
     ? (await d.sh("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1")).out.trim()
@@ -1766,6 +1763,7 @@ async function loadInfo(d) {
   // every app that can be the home screen: never switched off by the field lock (no home app = stuck on the logo)
   i.homes = await homeApps(d).catch(() => new Set());
   if (i.home) i.homes.add(i.home);
+  await noteFacts(d).catch(() => {});
   i.flash = [];
   for (const p of await flashPackages(d)) {
     const v = (await d.sh(`dumpsys package ${q(p)} | grep -m1 versionName`)).out.split("=")[1];
@@ -1779,6 +1777,14 @@ async function loadInfo(d) {
   });
   await readWifiMac(d).catch((e) => log(`Wi-Fi MAC ${label(d)}: อ่านไม่ได้ (${e.message})`));
   renderRegistry();
+}
+
+/** For the log file, reading only: was a device that came back switched off in between (uptime), and what differs between the devices
+ *  that let the page delete files and those that refuse (build, iLauncher version, who manages the device, the file restriction) */
+async function noteFacts(d) {
+  const i = d.info, [rom, ban, own, ver] = (await d.sh(`getprop ro.build.display.id; echo @@; dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'; echo @@; ${i.home ? `dumpsys package ${q(i.home)} 2>/dev/null | grep -m1 versionName` : "true"}`)).out.split("@@").map((x) => x.trim());
+  if (ver === undefined) return;      // the link broke half way: say nothing instead of something wrong
+  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${rom || "-"} · หน้าหลัก ${i.home || "-"} ${(ver.split("=")[1] || "").trim() || "-"} · ผู้ดูแลเครื่อง ${(own.match(/package=([\w.]+)/) || [])[1] || "ไม่มี"} · ข้อห้ามแตะไฟล์ ${/^\d+$/.test(ban) ? (+ban ? "มี" : "ไม่มี") : "อ่านไม่ได้"}`);
 }
 
 /* ---------- Wi-Fi MAC: kept in the device register so IT can find a lost device in the Wi-Fi system ---------- */

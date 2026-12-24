@@ -1122,6 +1122,8 @@ await rest1(); await mon1({ silent: true }, {});
 ok(await page.waitForFunction(() => !window.__wdevs.TESTSERIAL001.resting && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer went silent: the page takes the device back");
 await mon1({}, {}); await rest1(); await page.evaluate(() => { window.__dir = window.__direct["10.0.0.9:5555"]; delete window.__direct["10.0.0.9:5555"]; const n = Date.now; window.__now = n; Date.now = () => n() + 200000; }); await mon1({}, { up: 0, st: "lost" });
 ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer lost it and the page does not reach it either: no longer shown as ready");
+{ const lf = await page.evaluate(() => window.__logFile());
+  ok(/# [^\n]*: เปิดเครื่องมาแล้ว \d+ ชม\. \d+ นาที · รุ่นระบบ [^\n]*ผู้ดูแลเครื่อง com\.mdm\.agent · ข้อห้ามแตะไฟล์ ไม่มี/.test(lf), "the log file says how long each device is on, who manages it and if files are off limits"); }
 // not reached from here: "the main computer still sees it" only while that computer is really reporting
 await page.evaluate(() => { const n = window.__now; Date.now = () => n() + 200000 + 95000; }); await mon1({}, {}); ok(await row95("คอมหลักยังเห็นเครื่อง", ""), "lost here, seen by the main computer: says so");
 await mon1({ silent: true }, {}); ok(await row95("Wi-Fi หลุด ·", ""), "the main computer is off: its old report is not believed");

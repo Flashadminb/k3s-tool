@@ -98,11 +98,11 @@ if [ -n "$il" ]; then
   # iLauncher: exactly 4 quick taps on the clock line open the box, a tap beside it closes it again
   case "$1:$il" in
    keyevent:app) [ "$2" = 3 ] && echo home > "$I";;
-   tap:home) echo t >> "$I.n"; [ "$(wc -l < "$I.n")" -ge "$([ "$SERIAL" = WIFISERIAL001 ] && echo 3 || echo 4)" ] && { echo box > "$I"; rm -f "$I.n"; };;
+   keyevent:home) [ "$2" = 82 ] && [ -f "${join(ROOT, "il-key")}" ] && echo apps > "$I";;
+   tap:home) [ -f "${join(ROOT, "il-old")}" ] && { [ "$2,$3" = 670,70 ] && echo apps > "$I"; exit 0; }; echo t >> "$I.n"; [ "$(wc -l < "$I.n")" -ge "$([ "$SERIAL" = WIFISERIAL001 ] && echo 3 || echo 4)" ] && { echo box > "$I"; rm -f "$I.n"; };;
    text:box) printf '%s' "$2" > "$I.pw";;
-   tap:box) [ "$3" = 850 ] && { [ "$(cat "$I.pw" 2>/dev/null)" = 765432 ] && { [ -f "${join(ROOT, "il-old")}" ] && echo apps > "$I" || echo menu > "$I"; }; }; [ "$3" -lt 500 ] && echo home > "$I";;
-   tap:apps) [ "$3" = 450 ] && echo set > "$I";;
-   tap:set) [ "$3" = 650 ] && echo out > "$I";;
+   tap:box) [ "$3" = 850 ] && { [ "$(cat "$I.pw" 2>/dev/null)" = 765432 ] && { [ -f "${join(ROOT, "il-old")}" ] && echo out > "$I" || echo menu > "$I"; }; }; [ "$3" -lt 500 ] && echo home > "$I";;
+   tap:apps) [ "$3" = 240 ] && echo box > "$I";;
    tap:menu) [ "$3" = 1050 ] && [ ! -f "${join(ROOT, "il-stuck")}" ] && echo out > "$I";;
   esac
   exit 0
@@ -139,12 +139,11 @@ K=0; [ -f "$P.kb" ] && K=200; fo=$(cat "$P.focus" 2>/dev/null); ut=$(cat "$P.use
 uf=false; [ "$fo" = user ] && uf=true; pf=false; [ "$fo" = pass ] && pf=true
 F="<node text=\\"$ut\\" class=\\"android.widget.EditText\\" focused=\\"$uf\\" bounds=\\"[40,$((600-K))][680,$((680-K))]\\" /><node text=\\"\\" class=\\"android.widget.EditText\\" password=\\"true\\" focused=\\"$pf\\" bounds=\\"[40,$((700-K))][680,$((780-K))]\\" /><node text=\\"\\" content-desc=\\"LOGIN\\" class=\\"android.widget.Button\\" bounds=\\"[40,$((820-K))][680,$((900-K))]\\" />"
 case "$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)" in
- home) rm -f "${join(ROOT, "il-")}$SERIAL.n"; gs=ilhome;; box) gs=ilbox;; menu) gs=ilmenu;; apps) gs=ilapps;; set) gs=ilset;; esac
+ home) rm -f "${join(ROOT, "il-")}$SERIAL.n"; gs=ilhome;; box) gs=ilbox;; menu) gs=ilmenu;; apps) gs=ilapps;; esac
 case "$gs" in
- ilhome) n='<node text="12:45" bounds="[100,200][600,300]" />';;
+ ilhome) [ -f "${join(ROOT, "il-old")}" ] && n='<node text="" resource-id="com.android.app.ilauncher:id/more" class="android.widget.ImageView" clickable="true" bounds="[640,40][700,100]" /><node text="12:45" bounds="[100,200][600,300]" />' || n='<node text="12:45" bounds="[100,200][600,300]" />';;
  ilbox) n='<node text="Please enter the password for advanced settings" bounds="[60,500][660,600]" /><node text="" class="android.widget.EditText" focused="true" bounds="[60,620][660,720]" /><node text="Cancel" bounds="[60,800][300,900]" /><node text="Confirm" bounds="[400,800][660,900]" />';;
- ilapps) n='<node text="System applications" bounds="[60,100][660,200]" /><node text="765432" bounds="[60,300][660,350]" /><node text="Open settings" bounds="[60,400][660,500]" />';;
- ilset) n='<node text="Default home app" bounds="[60,100][660,200]" /><node text="Launcher3" bounds="[60,600][660,700]" />';;
+ ilapps) n='<node text="Setting" bounds="[420,110][700,190]" /><node text="Exit" bounds="[420,200][700,280]" /><node text="765432" bounds="[60,300][400,350]" />';;
  ilmenu) n='<node text="iLauncher Settings" bounds="[60,800][660,900]" /><node text="Exit iLauncher" bounds="[60,1000][660,1100]" />';;
  pshade) n='<node text="BPLBHUB#Warehouse5G" bounds="[0,40][720,90]" /><node text="Sign in to Wi-Fi network" bounds="[0,100][720,200]" />';;
  pform) n="$F";;
@@ -606,7 +605,7 @@ console.log("iLauncher: out with today's code, and back in");
   ok((await res()).includes("✗") && (await page.textContent("#help")).includes("ยังไม่กลับเข้า iLauncher"), "not back in iLauncher: says so");
   for (const f of ["il-stuck", "il-noback", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
   quiet(); await page.evaluate(() => { document.getElementById("help").hidden = true; });
-  // the other iLauncher (AREA12): no Exit in its menu, the way out goes through Settings. A person does it once, the page watches
+  // the other iLauncher (AREA12, log of 14:17): menu "Setting · Exit" -> Exit -> the code -> out at once. A person does it once, the page watches
   writeFileSync(join(ROOT, "il-old"), ""); writeFileSync(il, "home"); execFileSync("mkfifo", [join(ROOT, "touch")]);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const person = (async () => {
@@ -614,19 +613,30 @@ console.log("iLauncher: out with today's code, and back in");
     const ev = (type, code, val) => { const b = Buffer.alloc(16); b.writeInt32LE(Math.floor(t), 0); b.writeInt32LE(Math.round((t % 1) * 1e6), 4); b.writeUInt16LE(type, 8); b.writeUInt16LE(code, 10); b.writeInt32LE(val, 12); return b; };
     const tap = (x, y, gap) => { t += gap; const down = [ev(3, 57, 1), ev(3, 53, x), ev(3, 54, y)]; t += 0.05; return f.write(Buffer.concat([...down, ev(3, 57, -1)])); };
     const next = async (x, y, state) => { await wait(3000); await tap(x, y, 3); writeFileSync(il, state); };
-    await wait(1500); for (let i = 0; i < 4; i++) await tap(360, 250, 0.3); writeFileSync(il, "box");
-    await next(530, 850, "apps"); await next(360, 450, "set"); await next(360, 650, "out");
+    await next(670, 70, "apps"); await next(560, 240, "box");
+    // typing: the keyboard is switched to numbers first, and one key lies where Confirm was
+    await wait(3000); for (const [x, y] of [[61, 1381], [111, 1111], [530, 850], [222, 1222], [333, 1133]]) await tap(x, y, 0.4);
+    await next(530, 850, "out");
     await wait(4000); await f.close();
   })();
   await click("ilTeach"); await idle(); await person;
   lg = await page.textContent("#log");
-  ok((await res()).includes("✓ จำแล้ว") && /จอ: com\.android\.settings · Default home app · Launcher3/.test(lg) && /ตอนจบ: หน้าหลัก com\.oem\.home/.test(lg), "watching goes on through Settings until it really left, each screen in the log: " + (await res()));
+  ok((await res()).includes("✓ จำแล้ว · เปิดเมนู แล้วกด Exit") && /จอ: com\.android\.app\.ilauncher · Setting · Exit\n/.test(lg) && /ตอนจบ: หน้าหลัก com\.oem\.home/.test(lg), "the iLauncher with Exit in its menu: learnt from one round, each screen in the log: " + (await res()));
+  const T = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("k3s-tool:ilTeach") || "{}"))[0] || {});
+  ok(T.menu && T.menu.length === 1 && T.menu[0].x === 670 && T.menu[0].name.endsWith("id/more") && T.ok.x === 530 && !T.after.length, "kept: what opened the menu, and Confirm " + JSON.stringify(T));
+  ok(!/1381|1111|1222|1133/.test(lg + JSON.stringify(T)), "where the keyboard was tapped (numbers key, digits) is neither kept nor logged");
   ok(!lg.includes("765432"), "digits on screen are not written to the log");
   const keys = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("k3s-tool:ilTeach") || "{}")));
   ok(keys.join() === "com.android.app.ilauncher|720x1440", "kept for this iLauncher only: " + keys.join());
   rmSync(join(ROOT, "touch"), { force: true }); writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
   ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว"), "next time the page does the same by itself: " + (await res()));
-  for (const f of ["il-old", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
+  // never shown: the Menu key opens the menu, or the button without a name at the top
+  for (const key of [true, false]) {
+    await page.evaluate(() => localStorage.removeItem("k3s-tool:ilTeach")); if (key) writeFileSync(join(ROOT, "il-key"), ""); else rmSync(join(ROOT, "il-key"), { force: true });
+    writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
+    ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว"), "not shown before, " + (key ? "Menu key" : "button at the top") + ": out too: " + (await res()));
+  }
+  for (const f of ["il-key", "il-old", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
   quiet(); await page.evaluate(() => { document.getElementById("help").hidden = true; }); }
 
 console.log("second device + group");
@@ -999,13 +1009,13 @@ ok(await views() === "true,false", "all-devices view: only the list, the map is 
 await click("wifiViewLive"); ok(await views() === "false,true" && (await page.$$("#wfList .wfdev")).length >= 2 && await page.isVisible("#wfFind"), "back to the map: only the map, with its cards and search box");
 await click("wifiViewAll"); await page.waitForSelector("#wfTb tr");
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-list.png", fullPage: true });
-ok(allTxt.includes("Wi-Fi ต่ออยู่") && allTxt.includes("10.0.0.5:5555") && allTxt.includes("Wi-Fi หลุด (offline)"), "all-devices view: connected Wi-Fi devices and the offline one are listed with status");
+ok(allTxt.includes("Wi-Fi ต่ออยู่") && allTxt.includes("10.0.0.5:5555") && allTxt.includes("เคยต่อ · ตอนนี้ต่อไม่ได้"), "all-devices view: connected Wi-Fi devices and the offline one are listed with status");
 // really gone: the page connects a device it still finds again every 6 s, which could beat the checks below
 await page.evaluate(() => { window.__wifi[1].state = "offline"; window.__wdevs.WIFISERIAL002.close(); });
-await page.waitForFunction(() => document.getElementById("wfTb").textContent.includes("Wi-Fi หลุด · "), null, { timeout: 8000 });
-ok(Number((await page.textContent("#wfLostN")).trim()) >= 2, "a dropped Wi-Fi device turns red and the lost counter goes up");
-await page.click("#wfChips button:has-text('Wi-Fi หลุด')");
-ok((await page.$$("#wfTb tr.lost")).length >= 2 && !(await page.textContent("#wfTb")).includes("ต่ออยู่"), "filter 'Wi-Fi หลุด' shows only the lost ones");
+await page.waitForFunction(() => document.querySelectorAll("#wfTb tr.lost").length >= 2, null, { timeout: 8000 }).catch(() => {});
+ok((await page.$$("#wfTb tr.lost")).length >= 2 && (await page.textContent("#wfVAll")).trim() === "📋 เครื่องทั้งหมด", "a device that is not reached is listed as such, with no red number on the menu (owner 2026-12-24)");
+await page.click("#wfChips button:has-text('ตอนนี้ต่อไม่ได้')");
+ok((await page.$$("#wfTb tr.lost")).length >= 2 && !(await page.textContent("#wfTb")).includes("ต่ออยู่"), "filter 'not reached now' shows only those");
 await page.evaluate(() => { window.__wifi[1].state = "device"; });
 await click("wifiViewLive");
 ok(!(await page.$('.satw[data-serial="WIFISERIAL001"]')) && !!(await page.$('.satw[data-serial="TESTSERIAL001"]')), "USB page: shows only cable devices (no Wi-Fi device)");
@@ -1130,6 +1140,13 @@ await page.evaluate(() => {
   r.WIFISERIAL002 = { ...r.WIFISERIAL002, wifiAddr: "10.0.0.23:5555", wifiAddrAt: Date.now() }; localStorage[k] = JSON.stringify(r);
 });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)', { timeout: 15000 }).catch(() => null)), "a device that hangs while connecting does not keep the others away");
+// just opened: a device that is still being called is "connecting", not "dropped"
+await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click());
+{ const row = await page.waitForFunction(() => { const x = [...document.querySelectorAll("#wfTb tr")].find((q) => q.textContent.includes("WHANG1")); return x && x.className.trim() + "|" + x.querySelector(".wst").textContent; }, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => "");
+  ok(row === "found|กำลังต่อ ..." || row === "lost|เคยต่อ · ตอนนี้ต่อไม่ได้", "a device still being called: connecting, or not reached once that was tried: " + row);
+  await page.evaluate(() => window.__fresh("WHANG1"));
+  ok(await page.evaluate(() => [...document.querySelectorAll("#wfTb tr")].find((q) => q.textContent.includes("WHANG1")).querySelector(".wst").textContent) === "กำลังต่อ ...", "the page was opened a moment ago: connecting, never dropped"); }
+await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
 // the program does not answer in time (busy line): nothing changes, and it is not called the old one
 await page.evaluate(() => { window.__hub0 = window.__hub; window.__hub = "late"; }); await look();
 ok(await page.isHidden("#wfOldBridge"), "a late answer from the program is not taken for the old program");
@@ -1143,7 +1160,7 @@ await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = n
 ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 20000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");      // an old program calls one device at a time: a silent one holds the line for 12 s
 // the list says why, and "try now" answers at once
 await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); });
-await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /พอร์ตปิด/.test(r.textContent) && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
+await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /พอร์ตปิด/.test(r.textContent) && r.classList.contains("cable") && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
 await page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); r && r.querySelector(".wftry") && r.querySelector(".wftry").click(); });
 ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-try.png" });
@@ -1153,13 +1170,13 @@ const outBtn = () => page.evaluate(() => [...document.querySelectorAll("#wfTb tr
 await outBtn(); await page.waitForSelector("#dlg:not([hidden])", { timeout: 5000 }); const outAsk = await page.textContent("#dlgText"); await page.click("#dlgOk");
 ok(/ประวัติไม่ถูกลบ/.test(outAsk) && await rowOf("เอาออกแล้ว", "เอากลับ"), "a lost device can be taken out of the wireless list, after asking");
 if (process.env.SHOT_OUT) await page.screenshot({ path: process.env.SHOT_OUT });
-await outBtn(); ok(await rowOf("กำลังต่อไร้สาย", "เอาออก"), "and put back with one press");
+await outBtn(); ok(await page.waitForFunction(() => /กำลังต่อ|ต้องเสียบสายใหม่/.test(([...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")) || document).querySelector(".wst").textContent), null, { timeout: 6000 }).then(() => true, () => false), "and put back with one press");
 await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");
 // the link breaks for a moment: "being called again", not "lost", and it is back without anybody pressing
 await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); delete window.__direct["10.0.0.9:5555"]; window.__wdevs.TESTSERIAL001.close(); });
-ok(await rowOf("สะดุด · กำลังต่อกลับ", "ลองต่อเลย"), "a link that just broke says that it is being called again, not lost");
+ok(await rowOf("กำลังต่อ ...", "ลองต่อเลย"), "a link that just broke says that it is being called again, not lost");
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && r.textContent.includes("Wi-Fi ต่ออยู่")), null, { timeout: 14000 }).then(() => true, () => false), "and it is back within seconds");
 // a device that answers late (screen off) is not cut by the page itself, however many rounds go by; one that never answers is
@@ -1190,7 +1207,7 @@ ok(await page.isHidden("#dlg"), "the new bridge keeps its devices: no warning on
 await page.evaluate(() => { const l = document.querySelector("#modeSw button[data-mode=wifi]"); l.click(); }); await page.waitForTimeout(500);
 if (!(await page.isHidden("#dlg"))) await page.click("#dlgOk");
 { const [f] = await Promise.all([page.waitForEvent("download"), page.click('#wifiApp button[data-act="logSave"]')]), t = readFileSync(await f.path(), "utf8");
-  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /# .*หลุด · คนตัด: เว็บ \(สายค้าง\)/.test(t) && /# .*กลับมา · หลุดไป \d+ วิ/.test(t) && /เทียบเครื่องที่ต่ออยู่กับเครื่องที่หลุด ==\r\n.+ต่ออยู่ \d+ · หลุด \d+/.test(t) && /MAC ที่ใช้ [0-9A-F:]{17}/.test(t) && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
+  ok(/^idata-log-.*\.txt$/.test(f.suggestedFilename()) && t.includes("TESTSERIAL001") && t.includes("== Log 3 วันล่าสุด") && t.includes("== สาเหตุที่หลุดบนคอมนี้") && /# .*หลุด · คนตัด: เว็บ \(สายค้าง\)/.test(t) && /# .*กลับมา · หลุดไป \d+ วิ/.test(t) && /เทียบเครื่องที่ต่ออยู่กับเครื่องที่ต่อไม่ได้ ==\r\n.+ต่ออยู่ \d+ · ต่อไม่ได้ \d+/.test(t) && /MAC ที่ใช้ [0-9A-F:]{17}/.test(t) && /\d\d:\d\d:\d\d  \S/.test(t), "log file: every device, why links broke, and the log with date and time");
   const kept = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open("idata-tools", 1); q.onsuccess = () => { const g = q.result.transaction("kv").objectStore("kv").get("runLog"); g.onsuccess = () => { r((g.result || []).length); q.result.close(); }; }; }));
   ok((await kept()) > 5, "the log is kept on the computer, so closing the page does not lose it"); }
 
@@ -1217,8 +1234,9 @@ ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed, null, {
   ok(/== ตั้งค่าที่เกี่ยวกับการหลุด \(อ่านมา [1-9]/.test(lf) && /wifi_sleep_policy[:=]/.test(lf), "the log file sets the Wi-Fi / sleep settings of the devices side by side");
   ok(!lf.includes("passphrase") && !lf.includes("12345678") && !lf.includes("wifi_note"), "no password and no free text from the device's settings in the log file"); }
 // not reached from here: "the main computer still sees it" only while that computer is really reporting
-await page.evaluate(() => { const n = window.__now; Date.now = () => n() + 200000 + 95000; }); await mon1({}, {}); ok(await row95("คอมหลักยังเห็นเครื่อง", ""), "lost here, seen by the main computer: says so");
-await mon1({ silent: true }, {}); ok(await row95("Wi-Fi หลุด ·", ""), "the main computer is off: its old report is not believed");
+await page.evaluate(() => { const n = window.__now; Date.now = () => n() + 200000 + 95000; }); await mon1({}, {}); ok(await row95("เครื่องปกติ · หน้านี้กำลังต่อใหม่", ""), "lost here, seen by the main computer: says so");
+await mon1({}, { up: 0, st: "lost", e: "ref" }); ok(await row95("ต้องเสียบสายใหม่", ""), "the main computer says the wireless port is closed: a cable is needed");
+await mon1({ silent: true }, {}); ok(await row95("เคยต่อ · ตอนนี้ต่อไม่ได้", ""), "the main computer is off: its old report is not believed");
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = window.__dir; window.__setMon(null); [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")).querySelector(".wftry").click(); }); await page.waitForFunction(() => !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }).catch(() => {});
 await page.evaluate(() => { localStorage.removeItem("k3s-tool:restAfter"); window.__wdevs.TESTSERIAL001.info.model = "K3S"; }); await page.waitForTimeout(2500);
 // the page was in the background: noted in the log file, and the devices are asked a few at a time afterwards

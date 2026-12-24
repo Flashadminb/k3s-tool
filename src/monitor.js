@@ -46,6 +46,8 @@ const appLabel = (p) => (X.appName(p) ? X.appName(p) + " (" + p + ")" : p);
 export const mute = (d, now) => !!d.up && d.st !== "unk" && d.at > 0 && now - d.at > 15 * 60000;
 /** what the main computer says about a device NOW: true / false, or null = not known (it is off or silent, or its last report could not be fetched) */
 export const seesNow = (s) => { const d = data && !data.silent && !err && data.devs.find((x) => x.s === s); return !d || d.st === "unk" || mute(d, data.now) ? null : !!d.up; };
+/** the main computer cannot reach it, and only a cable brings it back (wireless port closed, or the device does not know the hub's key) */
+export const needsCable = (s) => { const d = data && !data.silent && !err && data.devs.find((x) => x.s === s); return !!d && !d.up && (d.e === "ref" || d.e === "key"); };
 /** is the main computer at work and does it look after this device? (whatever it says about it) */
 export const watches = (s) => !!data && !data.silent && !err && data.devs.some((x) => x.s === s);
 /** a guess only, and the page says so */

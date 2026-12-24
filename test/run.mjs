@@ -993,6 +993,11 @@ ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes(
   await page.waitForFunction(() => document.getElementById("screenImg").naturalWidth === 720, null, { timeout: 10000 });
   ok(await page.isVisible("#liveCard") && (await page.textContent("#liveInfo")).includes("ไร้สาย"), "live screen opens from a wireless device and shows its picture");
   const im = await page.locator("#screenImg").boundingBox(), n = await page.evaluate(() => { const i = document.getElementById("screenImg"); return [i.naturalWidth, i.naturalHeight]; });
+  const n0 = calls().length; await page.locator("#screenImg").click({ position: { x: im.width / 2, y: im.height / 4 } }); await page.waitForTimeout(400);
+  ok(!/input/.test(calls().slice(n0)) && (await note()).includes("เริ่มคุม") && (await page.textContent("#liveMode")).includes("ดูอย่างเดียว") && await page.isDisabled("#liveText") && await page.isDisabled('#liveCard [data-key="3"]') && await page.isDisabled("#liveFlash") && await page.isEnabled("#liveSave"), "it opens for looking only: a click reaches nothing, the page says how to take control");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-live-see.png" });
+  await page.click('#liveCard [data-key="224"]'); ok(await sent(/input keyevent 224/) && (await page.textContent("#liveMode")).includes("ดูอย่างเดียว"), "the screen can be woken to look at it");
+  await page.click("#liveTake"); await page.waitForFunction(() => /คุมสำเร็จ/.test(document.getElementById("liveCtlNote").textContent), null, { timeout: 5000 }); ok((await page.textContent("#liveMode")).includes("กำลังคุม"), "take control: says that it worked");
   await page.locator("#screenImg").click({ position: { x: im.width / 2, y: im.height / 4 } });
   ok(await sent(/input tap \d+ \d+/), "a click on the picture taps the device");
   const [, tx, ty] = calls().match(/input tap (\d+) (\d+)\n(?![\s\S]*input tap)/); ok(Math.abs(tx - n[0] / 2) <= 3 && Math.abs(ty - n[1] / 4) <= 3, "at the same spot");
@@ -1001,8 +1006,10 @@ ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes(
   await page.fill("#liveText", "ab 12"); await page.press("#liveText", "Enter"); ok(await sent(/input text ab%s12/), "text is typed on the device");
   await page.fill("#liveText", "ไทย"); await page.click("#liveSend"); ok((await note()).includes("พิมพ์ไทย"), "Thai text is refused with the reason");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-live.png" });
+  await page.click("#liveTake"); const n1 = calls().length; await page.locator("#screenImg").click({ position: { x: 40, y: 40 } }); await page.waitForTimeout(300); ok(!/input/.test(calls().slice(n1)) && await page.isDisabled("#liveText"), "back to looking only");
+  await page.click("#liveTake"); await page.waitForSelector("#liveCard.ctl");
   await page.click("#liveEnd"); await off();
-  await page.click("#wfDetail .wflive"); await page.waitForSelector("#liveCard:not([hidden])");
+  await page.click("#wfDetail .wflive"); await page.waitForSelector("#liveCard:not([hidden])"); ok((await page.textContent("#liveMode")).includes("ดูอย่างเดียว"), "opened again: looking only again");
   await page.evaluate(() => { window.__now = Date.now; Date.now = () => window.__now() + 160e3; }); await page.waitForTimeout(1200);
   ok((await note()).includes("จะปิดเองใน"), "says that it will close soon");
   await page.evaluate(() => { Date.now = () => window.__now() + 190e3; }); await off(); await page.evaluate(() => { Date.now = window.__now; });

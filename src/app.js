@@ -3,6 +3,7 @@ import { powerMenu } from "./pwr.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
 import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet } from "./live.js";
+import { initDoctor, startDoctor, mayAi, drawAiSet } from "./doctor.js";
 import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
@@ -5217,6 +5218,7 @@ function wfCard(d) {
     el("div", { class: "sub", text: [i.model, i.profile && i.profile.name, "รหัส " + d.serial].filter(Boolean).join(" · ") }),
     k && d.status ? el("div", { class: "now", text: "▶ " + [d.status.title, d.status.big != null ? d.status.big : "", d.status.unit || ""].filter((v) => v !== "").join(" ") }) : null,
     mayLive() ? el("button", { class: "wflive", text: "🖥 ดู / คุมจอสด", onclick: () => startLive(d) }) : null,
+    mayAi() ? el("button", { class: "wfai", text: "🩺 ถามหมอ AI", title: "เห็นเฉพาะเจ้าของ", onclick: () => startDoctor(d) }) : null,
     s ? el("div", {}, el("div", { class: "big", text: human(s.used) + " (" + pct + "%)" }), el("div", { class: "bar " + (pct > 85 ? "bad" : pct > 70 ? "warn" : "") }, el("u", { style: "width:" + pct + "%" })),
       el("div", { class: "sub", text: "เหลือว่าง " + human(s.total - s.used) + " จาก " + human(s.total) })) : el("div", { class: "sub", text: "กำลังอ่านที่เก็บ ..." }),
     el("div", { class: "files" + (ok && s.photo ? "" : " n3") }, fl("success", " ส่งแล้ว"), fl("trash", " ขยะ"), fl("fail", " ยังไม่ส่ง", "f"), ok && s.photo ? fl("photo", " รูปในเครื่อง", "p") : null),
@@ -5392,7 +5394,7 @@ function setMode(m) {
   const br = document.querySelector(".brand > div");
   if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA ไร้สาย" : m === "wall" ? "ศูนย์สถานะ" : m === "set" ? "ตั้งค่า" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
-  if (m === "set") { mon.paneOpen(); renderUsers(); drawLiveSet(); if (st.load("bridgeSeen", false)) bridgeSync().catch(() => {}); }
+  if (m === "set") { mon.paneOpen(); renderUsers(); drawLiveSet(); drawAiSet(); if (st.load("bridgeSeen", false)) bridgeSync().catch(() => {}); }
   else if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
   if (m === "wifi") { if (!wasWifi) wifi.auto = true; wifiLoad(true); }
   else if (m === "tools") wifiRelease();   // Wi-Fi stays connected while the Tracker is open; the cable comes back on the USB page
@@ -5753,6 +5755,7 @@ const actions = {
     download(new Blob([b], { type: "video/mp4" }), `record-${d.serial.slice(-6)}-${stamp()}.mp4`);
   }, "SCREEN"),
   live: () => { try { startLive(cur()); } catch (e) { showHelp(codeOf(e)); } },
+  doctor: () => { try { startDoctor(cur()); } catch (e) { showHelp(codeOf(e)); } },
   restartFlash: () => run("รีสตาร์ทแอป Flash", async () => {
     const d = cur(); const pk = await flashPackages(d);
     if (!pk.length) throw new Error("NO_FLASH");
@@ -6459,6 +6462,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   authorMark();
   initLive({ el, auth, st, log, q, download, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
     restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
+  initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));
   applyRole(await auth.initAuth());
   keyMigration();

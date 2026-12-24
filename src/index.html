@@ -852,7 +852,7 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .wfsel{background:#0b1530;color:#e8f4ff;border:1px solid var(--wl);border-radius:10px;padding:6px 8px}
 #wfTb td:last-child button{margin:2px 6px 2px 0}.wfall tr.sel td{background:rgba(34,230,255,.16);box-shadow:inset 0 0 0 1px rgba(34,230,255,.5)}.wfck{font-size:18px;cursor:pointer;text-align:center}
 .wfdock{position:sticky;bottom:8px;z-index:30}
-body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(124,92,255,.28);font-size:15px}.wfcard .wflive{display:block;width:100%;margin:4px 0 12px;padding:12px;font-size:16px;border:0;color:#fff;background:linear-gradient(135deg,#0ea5a4,#2563eb);box-shadow:0 0 16px rgba(34,230,255,.4)}.lvm small{white-space:nowrap}.lvm input{width:20px;height:20px}
+body.no-live [data-act=live],body.no-ai [data-act=doctor]{display:none!important}.wfcard .wfai{display:block;width:100%;margin:-2px 0 12px;padding:11px;font-size:16px;border:1px solid #22e6ff;color:#7ee6e0;background:rgba(34,230,255,.07)}.aibar{height:9px;border-radius:5px;background:#1a2140;overflow:hidden;margin:7px 0}.aibar u{display:block;height:100%;background:#7c5cff}.lvm{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(124,92,255,.28);font-size:15px}.wfcard .wflive{display:block;width:100%;margin:4px 0 12px;padding:12px;font-size:16px;border:0;color:#fff;background:linear-gradient(135deg,#0ea5a4,#2563eb);box-shadow:0 0 16px rgba(34,230,255,.4)}.lvm small{white-space:nowrap}.lvm input{width:20px;height:20px}
 .fl.lock{stroke:#ffcf5a}.fl.idle{opacity:.18}.fl.selc{opacity:.8}
 @media(max-width:1000px){.wfmid,.wfnet{display:none}.wfpop{top:70px}}
 .wfx.hasdock .wfstage{height:calc(100vh - 335px)}.wfsel{width:auto!important;max-width:220px;min-width:0!important;flex:none;font-size:13px}
@@ -1098,6 +1098,7 @@ body.mode-wifi #wifiApp{display:grid;grid-template-columns:minmax(0,1fr);align-c
           <button data-act="screenshot">ภาพหน้าจอ</button>
           <button data-act="record">อัดวิดีโอหน้าจอ</button>
           <button data-act="live">ดู/คุมหน้าจอสด</button>
+          <button data-act="doctor" class="owner-only" title="AI ช่วยดูว่าเครื่องน่าจะเสียตรงไหน (เจ้าของคนเดียว)">🩺 ถามหมอ AI</button>
           <button data-act="restartFlash">รีสตาร์ทแอป Flash</button>
           <button data-act="addGoogle" title="เปิดหน้าเพิ่มบัญชี Google ที่เครื่อง (ใช้กัน Factory reset ด้วย FRP)">เพิ่มบัญชี Google</button>
           <button data-act="keyboard" title="มีแต่ไมค์พิมพ์ด้วยเสียง ไม่มีแป้นพิมพ์ขึ้นบนจอ: เปิดแป้นพิมพ์บนจอ (ใช้คู่กับแป้นจริง) และตั้งแป้นพิมพ์หลักให้">แก้แป้นพิมพ์ไม่ขึ้น</button>
@@ -1593,6 +1594,7 @@ body.mode-wifi #wifiApp{display:grid;grid-template-columns:minmax(0,1fr);align-c
         <div class="mrow"><button data-act="ilSetSave">💾 บันทึกรหัส</button></div>
         <details><summary>วางทั้งก้อนจากหน้า IT ทีเดียวหลายวัน</summary><textarea id="setIlText" rows="4" placeholder="สำหรับวันที่ 16/12/2026 - 22/12/2026&#10;วันที่ 16: ……&#10;วันที่ 17: ……"></textarea><div class="mrow" style="margin-top:6px"><button data-act="ilSetPaste">อ่านรหัส แล้วบันทึก</button></div></details>
         <div class="tnote" id="setIlMsg" role="status"></div></div>
+        <div class="tcard mcfg" id="aiSet"></div><div class="tcard" id="aiHist"></div>
         <div class="tcard" id="setUpd" hidden><h3>🔄 ตัวกลางของคอมนี้มีรุ่นใหม่</h3><div class="tnote">อัปเดตที่คอมหลักแล้ว ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดแล้วเปิดไฟล์ 1 ครั้งที่คอมนี้ (เป็นคอมหลักหรือสำรองเหมือนเดิม) · คอมอื่นไม่ต้องทำ</div><div class="mrow"><button data-act="wifiPc">⬇ โหลดตัวอัปเดต</button></div></div><div class="tcard" id="monSetup"></div><div class="tcard" id="liveSet"></div><div class="tcard" id="monApps"></div></div>
     </div>
     <div class="panel">

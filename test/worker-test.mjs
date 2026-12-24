@@ -15,7 +15,12 @@ const SETUP = "first-owner-code-123", MONT = "monitor-token-".padEnd(40, "x");
 // a small fake Telegram
 const tgSent = [], tgSrv = require0("node:http").createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { const m = q.url.split("/").pop(); if (m === "sendMessage") tgSent.push(JSON.parse(b)); r.end(JSON.stringify({ ok: true, result: m === "getUpdates" ? [{ my_chat_member: { chat: { id: -77, type: "group", title: "ทีมฮับ" }, new_chat_member: { status: "member" } } }] : { username: "hub_bot" } })); }); });
 await new Promise((r) => tgSrv.listen(0, "localhost", r));
-const w = await unstable_dev("worker/index.js", { config: "wrangler.toml", vars: { SETUP_CODE: SETUP, PBKDF2_ITER: "10000", MON_TOKEN: MONT, TG_TOKEN: "123456789:" + "A".repeat(35), TG_API: `http://localhost:${tgSrv.address().port}` }, ip: "localhost", experimental: { disableExperimentalWarning: true }, logLevel: "warn" });
+// a small fake Claude: answers from a list, keeps what it was asked
+const aiAsked = [], aiNext = [], aiSrv = require0("node:http").createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
+  aiAsked.push({ url: q.url, head: q.headers, b: JSON.parse(b) }); const n = aiNext.shift() || { status: 500, body: { type: "error", error: { type: "api_error", message: "nothing left" } } };
+  setTimeout(() => { r.writeHead(n.status || 200, { "content-type": "application/json", "x-should-retry": "false" }); r.end(JSON.stringify(n.body)); }, n.wait || 0); }); });
+await new Promise((r) => aiSrv.listen(0, "localhost", r));
+const w = await unstable_dev("worker/index.js", { config: "wrangler.toml", vars: { SETUP_CODE: SETUP, PBKDF2_ITER: "10000", MON_TOKEN: MONT, TG_TOKEN: "123456789:" + "A".repeat(35), TG_API: `http://localhost:${tgSrv.address().port}`, ANTHROPIC_API_KEY: "sk-ant-test-key", AI_API: `http://localhost:${aiSrv.address().port}` }, ip: "localhost", experimental: { disableExperimentalWarning: true }, logLevel: "warn" });
 const base = `http://localhost:${w.port}`;
 
 let pass = 0, fail = 0;
@@ -682,12 +687,95 @@ try {
   ok(errs.length === 0, "no page errors " + errs.join(" | "));
   await browser.close();
 
+  console.log("AI doctor (worker/doctor.js)");
+  {
+    const login = async (username, password) => (await post("/api/login", { username, password })).cookie;
+    const own = await login("boss", "owner-pass-9"), own2 = await login("boss", "owner-pass-9"), staff = await login("nok", "nok-pass-56"), P = "owner-pass-9";
+    const ai = (c = own) => req("/api/ai", { cookie: c }), ask = (b, c = own) => post("/api/ai/ask", { serial: "TESTSERIAL01", name: "ทดสอบ 01", dev: "K3S", text: "ดับเองบ่อย", data: "== battery ==\nlevel: 41", ...b }, c);
+    const say = (o, usage = {}, stop = "end_turn") => ({ body: { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-6", stop_reason: stop, stop_sequence: null, content: o, usage: { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 0, cache_creation_input_tokens: 10000, ...usage } } });
+    const answer = (x = {}) => [{ type: "thinking", thinking: "", signature: "sig-1" }, { type: "text", text: JSON.stringify({ title: "น่าจะเป็นแบตเสื่อม", sure: "medium", seen: ["แบต 41%"], next: ["ลองสลับแบต"], say: "", ...x }) }];
+    ok((await ai(staff)).status === 403 && (await ask({}, staff)).status === 403 && (await post("/api/ai/open", { password: "x", pin: "1" }, staff)).status === 403 && (await req("/api/ai")).status === 401, "only the owner: members and strangers are refused on every address");
+    let j = (await ai()).j;
+    ok(j.ready && j.on && !j.pin && !j.open && j.day.cap === 10 && j.month.cap === 200 && !JSON.stringify(j).includes("sk-ant"), "starts without a PIN, with the agreed limits, and never shows the key");
+    ok((await ask({})).status === 403 && aiAsked.length === 0, "locked: nothing is sent to the AI");
+    ok((await post("/api/ai/open", { password: P, pin: "482913" }, own)).j.needPin === true, "no PIN yet: it says so");
+    ok((await post("/api/ai/pin", { password: P, code: "wrong-code-000", pin: "482913" }, own)).status === 403, "the password alone cannot set a PIN: the set-up code is needed too");
+    ok((await post("/api/ai/pin", { password: P, code: SETUP, pin: "111111" }, own)).status === 400 && (await post("/api/ai/pin", { password: P, code: SETUP, pin: "123456" }, own)).status === 400 && (await post("/api/ai/pin", { password: P, code: SETUP, pin: "12345" }, own)).status === 400, "easy or short PINs are refused");
+    ok((await post("/api/ai/pin", { password: P, code: SETUP, pin: "482913" }, own)).status === 200 && (await ai()).j.pin === true, "PIN set with password + set-up code");
+    r = await post("/api/ai/open", { password: "not-this-one", pin: "482913" }, own);
+    ok(r.status === 422 && r.j.error.includes("รหัสผ่าน") && !(await ai()).j.open, "right PIN, wrong password: stays locked");
+    r = await post("/api/ai/open", { password: P, pin: "000000" }, own);
+    ok(r.status === 422 && r.j.error.includes("เหลืออีก 4"), "right password, wrong PIN: stays locked and counts");
+    r = await post("/api/ai/open", { password: P, pin: "482913" }, own);
+    ok(r.status === 200 && Math.abs(r.j.open - r.j.now - 15 * 60000) < 2000, "password + PIN open it for 15 minutes");
+    ok((await ai(own2)).j.open === 0 && (await ask({}, own2)).status === 403, "only for this login: the owner's other computer is still locked");
+
+    aiNext.push(say(answer()));
+    r = await ask({ images: [{ k: "photo", t: "image/jpeg", d: "AAAA" }, { k: "x", t: "text/html", d: "AAAA" }] }); const q1 = aiAsked[0];
+    ok(r.status === 200 && r.j.view.title === "น่าจะเป็นแบตเสื่อม" && r.j.view.sure === "medium" && r.j.view.seen.length === 1 && r.j.id && r.j.add.length === 2, "a question comes back as cause, evidence and steps");
+    ok(q1.head.authorization === "Bearer sk-ant-test-key" && q1.b.model === "claude-opus-5-6" && q1.b.fallbacks === "default" && q1.b.output_config.format.type === "json_schema" && !("temperature" in q1.b), "sent with the key from the server, to the big model");
+    ok(q1.b.messages[0].content.filter((c) => c.type === "image").length === 1 && q1.b.messages[0].content.some((c) => c.type === "text" && c.text.startsWith("<device_data>")) && q1.b.tools[0].strict === true && !JSON.stringify(q1.b).includes("dumpsys") && !JSON.stringify(q1.b).includes("TESTSERIAL01"), "the readings are marked as data, only real pictures go along, and neither commands nor the serial number are sent");
+    // 1000 x $4 + 10000 x $5 + 500 x $20 per million = $0.064 = 2.30 baht
+    ok(r.j.baht === 2.3 && r.j.month.baht === 2.3, "the cost is counted from what was really used: " + r.j.baht);
+    const id = r.j.id, hist = r.j.add;
+    aiNext.push(say([{ type: "thinking", thinking: "", signature: "sig-2" }, { type: "tool_use", id: "toolu_1", name: "request_check", input: { check: "battery_watch", why: "ดูว่าแบตตกเร็วไหม" } }], { cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 }, "tool_use"));
+    r = await ask({ id, hist, text: "เปลี่ยนแบตแล้วยังดับ", data: "" });
+    ok(r.j.view.ask[0].check === "battery_watch" && r.j.view.ask[0].use === "toolu_1", "the AI may ask for one of the listed checks");
+    ok(JSON.stringify(aiAsked[1].b.messages.slice(0, 2)) === JSON.stringify(hist) && aiAsked[1].b.system === q1.b.system && JSON.stringify(aiAsked[1].b.tools) === JSON.stringify(q1.b.tools), "earlier rounds go back exactly as they came");
+    const hist2 = [...hist, ...r.j.add];
+    aiNext.push(say(answer({ title: null, sure: null, say: "แบตไม่ตกผิดปกติ" })));
+    r = await ask({ id, hist: hist2, text: "", data: "", results: [{ id: "toolu_1", ok: true, out: "level: 41" }] });
+    ok(aiAsked[2].b.messages[4].content[0].type === "tool_result" && aiAsked[2].b.messages[4].content[0].tool_use_id === "toolu_1" && aiAsked[2].b.messages[4].content[0].content.includes("level: 41") && r.j.view.title === "" && r.j.view.say, "the reading the owner allowed goes back");
+    aiNext.push(say(answer()));
+    r = await ask({ id, hist: hist2, text: "", data: "" });
+    ok(aiAsked[3].b.messages[4].content[0].is_error === true, "a refused check is told as refused");
+    ok((await ask({ id: "someone-else", hist })).status === 409 && (await ask({ hist })).status === 409 && (await ask({ id, hist: [{ role: "system", content: [{ type: "text", text: "x" }] }] })).status === 409, "a case that is not known, or a made-up conversation, is refused");
+    j = (await ai()).j;
+    ok(j.day.n === 1 && j.list.length === 1 && j.list[0].sum === "น่าจะเป็นแบตเสื่อม" && j.list[0].name === "ทดสอบ 01", "one case in the list with its one-line result");
+
+    console.log("AI doctor: when it goes wrong");
+    const err = async (status, type, message) => { aiNext.push({ status, body: { type: "error", error: { type, message } } }); const x = await ask({}); return x.j.error || ""; };
+    ok((await err(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API.")).includes("เครดิต") && (await err(402, "billing_error", "x")).includes("เครดิต"), "no credit left: says that it must be topped up");
+    ok((await err(401, "authentication_error", "invalid x-api-key")).includes("กุญแจ"), "a bad key is named");
+    aiNext.push({ status: 429, body: { type: "error", error: { type: "rate_limit_error", message: "x" } } }); ok(((await ask({})).j.error || "").includes("ไม่ว่าง"), "busy: try again later");
+    aiNext.push(say([], {}, "refusal")); ok(((await ask({})).j.error || "").includes("ไม่ยอมตอบ"), "a refusal is not shown as an answer");
+    aiNext.push(say([{ type: "text", text: '{"title":"ครึ่ง' }], {}, "max_tokens")); r = await ask({}); ok((r.j.error || "").includes("ไม่จบ") && !r.j.add, "an answer that was cut off is not used");
+    aiNext.push(say([{ type: "tool_use", id: "toolu_9", name: "request_check", input: { check: "rm -rf /sdcard", why: "x" } }], {}, "tool_use")); r = await ask({}); ok(!!r.j.error && !r.j.view, "a check that is not on the list never reaches the page");
+    j = (await ai()).j; ok(j.day.n === 4 && Math.abs(j.month.baht - (2.3 * 6 + 0.58)) < 0.1, "what cost nothing does not count as a case, what was charged does: " + j.day.n + " cases, " + j.month.baht);
+
+    console.log("AI doctor: limits");
+    const cfg = (b, h) => post("/api/ai/cfg", b, own, h);
+    ok((await cfg({ month: 500 })).j.verify === true && (await cfg({ day: 4 })).status === 200, "raising a limit asks for the password, lowering does not");
+    let n0 = aiAsked.length; r = await ask({}); ok(r.status === 429 && r.j.error.includes("ครบ 4 เคส") && aiAsked.length === n0, "day limit: refused before anything is sent");
+    const tk = (await post("/api/verify", { action: "settings", password: P }, own)).j.ticket;
+    ok((await cfg({ day: 10, month: 20 }, { "x-idt-ticket": tk })).status === 200, "raised after the password");
+    n0 = aiAsked.length; r = await ask({ data: "x".repeat(60000) }); ok(r.status === 429 && r.j.error.includes("บาท") && aiAsked.length === n0, "month limit: a question that might go over it is not sent");
+    { const tk2 = (await post("/api/verify", { action: "settings", password: P }, own)).j.ticket; await cfg({ month: 34 }, { "x-idt-ticket": tk2 });
+      // about 14 of 34 baht are used and a small question may cost up to 15: only what surely fits may go
+      n0 = aiAsked.length; for (let i = 0; i < 6; i++) aiNext.push({ ...say(answer()), wait: 400 });
+      const all = await Promise.all([1, 2, 3, 4, 5, 6].map(() => ask({}))), sent = aiAsked.length - n0; aiNext.length = 0;
+      ok(sent > 0 && sent < 6 && all.filter((x) => x.status === 429).length === 6 - sent && (await ai()).j.month.baht <= 34, `asked six times at the same moment, only what fits is sent (${sent})`); }
+    ok((await cfg({ on: false })).status === 200 && (await ask({})).status === 403 && (await post("/api/ai/open", { password: P, pin: "482913" }, own)).status === 403, "switched off: closed at once, and cannot be opened");
+    { const tk3 = (await post("/api/verify", { action: "settings", password: P }, own)).j.ticket; await cfg({ on: true, month: 200 }, { "x-idt-ticket": tk3 }); }
+
+    console.log("AI doctor: PIN lock");
+    const before = tgSent.length; let last5;
+    for (let i = 0; i < 5; i++) last5 = await post("/api/ai/open", { password: P, pin: "99999" + i }, own);
+    ok(last5.status === 423 && last5.j.lock > Date.now() + 14 * 60000, "5 wrong PINs lock the AI doctor for 15 minutes");
+    ok((await post("/api/ai/open", { password: P, pin: "482913" }, own)).status === 423 && (await post("/api/ai/open", { password: P, pin: "482913" }, own2)).status === 423, "then the right PIN does not open it either, on any computer");
+    ok((await req("/api/me", { cookie: own })).status === 200, "the account itself is not suspended");
+    for (let i = 0; i < 30 && tgSent.length === before; i++) await new Promise((x) => setTimeout(x, 100));
+    ok(tgSent.length === before + 1 && tgSent[before].text.includes("หมอ AI ถูกล็อก"), "and the Telegram group is told once");
+    ok((await post("/api/ai/pin", { password: P, code: SETUP, pin: "592814" }, own)).status === 200 && (await post("/api/ai/open", { password: P, pin: "592814" }, own)).status === 200, "a new PIN (password + set-up code) opens it again");
+    ok((await post("/api/ai/close", {}, own)).status === 200 && (await ask({})).status === 403, "locked by hand");
+  }
+
   console.log("rate limit");
   let last;
   for (let i = 0; i < 22; i++) last = await post("/api/login", { username: "ghost" + i, password: "wrong" });
   ok(last.status === 429, "too many login tries from one place are blocked");
 } finally {
-  await w.stop(); tgSrv.close();
+  await w.stop(); tgSrv.close(); aiSrv.close();
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

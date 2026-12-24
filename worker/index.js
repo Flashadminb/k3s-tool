@@ -26,9 +26,11 @@
  * device is overwritten (trk); a short history keeps only changes (new AP, switch-off, low battery, ...).
  *
  * Device history + lost-device alerts: worker/monitor.js (tables mon_*).
+ * AI doctor (owner only): worker/doctor.js (tables ai_*).
  */
 import { MON_SCHEMA, monReport, monApi } from "./monitor.js";
 import { tgTick } from "./telegram.js";
+import { aiApi, AI_SCHEMA } from "./doctor.js";
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
 const VERIFY_MS = 8 * 3600e3;            // "remember verification for 8 hours"
@@ -108,7 +110,8 @@ const SCHEMA = [
   // live screen: who opened which device, and until when (no pictures). Kept 30 days
   `CREATE TABLE IF NOT EXISTS live_log(id TEXT PRIMARY KEY, at INTEGER, end_at INTEGER, user_id TEXT, who TEXT, serial TEXT, name TEXT)`,
   `CREATE INDEX IF NOT EXISTS live_log_at ON live_log(at)`,
-  ...MON_SCHEMA
+  ...MON_SCHEMA,
+  ...AI_SCHEMA
 ];
 const LIVE_KEEP = 30 * 86400e3;
 const TRK_LIVE = 15, TRK_LIVE_MS = 3 * 60e3;   // while someone watches a device on the Tracker page it reports every 15 s
@@ -329,7 +332,7 @@ function readProfile(b) {
 }
 
 /* ---------- API for logged-in people ---------- */
-async function api(req, env, url, s, body) {
+async function api(req, env, url, s, body, ctx) {
   const p = url.pathname, m = req.method;
   const owner = s.role === "owner";
   const me = { id: s.user_id, username: s.username };
@@ -560,6 +563,8 @@ async function api(req, env, url, s, body) {
   const target = async (id) => one(env, "SELECT * FROM users WHERE id=?", String(id || ""));
   const by = s.username;
 
+  if (p === "/api/ai" || p.startsWith("/api/ai/")) return aiApi(env, url, m, body, s, ctx, { one, many, exec, limited, checkHash, makeHash, sameStr, json, bad, clip, randToken,
+    wrongPassword: () => wrongPassword(env, req, me, "verify"), may: async () => verified(s) || (await useTicket(env, s, req.headers.get("x-idt-ticket"))), log: (detail) => logEv(env, req, { user: me, type: "action", detail }) });
   if (p === "/api/live" && m === "GET") {
     const us = await many(env, "SELECT id, username, first_name, nickname, live FROM users WHERE role<>'owner' ORDER BY created_at");
     return json({ users: us.map((u) => ({ id: u.id, name: display(u), live: !!u.live })), log: await many(env, "SELECT at, end_at, who, serial, name FROM live_log WHERE at>=? ORDER BY at DESC LIMIT 100", now() - LIVE_KEEP) });
@@ -799,7 +804,7 @@ const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-5
 export default {
   // once a minute (wrangler.toml [triggers]): Telegram alerts
   async scheduled(ev, env) { await ensureSchema(env); await tgTick(env); },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname, m = req.method;
     if (PUBLIC_FILES.has(p)) return env.ASSETS.fetch(req);
@@ -818,7 +823,7 @@ export default {
     const s = await session(req, env);
     const withRenew = (r) => { if (s && s.renew) r.headers.append("set-cookie", s.renew); return r; };
 
-    if (p.startsWith("/api/")) return s ? withRenew(await api(req, env, url, s, body)) : bad("ยังไม่ได้เข้าสู่ระบบ", 401);
+    if (p.startsWith("/api/")) return s ? withRenew(await api(req, env, url, s, body, ctx)) : bad("ยังไม่ได้เข้าสู่ระบบ", 401);
     if (m !== "GET" && m !== "HEAD") return bad("ไม่พบ", 404);
     if (p === "/login") {
       if (s) return Response.redirect(url.origin + "/", 302);

@@ -99,6 +99,11 @@ async function load(env) {
   return { st, cfg: cleanCfg(parse(m.get("cfg"), {})), tg: cleanTg(parse(m.get("tg"), {})), log: m.get("tgs") || "" };
 }
 
+/** one message to the group right now, when alerts are on (worker/doctor.js). Never fails: true = sent */
+export async function tgSay(env, text) {
+  try { if (!tokenOf(env)) return false; const { tg } = await load(env); if (!tg.on || !tg.chat) return false; await send(env, tg, text); return true; } catch (e) { return false; }
+}
+
 /** once a minute; writes only when something was said or changed */
 export async function tgTick(env, now = Date.now()) {
   if (!tokenOf(env)) return;

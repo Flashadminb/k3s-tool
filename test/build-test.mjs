@@ -10,7 +10,7 @@ const r = await build({
     // handles for the page test only (never in the real build): what the main computer reports, extra devices, the log file
     const more = (f, code) => b.onLoad({ filter: f }, (a) => ({ contents: readFileSync(a.path, "utf8") + "\n" + code, loader: "js" }));
     more(/src\/monitor\.js$/, "window.__setMon = (x) => { data = x; err = ''; };");
-    more(/src\/app\.js$/, "window.__logFile = logFile; window.__il = renderIl; window.__fresh = (x) => { for (const m of [wifi.fails, wifi.whyS, wifi.lost]) m.delete(x); wifiAllDraw(); }; window.__devs = (l) => { for (const k of [...devices.keys()]) if (/^FAKE/.test(k)) devices.delete(k); for (const d of l || []) devices.set(d.serial, d); };");
+    more(/src\/app\.js$/, "window.__logFile = logFile; window.__il = renderIl; window.__fresh = (x) => { for (const m of [wifi.fails, wifi.whyS, wifi.shut, wifi.lost]) m.delete(x); wifiAllDraw(); }; window.__devs = (l) => { for (const k of [...devices.keys()]) if (/^FAKE/.test(k)) devices.delete(k); for (const d of l || []) devices.set(d.serial, d); };");
   } }]
 });
 writeFileSync("dist/test.html", readFileSync("src/index.html", "utf8").replace("/*__BUNDLE__*/", () => r.outputFiles[0].text.replace(/<\/script>/g, "<\\/script>")));

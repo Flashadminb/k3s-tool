@@ -64,7 +64,9 @@ adb.setSharedKeys([pkcs8]);
   ok(b === "in", "opened twice at once: the second one gets in (" + b + ")"); ok(await a === "TAKEN", "and the first one ends at once (" + await a + ")"); }
 { const u = plug({ trust: hub.publicKey }), r = await Promise.all([1, 2, 3].map(() => end(adb.openUsb(u.dev(), () => {}), 5000)));
   ok(r.filter((x) => x === "in").length === 1 && r.filter((x) => x === "TAKEN").length === 2, "pressed three times: one connection, nobody hangs (" + r.join(", ") + ")"); }
-{ const u = plug({ trust: hub.publicKey, deaf: 1 }), n = []; ok(await end(adb.openUsb(u.dev(), null, { noPrompt: true, muteMs: 300, onMute: (i) => n.push(i) }), 4000) === "in" && n.length === 1 && u.st.hello === 2, "the first packet got lost: called again by itself, the page is told"); }
+// (1.5 s, not 0.3 s: all suites run at the same time, and an answer held up by a busy computer must not count as a second lost packet. The page itself waits 6 s)
+{ const u = plug({ trust: hub.publicKey, deaf: 1 }), n = [], r = await end(adb.openUsb(u.dev(), null, { noPrompt: true, muteMs: 1500, onMute: (i) => n.push(i) }), 9000);
+  ok(r === "in" && n.length === 1 && u.st.hello === 2, `the first packet got lost: called again by itself, the page is told (${r}, told ${n.length}, called ${u.st.hello})`); }
 { const u = plug({ deaf: 99 }), t = Date.now(); const r = await end(adb.openUsb(u.dev(), null, { muteMs: 200 }), 6000); ok(r === "USB_MUTE" && u.st.hello === 3 && !u.raw.opened, `a device that never answers: three tries, then it says so (${r}, ${Date.now() - t} ms)`); }
 { const u = plug({ allowMs: 2200 }); let asked = 0; ok(await end(adb.openUsb(u.dev(), () => asked++, { muteMs: 1500 }), 6000) === "in" && asked === 1 && u.st.allow === 1 && u.st.hello === 1, "Allow may take as long as it likes: asked once, never called again"); }
 { const u = plug(); ok(await end(adb.openUsb(u.dev(), null, { noPrompt: true }), 3000) === "NEEDS_ALLOW" && u.st.allow === 0, "by itself: a new device is not asked for Allow"); }

@@ -27,7 +27,8 @@ mkdirSync(BIN, { recursive: true }); mkdirSync(TMP, { recursive: true });
 
 const stub = (name, body) => { writeFileSync(join(BIN, name), "#!/bin/sh\n" + body + "\n"); chmodSync(join(BIN, name), 0o755); };
 stub("getprop", `OLD=; [ "$SERIAL" = TESTSERIAL003 ] && OLD=1
-case "$1" in sys.boot_completed) echo 1;; ro.product.model) [ "$SERIAL" = TESTSERIAL002 ] && echo Q9 || { [ -n "$OLD" ] && echo "95W Series" || echo K3S; };; ro.product.manufacturer) echo Urovo;; ro.build.version.release) [ -n "$OLD" ] && echo 6.0 || echo 11;; ro.build.version.sdk) [ -n "$OLD" ] && echo 23 || echo 30;; esac`);
+case "$1" in sys.boot_completed) echo 1;; ro.product.model) [ "$SERIAL" = TESTSERIAL002 ] && echo Q9 || { [ -n "$OLD" ] && echo "95W Series" || echo K3S; };; ro.product.manufacturer) echo Urovo;; ro.build.version.release) [ -n "$OLD" ] && echo 6.0 || echo 11;; ro.build.version.sdk) [ -n "$OLD" ] && echo 23 || echo 30;;
+ sys.boot.reason.last) [ -n "$OLD" ] || cat "${join(ROOT, "boot-")}$SERIAL" 2>/dev/null || echo cold,powerkey;; sys.boot.reason) [ -n "$OLD" ] || echo cold,powerkey;; ro.boot.bootreason) echo power_key;; persist.sys.boot.reason.history) [ -n "$OLD" ] || printf 'cold,powerkey,1766600000\\nreboot,1766500000\\n';; esac`);
 // TESTSERIAL003 plays an Android 6 device: no cmd, no find, no xargs, toolbox df ("11.6G 2.1G ..." and no -k)
 stub("find", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: find: not found" >&2; exit 127; }; exec /usr/bin/find "$@"`);
 stub("xargs", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: xargs: not found" >&2; exit 127; }; exec /usr/bin/xargs "$@"`);
@@ -452,6 +453,13 @@ ok(existsSync(join(SD, "Android/data/some.app/cache/thumb.jpg")), "Android data 
 console.log("device info");
 await page.click("button[data-tab=device]");
 const info = await page.textContent("#infoGrid");
+ok(info.includes("ดับครั้งล่าสุด") && info.includes("ไม่มีบันทึกการปิด · น่าจะถอดแบตหรือไฟขาด"), "nothing written down about a shutdown: says the power was probably gone");
+{ // the device was off since this computer last read it: the reason goes into the log at once, and only once per start
+  const said = async () => ((await page.textContent("#log")).match(/ดับครั้งล่าสุด: มีคนกดปิดเครื่อง · เปิดกลับมา \d/g) || []).length, sn = await page.evaluate(() => { const k = "k3s-tool:bootAt", all = JSON.parse(localStorage.getItem(k)), s = Object.keys(all).find((x) => x === "TESTSERIAL001"); all[s] -= 86400e3; localStorage.setItem(k, JSON.stringify(all)); return s; });
+  writeFileSync(join(ROOT, "boot-" + sn), "shutdown,userrequested\n");
+  await page.click('[data-act="info"]'); await idle(); const n1 = await said(); await page.click('[data-act="info"]'); await idle();
+  ok(n1 === 1 && await said() === 1 && (await page.textContent("#infoGrid")).includes("มีคนกดปิดเครื่อง"), "switched off by hand and on again: the log says so once, the device's page shows it");
+}
 ok(info.includes("76%") && info.includes("ดี") && info.includes("com.flashexpress.kit"), "battery + flash app shown");
 const [shot] = await Promise.all([page.waitForEvent("download"), click("screenshot")]); await idle();
 ok(shot.suggestedFilename().endsWith(".png"), "screenshot downloaded");
@@ -939,7 +947,7 @@ ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing 
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.waitForSelector("#wfDetail .wfcard");
 const card = await page.textContent("#wfDetail");
-ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes("Android") && card.includes("Flash Kit") && card.includes("ลบรูปที่ส่งแล้ว") && card.includes("ปลดล็อก"), "click a device: popup with serial, IP, Android, Flash Kit and the tools");
+ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes("Android") && card.includes("Flash Kit") && card.includes("ลบรูปที่ส่งแล้ว") && card.includes("ปลดล็อก") && card.includes("ดับครั้งล่าสุด") && card.includes("เปิดกลับมาเมื่อ"), "click a device: popup with serial, IP, Android, Flash Kit and the tools");
 // out of iLauncher and back in without a cable
 {
   const il = join(ROOT, "il-WIFISERIAL001"), at = () => readFileSync(il, "utf8").trim();
@@ -1176,13 +1184,21 @@ await page.evaluate(() => { window.__hub = { ...window.__hub0, fast: false }; })
 ok(await page.isVisible("#wfUpd") && await page.isHidden("#wfOldBridge"), "a program that can leave a device taken: the page asks to install it again");
 // the cable is pulled while the device does not answer over Wi-Fi yet: the log says why, and it is tried again soon (not after 30 s)
 await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
-ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#log").textContent), null, { timeout: 20000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");      // an old program calls one device at a time: a silent one holds the line for 12 s
+ok(await page.waitForFunction(() => /ต่อไร้สายยังไม่ได้ · โหมดไร้สายที่เครื่องปิดอยู่/.test(document.querySelector("#log").textContent), null, { timeout: 20000 }).then(() => true, () => false), "cable pulled, no answer over Wi-Fi: the reason is in the log");      // an old program calls one device at a time: a silent one holds the line for 12 s
 // the list says why, and "try now" answers at once
 await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); });
-await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /พอร์ตปิด/.test(r.textContent) && r.classList.contains("cable") && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
+await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && /โหมดไร้สายปิดอยู่.*ถอดแบต/.test(r.textContent) && r.classList.contains("cable") && r.querySelector(".wftry")), null, { timeout: 8000 }).catch(() => {});
 await page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); r && r.querySelector(".wftry") && r.querySelector(".wftry").click(); });
-ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
+ok(await page.waitForFunction(() => /ยังต่อไม่ได้ · โหมดไร้สายที่เครื่องปิดอยู่/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).then(() => true, () => false), "the list says why a device is lost, and try now gives the answer");
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-try.png" });
+{ // its Wi-Fi sleeps afterwards (no answer for 6 s): the port is still closed, so the list still asks for the cable
+  const tryIt = async (v) => { await page.evaluate((v) => { window.__direct["10.0.0.9:5555"] = v; const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); document.querySelector("#wfMsg").textContent = ""; r.querySelector(".wftry").click(); }, v);
+      await page.waitForFunction(() => /ยังต่อไม่ได้/.test(document.querySelector("#wfMsg").textContent), null, { timeout: 14000 }).catch(() => {}); await page.waitForTimeout(700);
+      return page.evaluate(() => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); return r.className.trim() + "|" + r.querySelector(".wst").textContent + "|" + (r.querySelector(".wst + .sub") || {}).textContent; }); };
+  const s1 = await tryIt("MS:6010"); ok(s1.startsWith("cable|ต้องเสียบสายใหม่ · โหมดไร้สายปิดอยู่|"), "restarted, then asleep: still needs the cable: " + s1);
+  // never said no, just no answer: off, no battery or no Wi-Fi. Nobody is sent to it with a cable
+  await page.evaluate(() => window.__fresh("TESTSERIAL001")); const s2 = await tryIt("MS:6010"); ok(s2 === "lost|เคยต่อ · ตอนนี้ต่อไม่ได้|ติดต่อไม่ได้เลย · เครื่องปิดอยู่ แบตหมด หรือ Wi-Fi หลุด", "no answer at all: the list says off, no battery or no Wi-Fi: " + s2);
+  await page.evaluate(() => { delete window.__direct["10.0.0.9:5555"]; }); }
 // taken out of the list (asks first), and put back
 const rowOf = (t, b) => page.waitForFunction(([t, b]) => { const r = [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")); return !!r && r.textContent.includes(t) && r.textContent.includes(b); }, [t, b], { timeout: 6000 }).then(() => true, () => false);
 const outBtn = () => page.evaluate(() => [...document.querySelectorAll("#wfTb tr")].find((x) => x.textContent.includes("TESTSERIAL001")).querySelector(".wfout").click());
@@ -1251,7 +1267,7 @@ ok(await page.waitForFunction(() => !window.__wdevs.TESTSERIAL001.resting && !wi
 await mon1({}, {}); await rest1(); await page.evaluate(() => { window.__dir = window.__direct["10.0.0.9:5555"]; delete window.__direct["10.0.0.9:5555"]; const n = Date.now; window.__now = n; Date.now = () => n() + 200000; }); await mon1({}, { up: 0, st: "lost" });
 ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer lost it and the page does not reach it either: no longer shown as ready");
 { const lf = await page.evaluate(() => window.__logFile());
-  ok(/# [^\n]*: เปิดเครื่องมาแล้ว \d+ ชม\. \d+ นาที · รุ่นระบบ [^\n]*ผู้ดูแลเครื่อง com\.mdm\.agent · ข้อห้ามแตะไฟล์ ไม่มี/.test(lf), "the log file says how long each device is on, who manages it and if files are off limits");
+  ok(/# [^\n]*: เปิดเครื่องมาแล้ว \d+ ชม\. \d+ นาที · รุ่นระบบ [^\n]*ผู้ดูแลเครื่อง com\.mdm\.agent · ข้อห้ามแตะไฟล์ ไม่มี · ดับครั้งล่าสุด: [^\n]*\[[^\n]*cold,powerkey \| power_key\] · เปิดเครื่องครั้งก่อนๆ \d/.test(lf), "the log file says how long each device is on, who manages it and if files are off limits");
   ok(/== ตั้งค่าที่เกี่ยวกับการหลุด \(อ่านมา [1-9]/.test(lf) && /wifi_sleep_policy[:=]/.test(lf), "the log file sets the Wi-Fi / sleep settings of the devices side by side");
   ok(!lf.includes("passphrase") && !lf.includes("12345678") && !lf.includes("wifi_note"), "no password and no free text from the device's settings in the log file"); }
 // not reached from here: "the main computer still sees it" only while that computer is really reporting

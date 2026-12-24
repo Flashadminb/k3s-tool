@@ -8,12 +8,14 @@ import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
 import { findNames, wayTo, round } from "./wffind.js";
 import * as wfside from "./wfside.js";
+import { whyKind, WHY, SAY } from "./wfwhy.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
 import * as ilpw from "./ilpw.js";
 import * as applan from "./applan.js";
 import { WHY_CMD, readWhy, whyText } from "./dropwhy.js";
+import { BOOT_CMD, readBoot, bootText } from "./bootwhy.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -116,7 +118,7 @@ async function logFile() {
   const kept = [...((await kvGet("runLog")) || []), ...logNew], yes = (v) => (v ? "ใช่" : "ไม่"), sec = (t) => isoTime(t) + ":" + String(new Date(t).getSeconds()).padStart(2, "0");
   const rows = wifiAllRows().map((x) => {
     const s = x.r && x.r.serial, d = s && devices.get(s), b = (d && d.info && d.info.battery) || (x.r && x.r.battery), lv = b && typeof b === "object" ? b.level : b;
-    return [x.name, x.r && x.r.model, s, x.t, x.addr, x.seen ? sec(x.seen) : "", lv != null && lv !== "" ? "แบต " + lv + "%" : "", s && x.k !== "wifi" && x.k !== "usb" ? wifi.whyS.get(s) : "", d && d._ask ? "รอคำตอบ " + Math.round((Date.now() - d._ask) / 1000) + " วิ" : "",
+    return [x.name, x.r && x.r.model, s, x.t, x.addr, x.seen ? sec(x.seen) : "", lv != null && lv !== "" ? "แบต " + lv + "%" : "", s && x.k !== "wifi" && x.k !== "usb" ? x.w : "", d && d._ask ? "รอคำตอบ " + Math.round((Date.now() - d._ask) / 1000) + " วิ" : "",
       x.r && x.r.ssid ? "Wi-Fi " + x.r.ssid + " (" + sec(x.r.ssidAt) + ")" + (x.r.ssidHist || []).map((h) => " ก่อนหน้า " + h.ssid).join("") : "", x.r && x.r.wifiMac ? "MAC จริง " + x.r.wifiMac : "", x.r && x.r.wifiMacUsed ? "MAC ที่ใช้ " + x.r.wifiMacUsed + (macRandom(x.r.wifiMacUsed) ? " (สุ่ม)" : "") : ""].map((v) => v || "-").join(" | ");
   });
   // devices that work next to devices that do not: does the network or the kind of MAC make the difference?
@@ -1876,6 +1878,7 @@ async function loadInfo(d) {
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
   i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0; i.bootAt = i.uptime ? Date.now() - i.uptime * 1000 : 0;
+  i.boot = readBoot((await d.sh(BOOT_CMD)).out); sayBoot(d);
   // Which app is the home screen? iLauncher (company kiosk) switches USB debugging off when you leave Settings
   const home = hasCap(d, "cmd")
     ? (await d.sh("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1")).out.trim()
@@ -1911,12 +1914,21 @@ async function loadInfo(d) {
   renderRegistry();
 }
 
+/** a device that was off since this computer last read it: say why, once per start */
+function sayBoot(d) {
+  const i = d.info, all = st.load("bootAt", {}), was = all[d.serial]; if (!i.boot || !i.bootAt || Math.abs((was || 0) - i.bootAt) < 120000) return;
+  st.save("bootAt", { ...all, [d.serial]: Math.round(i.bootAt) });
+  if (was || i.uptime < 3600) log(`${label(d)}: ${bootLine(i)}`);
+}
+const bootLine = (i) => `ดับครั้งล่าสุด: ${bootText(i.boot)} · เปิดกลับมา ${fmtTime(i.bootAt)}`;
+
 /** For the log file, reading only: was a device that came back switched off in between (uptime), and what differs between the devices
  *  that let the page delete files and those that refuse (build, iLauncher version, who manages the device, the file restriction) */
 async function noteFacts(d) {
   const i = d.info, [rom, ban, own, ver] = (await d.sh(`getprop ro.build.display.id; echo @@; dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'; echo @@; ${i.home ? `dumpsys package ${q(i.home)} 2>/dev/null | grep -m1 versionName` : "true"}`)).out.split("@@").map((x) => x.trim());
   if (ver === undefined) return;      // the link broke half way: say nothing instead of something wrong
-  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${rom || "-"} · หน้าหลัก ${i.home || "-"} ${(ver.split("=")[1] || "").trim() || "-"} · ผู้ดูแลเครื่อง ${(own.match(/package=([\w.]+)/) || [])[1] || "ไม่มี"} · ข้อห้ามแตะไฟล์ ${/^\d+$/.test(ban) ? (+ban ? "มี" : "ไม่มี") : "อ่านไม่ได้"}`);
+  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${rom || "-"} · หน้าหลัก ${i.home || "-"} ${(ver.split("=")[1] || "").trim() || "-"} · ผู้ดูแลเครื่อง ${(own.match(/package=([\w.]+)/) || [])[1] || "ไม่มี"} · ข้อห้ามแตะไฟล์ ${/^\d+$/.test(ban) ? (+ban ? "มี" : "ไม่มี") : "อ่านไม่ได้"}`
+    + (i.boot ? ` · ${bootLine(i)} [${i.boot.raw}]${i.boot.hist.length ? " · เปิดเครื่องครั้งก่อนๆ " + i.boot.hist.map((h) => isoTime(h.at).slice(5, 16) + " " + h.why).join(", ") : ""}` : ""));
   const sets = readSets((await d.sh(SET_ASK)).out);
   if (Object.keys(sets).length) setsOf.set(d.serial, sets);
 }
@@ -1974,6 +1986,7 @@ function renderInfo(d) {
     ["Android", `${i.android} (SDK ${i.sdk})`], ["แบตเตอรี่", `${b.level}% · ${b.status}`],
     ["สุขภาพแบต", b.health + (b.temp ? ` · ${b.temp}°C` : "")], ["RAM ว่าง", `${human(i.ram.avail)} จาก ${human(i.ram.total)}`],
     ["เปิดเครื่องมาแล้ว", up >= 24 ? `${Math.floor(up / 24)} วัน ${up % 24} ชม.` : `${up} ชม.`],
+    ...(i.boot ? [["ดับครั้งล่าสุด", bootText(i.boot)]] : []),
     ["แอป Flash", i.flash.length ? i.flash.map((f) => `${f.pkg} ${f.ver}`).join("\n") : "ไม่พบ"],
     ["กันรีเซ็ต (FRP)", frpText(i.frp)]
   ];
@@ -4644,7 +4657,7 @@ function trkRegDraw() {
 const wfShow = (t, bad) => { const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const wfSay = (t, bad) => { log(t); wfShow(t, bad); };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
-const wifi = { delWay: new Map(), lockWay: "suspend", drops: [], again: new Set(), ask: new Set(), whyS: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { delWay: new Map(), lockWay: "suspend", drops: [], again: new Set(), ask: new Set(), whyS: new Map(), shut: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4693,12 +4706,13 @@ function wifiTry(s) {
   wfSay("กำลังลองต่อ " + (st.nameOf(s) || s.slice(-6)) + " ... (ไม่เกิน 20 วินาที)");
   wifiNext(); wifiAllDraw();
 }
-const PORT_SHUT = "พอร์ตปิด · เสียบสายเพิ่มใหม่";
 function wifiWhy(s, e, ms) {
-  // "refused" comes back at once: the device is on the network but its port is closed. No answer takes seconds: it is not on the network
-  const m = String(e && e.message), w = m === "NEEDS_ALLOW" ? "" : m === "NO_BRIDGE" ? (ms < 1500 ? "เครื่องอยู่ใน Wi-Fi แต่พอร์ตไร้สายปิด · เสียบสายเพิ่มใหม่ที่ ＋ เพิ่มเครื่อง" : "คอมนี้ไปไม่ถึงเครื่อง (Wi-Fi ที่เครื่องหลับ/หลุด หรือ IP เปลี่ยน)") : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่เครื่องไม่ตอบ (อาจมีคอมอื่นใช้อยู่ รุ่น 95W ต่อได้ทีละคอม)" : m;
-  const nm = st.nameOf(s) || s.slice(-6), asked = wifi.ask.delete(s);
-  if (w) wifi.whyS.set(s, m === "NO_BRIDGE" ? (ms < 1500 ? PORT_SHUT : "ไปไม่ถึงเครื่อง · เช็ก Wi-Fi") : m === "TIMEOUT" || m === "UNPLUGGED" ? "เจอเครื่องแต่ไม่ตอบ" : m);
+  // (a bridge from before 2026-12-22 afternoon does not say whether it or the device is the one that is not there)
+  const a = wifi.addrs.get(s); let k = whyKind({ message: e && e.message, far: (e && e.far) || !wifi.fast, ms: e && e.ms != null ? e.ms : ms });
+  // a closed wireless port stays closed until the cable comes in, also while the device sleeps or is out of reach afterwards
+  if (k === "shut") wifi.shut.set(s, a); else if (k === "away" && wifi.shut.get(s) === a) k = "shut";
+  const w = k === "deny" ? "" : SAY[k] || String(e && e.message), nm = st.nameOf(s) || s.slice(-6), asked = wifi.ask.delete(s);
+  if (w) wifi.whyS.set(s, WHY[k] || w);
   if (w && asked) { wifi.why.set(s, w); return wfSay(nm + ": ยังต่อไม่ได้ · " + w, true); }
   if (!w || wifi.why.get(s) === w) return;
   wifi.why.set(s, w); log((st.nameOf(s) || s.slice(-6)) + ": ต่อไร้สายยังไม่ได้ · " + w + " · จะลองใหม่ให้เอง");
@@ -4707,7 +4721,8 @@ function wifiWhy(s, e, ms) {
 async function dropWhy(d, t) {
   await sleep(3000);
   const r = await Promise.race([d.sh(WHY_CMD), sleep(20000).then(() => null)]); if (!r || d.closed) return;
-  const now = Date.now(), w = readWhy(r.out, now - t), many = new Set(wifi.drops.filter((x) => x[0] !== d.serial && Math.abs(x[1] - t) < 20000).map((x) => x[0])).size, why = whyText(w);
+  const now = Date.now(), w = readWhy(r.out, now - t), many = new Set(wifi.drops.filter((x) => x[0] !== d.serial && Math.abs(x[1] - t) < 20000).map((x) => x[0])).size;
+  const off = w.k === "boot" ? bootText(await Promise.race([d.sh(BOOT_CMD).then((x) => readBoot(x.out), () => null), sleep(10000).then(() => null)])) : "", why = whyText(w) + (off ? " · " + off : "");
   st.save("dropWhy", [...st.load("dropWhy", []), { t: now, s: d.serial, ms: now - t, many, why, ...w }].slice(-200));
   log(`${label(d)}: ที่หลุดเมื่อกี้ = ${why}${many ? ` · หลุดพร้อมกันอีก ${many} เครื่อง` : ""}`);
 }
@@ -4720,7 +4735,7 @@ async function wifiRemove(s) {
   const now = Date.now(), reg = st.registry(), c = cloudDevs.find((x) => x.serial === s);
   reg[s] = { serial: s, ...(reg[s] || {}), wifiWas: a, wifiAddrAt: now }; delete reg[s].wifiAddr; st.save("registry", reg);
   if (c) { c.wifi_addr = null; c.wifi_at = now; }
-  for (const m of [wifi.lost, wifi.miss, wifi.why, wifi.whyS, wifi.soon, wifi.fails, wifi.ask, wifi.denied, wifi.again]) m.delete(s);
+  for (const m of [wifi.lost, wifi.miss, wifi.why, wifi.whyS, wifi.shut, wifi.soon, wifi.fails, wifi.ask, wifi.denied, wifi.again]) m.delete(s);
   wifiKnown(); wfSay("เอา " + nm + " ออกจากระบบไร้สายแล้ว"); wifiDraw(true); wifiAllDraw(); mon.load();
 }
 function wifiPutBack(r) {
@@ -4741,7 +4756,7 @@ async function wifiOpen(s, a) {
     // on the list = connected; reading its details and counting files goes on by itself
     const add = addDevice(d); add.catch(() => {});
     await Promise.race([add, limit, (async () => { while (!over && !devices.has(d.serial)) await sleep(200); })()]);
-    wifi.why.delete(s); wifi.whyS.delete(s); wifi.ask.delete(s); wifi.soon.delete(s);
+    wifi.why.delete(s); wifi.whyS.delete(s); wifi.shut.delete(s); wifi.ask.delete(s); wifi.soon.delete(s);
     wfSay("ต่อไร้สายแล้ว: " + label(devices.get(d.serial) || d));
     if (gone) trace(s, `กลับมา · หลุดไป ${Math.round((Date.now() - gone.at) / 1000)} วิ · โทรติดใน ${Date.now() - t0} ms`);
     if (gone && d.serial === s && Date.now() - gone.at > BLIP_MS) dropWhy(d, gone.at).catch(() => {});
@@ -5113,7 +5128,9 @@ function wfStateOf(r) {
     if (!a) return ["cable", "ต้องเสียบสายใหม่ · เว็บไม่รู้ IP"];
     if (here.some((x) => x.addr === a)) return ["cable", "ต้องเสียบสายใหม่ · IP เดิมเป็นของเครื่องอื่นแล้ว"];
     // "refused at once" is believed only when this computer reaches others: with its own network down every device looks like that
-    if ((wifi.whyS.get(s) === PORT_SHUT && here.length) || (!sees && mon.needsCable(s))) return ["cable", "ต้องเสียบสายใหม่ · โหมดไร้สายปิดอยู่"];
+    const far = sees ? "" : mon.needsCable(s);
+    if (far === "key") return ["cable", "ต้องเสียบสายใหม่ · เครื่องยังไม่รู้จักกุญแจของฮับ"];
+    if (far || (!sees && wifi.shut.get(s) === a && here.length)) return ["cable", "ต้องเสียบสายใหม่ · โหมดไร้สายปิดอยู่", WHY.shut];
     if (sees && (l || wifi.fails.get(s))) return ["found", "เครื่องปกติ · หน้านี้กำลังต่อใหม่ ..."];
     if (l ? Date.now() - l.at > BLIP_MS : wifi.fails.get(s)) return ["lost", "เคยต่อ · ตอนนี้ต่อไม่ได้"];
   }
@@ -5127,7 +5144,7 @@ function wfWhere(r) {
   return (m ? m.ap.name + " · " + zoneName(trkZ(m.ap.zone)) : "AP " + r.apBssid) + " · " + (live ? "ปัจจุบัน " : "เห็นล่าสุด ") + fmtTime(r.apAt);
 }
 function wifiAllRows() {
-  const rows = registryRows().map((r) => { const [k, t] = wfStateOf(r); return { k, t, r, name: st.nameOf(r.serial) || r.name || r.model || "เครื่อง", addr: (devices.get(r.serial) || {}).addr || (wifi.lost.get(r.serial) || {}).addr || wifi.addrs.get(r.serial) || r.addr || r.wifiAddr || "", seen: r.viaAt || r.lastSeen || 0 }; });
+  const rows = registryRows().map((r) => { const [k, t, w] = wfStateOf(r); return { k, t, w: w || wifi.whyS.get(r.serial) || "", r, name: st.nameOf(r.serial) || r.name || r.model || "เครื่อง", addr: (devices.get(r.serial) || {}).addr || (wifi.lost.get(r.serial) || {}).addr || wifi.addrs.get(r.serial) || r.addr || r.wifiAddr || "", seen: r.viaAt || r.lastSeen || 0 }; });
   // devices the computer's adb sees on the network that are not connected here yet
   const have = new Set(wifiDevs().map((d) => d.addr));
   for (const x of wifi.list.filter((y) => !have.has(y.serial)))
@@ -5147,7 +5164,7 @@ function wifiAllDraw() {
   $("wfTb").replaceChildren(...(shown.length ? shown.map((x) => el("tr", { class: x.k + (wifi.selMode && x.r && wifi.sel.has(x.r.serial) ? " sel" : ""), onclick: () => { if (wifi.selMode && canSel(x)) { if (wifi.sel.has(x.r.serial)) wifi.sel.delete(x.r.serial); else wifi.sel.add(x.r.serial); wifiDraw(true); wifiAllDraw(); } } },
     wifi.selMode ? el("td", { class: "wfck", text: !canSel(x) ? "—" : wifi.sel.has(x.r.serial) ? "☑" : "☐", title: canSel(x) ? "เลือก/เอาออก" : "เลือกไม่ได้ (ไม่ได้ต่อ Wi-Fi อยู่)" }) : null,
     el("td", {}, el("b", { text: x.name }), el("div", { class: "sub", text: x.r ? [x.r.model, x.r.serial].filter(Boolean).join(" · ") : "" })),
-    el("td", {}, el("span", { class: "wst " + x.k, text: x.t }), wfGone(x) && x.r && wifi.whyS.has(x.r.serial) ? el("div", { class: "sub", text: wifi.whyS.get(x.r.serial) }) : null),
+    el("td", {}, el("span", { class: "wst " + x.k, text: x.t }), wfGone(x) && x.w ? el("div", { class: "sub", text: x.w }) : null),
     el("td", { text: x.addr || "-" }),
     el("td", { text: x.seen ? fmtTime(x.seen) : "-" }),
     el("td", {}, x.r && x.r.apBssid ? el("div", { class: "wfwh" }, el("span", { text: wfWhere(x.r) }), el("button", { class: "wfpin", text: "📍", title: "ดูบนแผนที่ Tracker", onclick: () => wifiLocate([x.r.serial]) })) : el("span", { class: "sub", text: "ยังไม่รู้ตำแหน่ง" })),
@@ -5209,6 +5226,7 @@ function wfCard(d) {
       ...kv("สุขภาพแบต", b ? (b.health || "-") + (b.temp ? " · " + b.temp + "°C" : "") : "-"),
       ...kv("ระบบ", i.android ? "Android " + i.android : "-"),
       ...kv("Flash Kit", i.flash ? (i.flash.length ? i.flash.map((f) => f.ver || f.pkg).join(", ") + (fs === "old" ? " (เก่า)" : "") : "ไม่มี") : "-"),
+      ...(i.boot ? [...kv("ดับครั้งล่าสุด", bootText(i.boot)), ...kv("เปิดกลับมาเมื่อ", i.bootAt ? fmtTime(i.bootAt) : "-")] : []),
       ...kv("หน้าจอ", i.screenOn === false ? "ดับอยู่" : i.screenOn ? "เปิดอยู่" : "-"),
       ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
       ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : "ไม่มี"),

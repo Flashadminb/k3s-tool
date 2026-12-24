@@ -943,15 +943,15 @@ ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes(
 // out of iLauncher and back in without a cable
 {
   const il = join(ROOT, "il-WIFISERIAL001"), at = () => readFileSync(il, "utf8").trim();
-  await page.click("#wfDetail button:has-text('กลับเข้า iLauncher')"); await accept(); await idle();
+  await page.click("#wfDetail button:has-text('↩ กลับเข้า')"); await accept(); await idle();
   ok(at() === "home" && /WIFISERIAL001|IAL001/.test(await page.textContent("#log")) && (await page.textContent("#log")).includes("หลังกลับเข้า: หน้าหลัก com.android.app.ilauncher"), "wireless: back into iLauncher from the device's card, also when it is no home app any more");
   // no code for today yet (owner's photo 14:03: pressing it did nothing): the page asks for it, hidden, and keeps it for the day
   const today = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("k3s-tool:ilPw") || "{}")).join());
-  await page.click("#wfDetail button:has-text('ออก iLauncher')"); await page.waitForSelector("#dlg:not([hidden])");
+  await page.click("#wfDetail button:has-text('🚪 ออก')"); await page.waitForSelector("#dlg:not([hidden])");
   ok((await page.textContent("#dlgText")).includes("ยังไม่มีรหัส iLauncher ของวันนี้") && await page.getAttribute("#dlgInput", "type") === "password", "wireless: without today's code the page asks for it");
   await page.click("#dlgNo"); await idle();
   ok(at() === "home" && (await page.textContent("#wfMsg")).includes("ไม่ได้ใส่รหัส"), "cancelled: says so, the device is left alone");
-  await page.click("#wfDetail button:has-text('ออก iLauncher')"); await page.waitForSelector("#dlg:not([hidden])");
+  await page.click("#wfDetail button:has-text('🚪 ออก')"); await page.waitForSelector("#dlg:not([hidden])");
   await page.fill("#dlgInput", "765432"); await page.click("#dlgOk"); await idle();
   ok(at() === "out" && (await page.textContent("#wfMsg")).includes("✓ ออกจาก iLauncher แล้ว") && !(await page.textContent("#log")).includes("765432"), "wireless: out of iLauncher, the result is on the page and the code is not in the log");
   ok(await today() === "765432" && await page.getAttribute("#dlgInput", "type") === "text" && await page.inputValue("#dlgInput") === "", "the code is kept for today only, the box is empty again");
@@ -1265,6 +1265,60 @@ await page.evaluate(() => { const set = (v) => { Object.defineProperty(document,
   set(true); window.__devs(Array.from({ length: 12 }, (_, i) => mk(i))); setTimeout(() => set(false), 1200); });
 ok(await page.waitForFunction(() => window.__done && window.__done.size === 12, null, { timeout: 20000 }).then(() => page.evaluate(() => window.__most <= 4), () => false), "12 devices due at the same moment: all asked, never more than 4 at once (" + await page.evaluate(() => window.__most) + ")");
 await page.evaluate(() => window.__devs(null)); ok(/# หน้าเว็บถูกพับ[^]*# กลับมาเปิดหน้าเว็บ · พับไป 1 วิ/.test(await page.evaluate(() => window.__logFile())), "the log file says when the page was in the background");
+
+console.log("Wireless: deleting on a device that refuses it inside iLauncher (AREA12, 24 Dec)");
+{
+  const il = join(ROOT, "il-TESTSERIAL001"), at = () => readFileSync(il, "utf8").trim(), S = "imagePath/success", F = "imagePath/fail";
+  const fill = () => { for (let i = 0; i < 5; i++) { put(join(SD, S, `w${i}.jpg`), 10); put(join(SD, F, `w${i}.jpg`), 10); } }, none = (d) => /^(0|missing)$/.test(count(d));
+  const mark = (t) => page.waitForFunction((t) => (document.querySelector("#wfDetail .wfil") || { textContent: "" }).textContent.includes(t), t, { timeout: 5000 }).then(() => true, () => false), way = () => page.$eval("#wfDetail .wfsel.wide", (e) => e.value);
+  const btn = (t) => page.click(`#wfDetail button:has-text('${t}')`), ask = async () => { await page.waitForSelector("#dlg:not([hidden])"); const t = await page.textContent("#dlgText"); await page.click("#dlgOk"); return t; }, del = async (t) => { await btn(t); return ask(); };
+  const help = () => page.textContent("#help"), logT = () => page.textContent("#log"), clear = async (t) => { await page.evaluate(() => { document.getElementById("help").hidden = true; }); for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes(t)) errors.splice(i, 1); };
+  // inside, the company's rule refuses every photo; outside they go
+  stub("rm", `case "$(cat "${il}" 2>/dev/null)" in home|box|menu|apps) for a; do case "$a" in */success/*|*/fail/*) echo "rm: $a: Operation not permitted" >&2; no=1;; esac; done;; esac; [ -n "$no" ] && exit 1; [ -f "${join(ROOT, "rm-slow")}" ] && sleep 4; exec /bin/rm "$@"`);
+  // as its own part of the page test: the device first goes from the cable to wireless, as the section above does it
+  if (!(await page.evaluate(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed))) {
+    await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true, quick: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
+      const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.TESTSERIAL001 = { ...r.TESTSERIAL001, wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r));
+      document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
+    await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }); await page.waitForTimeout(3000);
+  }
+  writeFileSync(il, "out"); await page.evaluate(() => { window.__wdevs.TESTSERIAL001.info.il = ["com.android.app.ilauncher"]; localStorage.removeItem("k3s-tool:ilPw"); [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click(); });
+  await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); await page.waitForSelector("#wfDetail .wfsel.wide");
+  ok(!(await page.$("#wfDetail .wfil")) && await way() === "", "a device that never refused: no mark, plain deleting is chosen");
+  await btn("↩ กลับเข้า"); await ask(); await idle();
+  ok(await mark("ต้องออก iLauncher ก่อนลบ") && await way() === "out", "inside: the frame in the head of the card says that it has to leave first, and that way is chosen");
+  if (process.env.SHOT) {      // the card on its own, sharp
+    const cdp = await page.context().newCDPSession(page);
+    await page.evaluate(() => { const x = window.__wdevs.TESTSERIAL001.info.storage; Object.assign(x, { success: [1245, 312000], trash: [86, 41000], fail: [3, 900] }); });
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1500, deviceScaleFactor: 2, mobile: false }); await page.waitForTimeout(900);
+    await page.evaluate(() => { const p = document.querySelector("#wfDetail"); p.style.maxHeight = "none"; p.scrollTop = 0; p.querySelector("h3 span").textContent = "AREA12"; }); await page.locator("#wfDetail").screenshot({ path: process.env.SHOT + "-card.png" });
+    await cdp.send("Emulation.clearDeviceMetricsOverride"); await page.waitForTimeout(500);
+  }
+  await page.selectOption("#wfDetail .wfsel.wide", ""); fill(); await del("ลบรูปที่ส่งแล้ว"); await idle(); await page.waitForTimeout(700);
+  ok(count(S) === "5" && at() === "home" && (await help()).includes("ออก iLauncher ก่อนลบ") && await way() === "", "the plain way is refused and says what to choose; the choice stays"); await clear("DEL_DENIED");
+  // one press: the question, today's code (asked once), out, delete, back in
+  await page.selectOption("#wfDetail .wfsel.wide", "out"); const q1 = await del("ลบรูปที่ส่งแล้ว");
+  await page.waitForSelector("#dlgInput", { state: "visible" }); await page.fill("#dlgInput", "765432"); await page.click("#dlgOk"); await idle();
+  ok(q1.includes("ออก iLauncher → ลบ → กลับเข้า") && none(S) && count(F) === "5" && at() === "home" && !(await page.isVisible("#help")), "out, delete, back in: only what was asked for is gone");
+  ok(/กลับเข้า iLauncher แล้ว[\s\S]*ลบ 5 ไฟล์[\s\S]*ออกจาก iLauncher แล้ว · เริ่มลบ/.test(await logT()) && !(await logT()).includes("765432"), "in this order (newest line first), the code is not in the log");
+  ok(await mark("ต้องออก iLauncher ก่อนลบ"), "back inside: marked again");
+  // Stop in the middle: the deleting ends, the way back does not
+  fill(); writeFileSync(join(ROOT, "rm-slow"), ""); const begun = () => page.evaluate(() => document.getElementById("log").textContent.split("· เริ่มลบ").length), n0 = await begun(); await del("ลบทั้งหมด"); for (let i = 0; i < 300 && await begun() === n0; i++) await page.waitForTimeout(100); await page.waitForTimeout(600);
+  await page.evaluate(() => document.querySelector(".busy-stop").click()); await idle(); rmSync(join(ROOT, "rm-slow"));
+  ok(at() === "home" && (await logT()).includes("หยุดลบทั้งหมด"), "stopped while deleting: it goes back into iLauncher all the same");
+  // the way out fails: nothing is deleted
+  fill(); writeFileSync(join(ROOT, "il-stuck"), ""); await del("ลบทั้งหมด"); await idle(); rmSync(join(ROOT, "il-stuck"));
+  ok(count(S) === "5" && count(F) === "5" && (await help()).includes("จึงยังไม่ได้ลบ"), "cannot get out: nothing is deleted, and it says why"); await clear("จึงยังไม่ได้ลบ");
+  // the way back fails: said clearly, not hidden behind "done"
+  writeFileSync(il, "home"); writeFileSync(join(ROOT, "il-noback"), ""); await del("ลบทั้งหมด"); await idle(); rmSync(join(ROOT, "il-noback"));
+  ok(at() === "out" && none(S) && none(F) && (await page.textContent("#wfMsg")).includes("ยังไม่กลับเข้า iLauncher") && (await help()).includes("ลบเสร็จแล้ว แต่ยังไม่กลับเข้า iLauncher"), "cannot go back in: says so on the page and in the box"); await clear("ยังไม่กลับเข้า iLauncher");
+  ok(await mark("ออก iLauncher อยู่"), "and the frame turns green: outside right now, deletes as it is");
+  // outside: the four buttons delete as always and leave the device where it is
+  ok(await way() === "" && await page.$eval("#wfDetail .wfsel.wide option[value=out]", (o) => o.disabled), "nothing to leave: only the plain way can be chosen");
+  fill(); put(join(SD, "DCIM", ".trashed-1-a.jpg"), 10); const q2 = await del("ลบ fail"); await idle(); ok(!q2.includes("กลับเข้า iLauncher") && none(F) && count(S) === "5" && trashCount() === "1", "fail only");
+  await del("ล้างถังขยะ"); await idle(); ok(trashCount() === "0" && count(S) === "5", "trash only"); await del("ลบรูปที่ส่งแล้ว"); await idle(); ok(none(S) && at() === "out", "sent photos only, and it stays outside");
+  execFileSync("/bin/rm", ["-f", join(BIN, "rm")]); for (const f of [il, il + ".n", il + ".pw"]) rmSync(f, { force: true });
+}
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));
 await page.screenshot({ path: join(ROOT, "page.png"), fullPage: true });

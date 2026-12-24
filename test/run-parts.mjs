@@ -8,7 +8,7 @@ const cutAt = last.search(/^ok\(errors\.length === 0/m), tail = last.slice(cutAt
 const at = (t) => { const i = secs.findIndex((s) => s.startsWith('console.log("' + t)); if (i < 0) throw new Error("no section: " + t); return i; };
 const SETUP = ["first visit", "connect + counts", "delete all on a fresh device", "second device + group"];
 // first section of part 2, 3, ... and what it needs from earlier sections besides SETUP
-const CUTS = [["wallpaper to the group"], ["Wi-Fi\")"], ["repair: apps", "screen off: wake", "Flash Kit check", "apps", "field lock", "settings", "Wi-Fi\")"], ["mobile width", "Flash Kit check"], ["Wireless: a 95W"]];
+const CUTS = [["wallpaper to the group"], ["Wi-Fi\")"], ["repair: apps", "screen off: wake", "Flash Kit check", "apps", "field lock", "settings", "Wi-Fi\")"], ["mobile width", "Flash Kit check"], ["Wireless: a 95W"], ["Wireless: deleting on"]];
 const from = CUTS.map((c) => at(c[0]));
 const parts = [0, ...from].map((a, i) => {
   const own = secs.map((_, k) => k).slice(a, from[i] ?? secs.length), need = i ? [...SETUP, ...CUTS[i - 1].slice(1)].map(at) : [];
@@ -22,6 +22,7 @@ const run = (list, i) => new Promise((done) => {
   const p = spawn(process.execPath, [f], { env: process.env }); p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d));
   p.on("close", (code) => { unlinkSync(f); console.log(`\n=== page test, part ${i + 1} of ${parts.length} (${Math.round((Date.now() - t0) / 1000)} s)\n${out}`); done(code); });
 });
-const codes = await Promise.all(parts.map(run));
+const one = +process.env.PART;      // PART=3: only that part, while working on it
+const codes = await Promise.all(parts.map((p, i) => (one && one !== i + 1 ? 0 : run(p, i))));
 console.log(codes.every((c) => c === 0) ? "page test: all parts passed" : "page test: FAILED in part " + codes.map((c, i) => c === 0 ? 0 : i + 1).filter(Boolean).join(", "));
 process.exit(codes.every((c) => c === 0) ? 0 : 1);

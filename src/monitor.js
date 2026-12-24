@@ -66,20 +66,46 @@ const WARN = { low: "🪫 แบตต่ำ", hot: "🌡 ร้อน", full: "
 const pill = (d) => mute(d, nowT()) ? X.el("span", { class: "mpill y", text: "เจอแต่ไม่ตอบ" }) : X.el("span", { class: "mpill " + ST[d.st][1], text: d.st === "flap" && !d.up ? "เพิ่งหลุด" : ST[d.st][0] });
 
 /* ---------- the bar on top of the pages ---------- */
+// Kept on this computer only: barMin = the bars made small, barSeen = what was closed with ✕ (one word per drop, so a device that drops afterwards shows up again)
+const boots = [];        // devices that had been off and were read again: { s, why, at }, newest first
+/** app.js read from the device why it was off: said on top of every page until it is closed */
+export function sayOff(s, why, at) {
+  const i = boots.findIndex((x) => x.s === s); if (i >= 0) boots.splice(i, 1);
+  boots.unshift({ s, why, at }); boots.length = Math.min(boots.length, 20); if (X) bars();
+}
+/** the main computer has it on its list of devices that are gone */
+export const isGone = (s) => { const d = data && data.devs.find((x) => x.s === s); return !!d && !d.up; };
 function bars() {
-  const el = X.el, out = [];
+  const el = X.el, out = [], pills = [], min = X.st.load("barMin", []), seen = new Set(X.st.load("barSeen", []));
+  const small = (k, on) => () => { X.st.save("barMin", on ? [...min, k] : min.filter((x) => x !== k)); bars(); };
+  const closed = (keys) => () => { X.st.save("barSeen", [...seen, ...keys].slice(-400)); bars(); };
+  /** k = which bar, c = colour, list = with the button to the list of lost devices */
+  const bar = (k, c, head, text, close, list) => {
+    if (min.includes(k)) return pills.push(() => el("button", { class: "mbp " + c, title: "กดเพื่อกางกลับ", onclick: small(k, false) }, el("i"), head + " ▾"));
+    out.push(() => el("div", { class: "malert " + c }, el("i"), el("b", { text: head }), el("span", { text }), el("div", { class: "mbx" },
+      list ? el("button", { text: "ดูรายชื่อ ›", onclick: () => { ui.filt = "lost"; X.openPane(); } }) : "",
+      el("button", { class: "mn", text: "▴ ย่อ", title: "ย่อเป็นป้ายเล็ก", onclick: small(k, true) }), el("button", { class: "x", text: "✕", title: "ปิด · มีเรื่องใหม่จะขึ้นอีก", "aria-label": "ปิดแถบนี้", onclick: close }))));
+  };
+  if (boots.length) {
+    const when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? hm(t) + " น." : X.fmtTime(t)), nm = (x) => X.st.nameOf(x.s) || x.s.slice(-6), n = boots.length;
+    bar("boot", "c", n > 1 ? `${n} เครื่องดับแล้วเปิดใหม่` : `${nm(boots[0])} ดับครั้งล่าสุด: ${boots[0].why}`,
+      n > 1 ? boots.slice(0, 4).map((x) => `${nm(x)}: ${x.why} (${when(x.at)})`).join(" · ") + (n > 4 ? ` · อีก ${n - 4} เครื่อง (ดูใน Log)` : "") : "เปิดกลับมา " + when(boots[0].at),
+      () => { boots.length = 0; bars(); });
+  }
   if (data && data.at) {
     const lost = data.devs.filter((d) => d.st === "lost" && !X.linked(d.s))   /* connected to this very page: not gone */
      .sort((a, b) => b.t - a.t);
-    const go = (f) => () => { ui.filt = f; X.openPane(); };
     const names = (l) => l.slice(0, 4).map((d) => (nameOf(d) === d.m ? full(d) : nameOf(d)) + " " + dur(nowT() - d.t)).join(" · ") + (l.length > 4 ? ` · อีก ${l.length - 4} เครื่อง` : "");
     const need = lost.filter((d) => d.e === "ref" || d.e === "key"), rest = lost.filter((d) => !need.includes(d)), was = data.silent ? data.devs.filter((d) => !d.up).sort((a, b) => b.t - a.t) : [];
-    if (data.silent) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "ตัวกลางเงียบมา " + dur(data.quiet) }), el("span", { text: "เลยยังไม่รู้สถานะเครื่อง · ไปดูที่คอมตัวกลาง" + (was.length ? ` · ก่อนเงียบมี ${was.length} เครื่องหลุดอยู่: ` + names(was) : "") }), was.length ? el("button", { text: "ดูรายชื่อ ›", onclick: go("lost") }) : ""));
-    else for (const [l, t] of [[need, "ต้องเสียบสายเชื่อมใหม่"], [rest, "หลุดไป ยังไม่กลับมา"]]) if (l.length) out.push(() => el("div", { class: "malert r" }, el("i"), el("b", { text: `${l.length} เครื่อง${t}` }),
-      el("span", { text: names(l) }), el("button", { text: "ดูรายชื่อ ›", onclick: go("lost") })));
-    if (data.full) out.push(() => el("div", { class: "malert y" }, el("i"), el("b", { text: "วันนี้หยุดจดประวัติชั่วคราว" }), el("span", { text: "ข้อมูลเยอะเกินโควตาที่กันไว้ · สถานะยังอัปเดต · เริ่มจดใหม่ 07:00 น." })));
+    if (data.silent) { const k = "quiet:" + data.at; if (!seen.has(k)) bar("quiet", "y", "ตัวกลางเงียบมา " + dur(data.quiet), "เลยยังไม่รู้สถานะเครื่อง · ไปดูที่คอมตัวกลาง" + (was.length ? ` · ก่อนเงียบมี ${was.length} เครื่องหลุดอยู่: ` + names(was) : ""), closed([k]), was.length > 0); }
+    else for (const [k, l, t] of [["need", need, "ต้องเสียบสายเชื่อมใหม่"], ["rest", rest, "หลุดไป ยังไม่กลับมา"]]) {
+      const key = (d) => [k, d.s, d.t].join(":"), fresh = l.filter((d) => !seen.has(key(d))), old = l.length - fresh.length;
+      if (fresh.length) bar(k, "r", `${fresh.length} เครื่อง${t}`, names(fresh) + (old ? ` · ไม่นับ ${old} เครื่องที่กดปิดไปแล้ว` : ""), closed(fresh.map(key)), true);
+    }
+    const f = "full:" + new Date(nowT()).toDateString();
+    if (data.full && !seen.has(f)) bar("full", "y", "วันนี้หยุดจดประวัติชั่วคราว", "ข้อมูลเยอะเกินโควตาที่กันไว้ · สถานะยังอัปเดต · เริ่มจดใหม่ 07:00 น.", closed([f]));
   }
-  document.querySelectorAll(".monbar").forEach((b) => b.replaceChildren(...out.map((f) => f())));
+  document.querySelectorAll(".monbar").forEach((b) => b.replaceChildren(...(pills.length ? [el("div", { class: "mbps" }, ...pills.map((f) => f()))] : []), ...out.map((f) => f())));
 }
 
 /* ---------- the tab ---------- */

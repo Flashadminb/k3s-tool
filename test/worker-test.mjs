@@ -443,7 +443,7 @@ try {
     const res = await route.fetch(), j = await res.json(), set = (s, o) => Object.assign(j.devs.find((x) => x.s === s), o);
     j.devs = j.devs.slice(0, 24); j.silent = !!globalThis.__silent;
     j.devs.forEach((d) => { d.st = "ok"; d.up = 1; d.fl = 0; }); if (globalThis.__ip) j.devs.forEach((d, i) => { d.ip = "127.0.0.1:55" + (61 + i); });
-    set("M2", { st: "lost", up: 0, t: j.now - 47 * 60e3, b: 6, c: 0 }); if (globalThis.__need) set("M3", { e: "ref" }); set("M3", { st: "lost", up: 0, t: j.now - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 }); set("BULK5", { fl: 2, c: 1, t: j.now - 60e3 }); set("BULK6", { fl: 2, c: 0, t: j.now - 21 * 60e3 });
+    const T = globalThis.__t0 || j.now; set("M2", { st: "lost", up: 0, t: T - 47 * 60e3, b: 6, c: 0 }); if (globalThis.__need) set("M3", { e: "ref" }); set("M3", { st: "lost", up: 0, t: T - 12 * 60e3, a: "AA:00:00:00:00:60", b: 81 }); set("BULK1", { st: "flap", fl: 4 }); if (globalThis.__more) set("BULK4", { st: "lost", up: 0, t: T - 9 * 60e3, b: 70 }); set("BULK5", { fl: 2, c: 1, t: j.now - 60e3 }); set("BULK6", { fl: 2, c: 0, t: j.now - 21 * 60e3 });
     await route.fulfill({ response: res, json: j }).catch((e) => { if (!/already handled/.test(e.message)) throw e; });      // the answer came while the page was already being left
   });
   await page.click("#modeSw button[data-mode=trk]");
@@ -463,6 +463,18 @@ try {
   const split = await page.textContent("#trkApp .monbar");
   ok(bars.every(Boolean) && split.includes("1 เครื่องต้องเสียบสายเชื่อมใหม่") && split.includes("1 เครื่องหลุดไป"), "every page shows who dropped, and who needs the cable again " + JSON.stringify(bars));
   globalThis.__need = false; await page.click("#modeSw button[data-mode=wifi]"); await page.click("#modeSw button[data-mode=trk]"); await page.waitForTimeout(500);
+  { // each bar can be made small or closed; a closed one covers the devices it named, not the ones that drop afterwards
+    const again = async () => { await page.click("#modeSw button[data-mode=wifi]"); await page.click("#modeSw button[data-mode=trk]"); await page.waitForTimeout(500); }, red = () => page.$$eval("#trkApp .malert.r", (l) => l.map((x) => x.textContent)), pills = () => page.$$eval("#trkApp .mbp", (l) => l.map((x) => x.textContent));
+    globalThis.__need = true; globalThis.__t0 = Date.now();      /* the time of a drop does not move */ await again(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-bars.png" });
+    await page.click("#trkApp .malert.r:has-text('ต้องเสียบสาย') .mn"); let r = await red(), p = await pills();
+    ok(r.length === 1 && p.length === 1 && p[0].includes("1 เครื่องต้องเสียบสายเชื่อมใหม่"), "made small: a label with the number, the other bar stays " + JSON.stringify([r, p]));
+    await page.click("#trkApp .malert.r .x"); r = await red(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-bars-small.png" }); await page.reload(); await page.waitForSelector("#modeSw"); await page.click("#modeSw button[data-mode=trk]"); await page.waitForSelector("#trkApp .mbp.r", { timeout: 10000 });
+    ok(!r.length && !(await red()).length && (await pills()).length === 1, "closed and small are remembered on this computer after a reload");
+    globalThis.__more = true; await again(); r = await red();
+    ok(r.length === 1 && r[0].includes("1 เครื่องหลุดไป") && r[0].includes("ไม่นับ 1 เครื่องที่กดปิดไปแล้ว"), "another device drops: the bar is back with that one only " + JSON.stringify(r));
+    globalThis.__more = false; globalThis.__need = false; globalThis.__t0 = 0; await page.click("#trkApp .mbp.r"); await page.evaluate(() => localStorage.removeItem("k3s-tool:barSeen")); await again();
+    ok((await red()).join().includes("2 เครื่องหลุดไป") && !(await pills()).length, "opened again from the label");
+  }
   await page.click("#trkApp .malert.r button");
   await page.waitForSelector("#monTb tr", { timeout: 10000 });
   let mt = await page.textContent("#monTb");

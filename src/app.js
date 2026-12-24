@@ -1914,11 +1914,14 @@ async function loadInfo(d) {
   renderRegistry();
 }
 
-/** a device that was off since this computer last read it: say why, once per start */
+/** a device that was off since this computer last read it, or one that was missing and now has the cable in: say why it was off, in the log
+ *  and on top of the page (once per connection; the first look at a device that has been on for long says nothing) */
 function sayBoot(d) {
-  const i = d.info, all = st.load("bootAt", {}), was = all[d.serial]; if (!i.boot || !i.bootAt || Math.abs((was || 0) - i.bootAt) < 120000) return;
-  st.save("bootAt", { ...all, [d.serial]: Math.round(i.bootAt) });
-  if (was || i.uptime < 3600) log(`${label(d)}: ${bootLine(i)}`);
+  const i = d.info, all = st.load("bootAt", {}), was = all[d.serial]; if (!i.boot || !i.bootAt) return;
+  const fresh = Math.abs((was || 0) - i.bootAt) >= 120000, back = d.via !== "wifi" && !d.bootSaid && (mon.isGone(d.serial) || wifi.shut.has(d.serial) || wifi.lost.has(d.serial));
+  if (fresh) st.save("bootAt", { ...all, [d.serial]: Math.round(i.bootAt) });
+  if (!(fresh && (was || i.uptime < 3600)) && !back) return;
+  d.bootSaid = true; log(`${label(d)}: ${bootLine(i)}`); mon.sayOff(d.serial, bootText(i.boot), i.bootAt);
 }
 const bootLine = (i) => `ดับครั้งล่าสุด: ${bootText(i.boot)} · เปิดกลับมา ${fmtTime(i.bootAt)}`;
 

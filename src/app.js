@@ -4837,8 +4837,8 @@ function wifiDraw(force) {
   $("wfSetup").hidden = !wifi.setupOpen;
   // an old bridge: one that lets go too early (every computer), or one that tells the server about changes only once a minute (the main computer)
   $("wfUpd").hidden = !(wifi.up && wifi.direct && (!wifi.calm || !wifi.quick));
-  $("wfUpdT").textContent = !wifi.calm ? "ตัวกลางบนคอมนี้เป็นรุ่นเก่า ตัดสายเร็วเกินไป ทำให้เครื่องติดๆ ดับๆ ลงใหม่ 1 ครั้ง" : "คอมหลักมีตัวกลางรุ่นใหม่ · ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดตัวติดตั้งใหม่ที่ ตั้งค่า › ตัวกลาง แล้วเปิดไฟล์ 1 ครั้ง";
-  $("wfUpdB").hidden = wifi.calm;
+  $("wfUpdT").textContent = !wifi.calm ? "ตัวกลางบนคอมนี้เป็นรุ่นเก่า ตัดสายเร็วเกินไป ทำให้เครื่องติดๆ ดับๆ ลงใหม่ 1 ครั้ง" : "มีตัวกลางรุ่นใหม่สำหรับคอมหลัก · ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดแล้วเปิดไฟล์ 1 ครั้ง (ยังเป็นคอมหลักเหมือนเดิม)";
+  $("wfUpdB").textContent = wifi.calm ? "⬇ โหลดตัวอัปเดต" : "⬇ คอมทั่วไป (สั่งงานอย่างเดียว)";
   $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
   wifiGate();
   $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";

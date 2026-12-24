@@ -1235,6 +1235,7 @@ await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); wi
   const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.TESTSERIAL001 = { ...r.TESTSERIAL001, wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r));
   document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
 await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }).catch(() => {}); await page.waitForTimeout(3000);
+ok(await page.isVisible("#wfUpdB") && (await page.textContent("#wfUpd")).includes("ยังเป็นคอมหลักเหมือนเดิม"), "the main computer with last version's bridge: offered the update, by the installer that keeps it the main computer");
 await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click());
 const row95 = (t) => page.waitForFunction((t) => [...document.querySelectorAll("#wfTb tr")].some((x) => x.textContent.includes("TESTSERIAL001") && x.textContent.includes(t)), t, { timeout: 6000 }).then(() => true, () => false);
 // a 95W serves one computer at a time: with the main computer at work it is let go when idle, stays on the page, and any command calls it again

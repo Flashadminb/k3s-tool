@@ -4613,6 +4613,8 @@ async function bridgeSync(give) {
   if (auth.me.role !== "local") await Promise.race([keysReady, sleep(8000)]);
   const h = await adb.bridgeHello(give);
   if (h) { st.save("bridgeSeen", true); if (h.app) st.save("bridgeApp", true); }
+  // this computer keeps the history with last version's bridge (it tells the server about changes only once a minute): said on the settings page, to the owner
+  if (h !== undefined) $("setUpd").hidden = !(h && h.mon && !h.quick);
   return h;
 }
 setInterval(() => { if (st.load("bridgeSeen", false) && auth.me.role !== "local" && !document.body.classList.contains("mode-wifi")) bridgeSync().catch(() => {}); }, 60000);
@@ -4790,7 +4792,7 @@ async function wifiLoad(autoConnect) {
   try {
     const h = await bridgeSync();
     // undefined = no answer in time: nothing has changed, and it is certainly no reason to call it the old bridge
-    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); wifi.calm = !!(h && h.calm && (!h.mon || h.w95)); wifi.quick = !!(h && (!h.mon || h.quick)); 
+    if (h !== undefined) { wifi.direct = !!h; wifi.fast = !!(h && h.fast); wifi.clear = !!(h && h.clear); wifi.calm = !!(h && h.calm && (!h.mon || h.w95));
       // this computer has had the new program: never go back to adb, which signs with this computer's own key and makes every device ask "Allow"
       wifi.up = wifi.direct || (!st.load("bridgeV2", false) && await adb.bridgeUp());
       if (wifi.direct) { st.save("bridgeV2", true); adbLeftover(); }
@@ -4908,10 +4910,8 @@ function wifiDraw(force) {
   pill.className = "wpill " + (wifi.up === null ? "wn" : wifi.up ? "ok" : "bd");
   pill.textContent = wifi.up === null ? "ตัวกลาง: กำลังตรวจ" : wifi.up ? "ตัวกลางเชื่อมแล้ว" : "ยังไม่เจอตัวกลาง";
   $("wfSetup").hidden = !wifi.setupOpen;
-  // an old bridge: one that lets go too early (every computer), or one that tells the server about changes only once a minute (the main computer)
-  $("wfUpd").hidden = !(wifi.up && wifi.direct && (!wifi.calm || !wifi.quick));
-  $("wfUpdT").textContent = !wifi.calm ? "ตัวกลางบนคอมนี้เป็นรุ่นเก่า ตัดสายเร็วเกินไป ทำให้เครื่องติดๆ ดับๆ ลงใหม่ 1 ครั้ง" : "มีตัวกลางรุ่นใหม่สำหรับคอมหลัก · ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดแล้วเปิดไฟล์ 1 ครั้ง (ยังเป็นคอมหลักเหมือนเดิม)";
-  $("wfUpdB").textContent = wifi.calm ? "⬇ โหลดตัวอัปเดต" : "⬇ คอมทั่วไป (สั่งงานอย่างเดียว)";
+  // an old bridge that lets go too early: every computer, and it gets in the way of the work here. A newer one for the main computer is only told on the settings page
+  $("wfUpd").hidden = !(wifi.up && wifi.direct && !wifi.calm);
   $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
   wifiGate();
   $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";
@@ -5314,7 +5314,7 @@ function setMode(m) {
   const br = document.querySelector(".brand > div");
   if (br) br.firstChild.textContent = m === "trk" ? "IDATA TRACKER" : m === "wifi" ? "IDATA ไร้สาย" : m === "wall" ? "ศูนย์สถานะ" : m === "set" ? "ตั้งค่า" : "IDATA TOOLS";
   if (m === "trk") { trkPaneShow(trkPane); trkLoad(true); }
-  if (m === "set") { mon.paneOpen(); renderUsers(); drawLiveSet(); }
+  if (m === "set") { mon.paneOpen(); renderUsers(); drawLiveSet(); if (st.load("bridgeSeen", false)) bridgeSync().catch(() => {}); }
   else if (m === "wall") wall.open(); else if (m !== "tools") mon.load();
   if (m === "wifi") { if (!wasWifi) wifi.auto = true; wifiLoad(true); }
   else if (m === "tools") wifiRelease();   // Wi-Fi stays connected while the Tracker is open; the cable comes back on the USB page

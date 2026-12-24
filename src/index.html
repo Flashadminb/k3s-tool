@@ -1475,7 +1475,7 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
       <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด</button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiAdd2" id="wfAddBtn" class="go">＋ เพิ่มเครื่อง</button><button data-act="logSave" title="โหลดไฟล์ Log 3 วันล่าสุดกับสถานะทุกเครื่อง ไว้ส่งให้ Claude">💾 บันทึก Log</button><button data-act="wifiSetup">⚙ ตัวกลาง</button>
     </div>
     <div class="wfadd" id="wfAdd" hidden></div>
-    <div class="wwarn" id="wfUpd" hidden><span id="wfUpdT"></span> <button data-act="wifiPc" id="wfUpdB" style="margin-left:8px">⬇ คอมทั่วไป (สั่งงานอย่างเดียว)</button></div>
+    <div class="wwarn" id="wfUpd" hidden>ตัวกลางบนคอมนี้เป็นรุ่นเก่า ตัดสายเร็วเกินไป ทำให้เครื่องติดๆ ดับๆ ลงใหม่ 1 ครั้ง <button data-act="wifiPc" style="margin-left:8px">⬇ คอมทั่วไป (สั่งงานอย่างเดียว)</button></div>
     <div class="wwarn" id="wfOldBridge" hidden>คอมนี้ใช้ตัวกลางรุ่นเก่า ยังต้องกด Allow แยกทุกคอม และหลุดเมื่อไปหน้าเสียบสาย <button data-act="wifiPc" style="margin-left:8px">⬇ คอมทั่วไป (สั่งงานอย่างเดียว)</button> <span id="wfOldMain" hidden><button data-act="wifiMain">⬇ คอมเก็บประวัติ (หลัก / สำรอง) ›</button></span></div>
     <div class="wfgate" id="wfGate" hidden></div>
     <div class="wfall" id="wfAll" hidden>
@@ -1546,7 +1546,7 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
     <div class="setg">
       <div><div class="tcard mcfg" id="monCfg"></div><div class="tcard mcfg" id="monTg"></div>
         <div class="tcard"><h3>🩺 ทำไมเครื่องหลุด</h3><div class="mrow"><button id="monDiagGo">ดูสรุป 7 วัน</button></div><div id="monDiag"></div></div></div>
-      <div><div class="tcard" id="monSetup"></div><div class="tcard" id="liveSet"></div><div class="tcard" id="monApps"></div></div>
+      <div><div class="tcard" id="setUpd" hidden><h3>🔄 ตัวกลางของคอมนี้มีรุ่นใหม่</h3><div class="tnote">อัปเดตที่คอมหลักแล้ว ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดแล้วเปิดไฟล์ 1 ครั้งที่คอมนี้ (เป็นคอมหลักหรือสำรองเหมือนเดิม) · คอมอื่นไม่ต้องทำ</div><div class="mrow"><button data-act="wifiPc">⬇ โหลดตัวอัปเดต</button></div></div><div class="tcard" id="monSetup"></div><div class="tcard" id="liveSet"></div><div class="tcard" id="monApps"></div></div>
     </div>
     <div class="panel">
     <div class="card owner-only" id="usersCard">

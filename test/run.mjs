@@ -1111,9 +1111,8 @@ ok(true, "'where are they' reads the access point of the connected devices");
   const n0 = opened(); await give(dock); await page.waitForSelector("#dlg:not([hidden])");
   ok(await page.$eval("#dlgList .wallpv", (i) => i.decode().then(() => i.naturalWidth + "x" + i.naturalHeight)) === "1080x1920" && (await page.textContent("#dlgText")).includes("ผ่าน Wi-Fi"), "shows the picture before it is sent, made smaller for the Wi-Fi");
   if (process.env.SHOT) {      // sharp, for the owner
-    const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }); await page.waitForTimeout(600);
-    await page.screenshot({ path: process.env.SHOT + "-wall.png" }); await page.evaluate(() => { document.getElementById("dlg").style.visibility = "hidden"; }); await page.locator("#wfDock").screenshot({ path: process.env.SHOT + "-walldock.png" });
-    await page.evaluate(() => { document.getElementById("dlg").style.visibility = ""; }); await cdp.send("Emulation.clearDeviceMetricsOverride"); await page.waitForTimeout(300);
+    const cdp = await page.context().newCDPSession(page), snap = async (sel, f) => { const b = await page.locator(sel).boundingBox(); writeFileSync(process.env.SHOT + f, Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...b, scale: 2 } })).data, "base64")); };
+    await snap(".dlgbox", "-wall.png"); await page.evaluate(() => { document.getElementById("dlg").style.visibility = "hidden"; }); await snap("#wfDock", "-walldock.png"); await page.evaluate(() => { document.getElementById("dlg").style.visibility = ""; });
   }
   await page.click("#dlgNo"); await idle(); ok(opened() === n0 && !(await page.$("#dlgList img")), "cancelled: nothing is sent");
   await give(dock); await accept();

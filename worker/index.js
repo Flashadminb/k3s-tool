@@ -119,7 +119,7 @@ const TRK_INTERVAL = 180;              // seconds between heartbeats the app is 
 const TRK_HIST_DAYS = 14;              // history kept this long
 let schemaReady = null;
 // columns added after the first release: put on an existing table once (ALTER fails if the column is already there)
-const ADDED = { users: ["live INTEGER"], devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT", "wifi_addr TEXT", "wifi_at INTEGER", "wifi_since INTEGER", "usb_at INTEGER"], trk: ["near TEXT", "live_until INTEGER"] };
+const ADDED = { users: ["live INTEGER"], live_log: ["cam TEXT"], devices: ["wifi_mac TEXT", "wifi_mac_used TEXT", "mac_seen_at INTEGER", "mac_hist TEXT", "wifi_addr TEXT", "wifi_at INTEGER", "wifi_since INTEGER", "usb_at INTEGER"], trk: ["near TEXT", "live_until INTEGER"] };
 async function addColumns(env) {
   for (const [t, cols] of Object.entries(ADDED)) {
     const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results || []).map((r) => r.name));
@@ -530,6 +530,14 @@ async function api(req, env, url, s, body, ctx) {
       env.DB.prepare("INSERT INTO live_log(id,at,user_id,who,serial,name) VALUES(?,?,?,?,?,?)").bind(id, t, s.user_id, display(s), serial, clip(body.name))]);
     return json({ id });
   }
+  // the device's camera through that window: the owner only, written on the same line before it opens
+  if (p === "/api/live/cam" && m === "POST") {
+    if (!owner) return bad("เปิดกล้องได้เฉพาะเจ้าของ", 403);
+    const k = body.cam === "front" ? "front" : body.cam === "back" ? "back" : ""; if (!k) return bad("ข้อมูลไม่ถูกต้อง");
+    if (await limited(env, "cam:" + s.user_id, 60, 3600)) return bad("เปิดกล้องบ่อยเกินไป รอสักครู่", 429);
+    const r = await exec(env, "UPDATE live_log SET cam=CASE WHEN cam IS NULL THEN ? WHEN instr(cam,?)>0 THEN cam ELSE cam||','||? END WHERE id=? AND user_id=? AND end_at IS NULL", k, k, k, String(body.id || "").slice(0, 40), s.user_id);
+    return r.meta && r.meta.changes ? json({ ok: true }) : bad("จอสดนี้ปิดไปแล้ว เปิดใหม่ก่อน", 409);
+  }
   if (p === "/api/live/end" && m === "POST") {
     await exec(env, "UPDATE live_log SET end_at=? WHERE id=? AND user_id=? AND end_at IS NULL", now(), String(body.id || "").slice(0, 40), s.user_id);
     return json({ ok: true });
@@ -567,7 +575,7 @@ async function api(req, env, url, s, body, ctx) {
     wrongPassword: () => wrongPassword(env, req, me, "verify"), may: async () => verified(s) || (await useTicket(env, s, req.headers.get("x-idt-ticket"))), log: (detail) => logEv(env, req, { user: me, type: "action", detail }) });
   if (p === "/api/live" && m === "GET") {
     const us = await many(env, "SELECT id, username, first_name, nickname, live FROM users WHERE role<>'owner' ORDER BY created_at");
-    return json({ users: us.map((u) => ({ id: u.id, name: display(u), live: !!u.live })), log: await many(env, "SELECT at, end_at, who, serial, name FROM live_log WHERE at>=? ORDER BY at DESC LIMIT 100", now() - LIVE_KEEP) });
+    return json({ users: us.map((u) => ({ id: u.id, name: display(u), live: !!u.live })), log: await many(env, "SELECT at, end_at, who, serial, name, cam FROM live_log WHERE at>=? ORDER BY at DESC LIMIT 100", now() - LIVE_KEEP) });
   }
   if (p === "/api/live/allow" && m === "POST") {
     const u = await target(body.id);

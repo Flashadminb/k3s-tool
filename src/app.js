@@ -6463,7 +6463,7 @@ async function keyMigration() {
 
 window.addEventListener("DOMContentLoaded", async () => {
   authorMark();
-  initLive({ el, auth, st, log, q, download, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
+  initLive({ el, auth, st, log, q, download, signal: signalDevice, screen: readScreen, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
     restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
   initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));

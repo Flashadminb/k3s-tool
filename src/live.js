@@ -1,13 +1,16 @@
 // Live screen (docs/ideas/live-screen): one window for the cable and the wireless page. A screenshot loop; click = tap,
 // drag = swipe. The pictures go from the device to this computer only. With the login server, the owner says who may open
 // it and sees who opened which device and for how long (never a picture).
+import { CAM_MS, SIDE, openCam, closeCam, keepCam, lookCams, hasCam } from "./cam.js";
 let X = null;            // helpers handed over by app.js
 const live = { dev: null, on: false, url: null, down: null, used: 0, log: "", bytes: null, starting: false };
+const cam = { c: null, side: "", until: 0, busy: "", say: "", bad: false, has: null };      // the device's camera (cam.js)
 export const IDLE_MS = 3 * 60000;
 const TMP = "/data/local/tmp/k3s-shot.png", $ = (id) => document.getElementById(id);
 export const initLive = (deps) => { X = deps; };
 export const liveOn = () => live.on;
 export const mayLive = () => X.auth.me.role === "local" || !!X.auth.me.live;
+const mayCam = () => X.auth.me.role === "admin";      // the owner only, and only where it is written down
 
 export async function capture(d) {
   const r = await d.sh(`screencap -p ${TMP}`);
@@ -27,6 +30,7 @@ body.live-on #dlg,body.live-on #vfy,body.live-on #busy{z-index:80}
 .lvt{position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid #0aa7c4;background:rgba(34,230,255,.3);pointer-events:none;z-index:71;animation:lvt .6s forwards}@keyframes lvt{to{opacity:0;transform:scale(1.7)}}
 .lvs{display:flex;flex-direction:column;gap:12px;font-size:15px}.lvs .mu{color:#8aa3c2}.lvb{border:1px solid rgba(34,230,255,.28);border-radius:14px;padding:11px 13px}.lvb>b{display:block;margin-bottom:8px}.lvg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lvr{display:flex;gap:8px;flex-wrap:wrap}
 .lvr input{flex:1;min-width:120px;background:#08142a;border:1px solid rgba(34,230,255,.3);border-radius:10px;color:#e8f4ff;padding:9px 12px;font-size:15px}.lvn{border-color:#ffcf5a;color:#ffe3a0}.lvw button.end{margin-top:auto;border-color:#ff2bd6;color:#ff7be4;padding:12px;font-size:16px}
+.lvc[hidden],.lvc button[hidden]{display:none}.lvc .mu{margin-top:8px;font-size:14px}.lvc .bad{color:#ffcf5a}.lvc.on{border-color:#ff5a5a}.lvc.on .mu{color:#ffb3b3}.lvw button:disabled{opacity:.45;cursor:default}
 @media(max-width:760px){.lvw{grid-template-columns:1fr}#liveCard #screenImg{max-height:60vh}}`;
 
 function build() {
@@ -57,8 +61,10 @@ function build() {
     el("div", { class: "lvp" }, img),
     el("div", { class: "lvs" }, el("div", { class: "mu", text: "คลิกที่ภาพ = แตะ · ลากเมาส์ = ปัด · ภาพเปลี่ยนเป็นช่วงๆ ไม่ลื่นเหมือนวิดีโอ" }),
       el("div", { class: "lvb" }, el("b", { text: "ปุ่มของเครื่อง" }), el("div", { class: "lvg" }, key("◀ ย้อนกลับ", 4), key("● หน้าหลัก", 3), key("■ แอปล่าสุด", 187), key("💡 ปลุกจอ", 224), key("🔉 เบาลง", 25), key("🔊 ดังขึ้น", 24))),
+      el("div", { class: "lvb lvc", id: "liveCam" }, el("b", { text: "📷 กล้อง · ใช้หาเครื่อง" }), el("div", { class: "lvr" }, ...["back", "front"].map((k) => el("button", { "data-cam": k, onclick: () => camGo(k) })),
+        el("button", { id: "liveCamKeep", text: "▶ ใช้ต่ออีก 1 นาที", onclick: camKeep }), el("button", { id: "liveCamOff", text: "■ ปิดกล้อง", onclick: () => { used(); camOff("ปิดกล้องแล้ว"); } })), el("div", { class: "mu", id: "liveCamNote", role: "status" })),
       el("div", { class: "lvb" }, el("b", { text: "พิมพ์เข้าเครื่อง" }), el("div", { class: "lvr" }, txt, el("button", { id: "liveSend", text: "ส่ง", onclick: type }), key("⏎ Enter", 66))),
-      el("div", { class: "lvb" }, el("b", { text: "เครื่องมือ" }), el("div", { class: "lvr" }, el("button", { id: "liveSave", text: "📷 เก็บภาพนี้", onclick: () => { used(); if (live.bytes) X.download(new Blob([live.bytes], { type: "image/png" }), `screen-${live.dev.serial.slice(-6)}-${Date.now()}.png`); } }),
+      el("div", { class: "lvb" }, el("b", { text: "เครื่องมือ" }), el("div", { class: "lvr" }, el("button", { id: "liveSave", text: "📷 เก็บภาพนี้", onclick: () => { used(); if (live.bytes && !cam.c && !cam.busy) X.download(new Blob([live.bytes], { type: "image/png" }), `screen-${live.dev.serial.slice(-6)}-${Date.now()}.png`); } }),
         el("button", { id: "liveFlash", text: "🔄 รีสตาร์ตแอป Flash", onclick: () => { used(); X.restartFlash(live.dev); } }))),
       el("div", { class: "lvb lvn", id: "liveNote", role: "status" }), el("button", { class: "end", id: "liveEnd", text: "ปิดจอสด", onclick: () => stopLive() })))));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && live.on && !["dlg", "vfy"].some((i) => $(i) && !$(i).hidden)) stopLive(); });
@@ -77,9 +83,47 @@ function tick() {
   if (!live.on) return;
   const left = IDLE_MS - (Date.now() - live.used);
   if (left <= 0) return stopLive("ปิดจอสดให้เอง: ไม่มีใครกดอะไร 3 นาที");
+  if (cam.c && Date.now() >= cam.until) camOff("ปิดกล้องให้แล้ว: ครบ 1 นาที"); else camDraw();
   const n = $("liveNote"), base = left < 31000 ? `⏱ จะปิดเองใน ${Math.ceil(left / 1000)} วินาที · กดอะไรก็ได้เพื่อใช้ต่อ` : "⏱ ไม่มีใครกดอะไร 3 นาที จะปิดเอง";
   const t = (live.msg && Date.now() - live.msgAt < 6000 ? "⚠️ " + live.msg + "\n" : "") + base + (/95W/i.test(live.dev.info.model || "") && live.dev.via === "wifi" ? "\n95W: ระหว่างนี้คอมอื่นใช้เครื่องนี้ไม่ได้" : "");
   if (n.textContent !== t) { n.style.whiteSpace = "pre-line"; n.textContent = t; }
+}
+/* ---------- the device's camera ---------- */
+function camDraw() {
+  const box = $("liveCam"); box.hidden = !mayCam(); if (box.hidden) return;
+  const left = Math.max(0, Math.ceil((cam.until - Date.now()) / 1000)), none = (k) => !!cam.has && hasCam(cam.has, k) === false;
+  box.classList.toggle("on", !!cam.c);
+  for (const b of box.querySelectorAll("[data-cam]")) {
+    const k = b.dataset.cam, t = none(k) ? "ไม่มี" + SIDE[k] : (cam.busy === k ? "กำลังเปิด ..." : (k === "back" ? "📷 " : "🤳 ") + SIDE[k]); if (b.textContent !== t) b.textContent = t;
+    b.disabled = none(k) || !!cam.busy || (!!cam.c && cam.side === k);
+  }
+  $("liveCamKeep").hidden = $("liveCamOff").hidden = !cam.c || !!cam.busy; $("liveSave").disabled = !!cam.c || !!cam.busy; $("liveSave").title = $("liveSave").disabled ? "ระหว่างเปิดกล้อง เก็บภาพไม่ได้" : "";
+  const n = $("liveCamNote"), rule = "เครื่องจะสั่นและขึ้นข้อความทุกครั้ง · จดว่าใครเปิด\nไม่เก็บภาพ · ปิดเองใน 1 นาที";
+  const t = cam.busy ? "กำลังบอกคนที่เครื่อง แล้วเปิด" + SIDE[cam.busy] : cam.c ? `● ${cam.side ? SIDE[cam.side] : "กล้อง"}เปิดอยู่ · ปิดเองใน ${left} วินาที${cam.say ? "\n" + cam.say : ""}` : (cam.say ? cam.say + "\n" : "") + rule;
+  n.classList.toggle("bad", cam.bad && !cam.c); if (n.textContent !== t) { n.style.whiteSpace = "pre-line"; n.textContent = t; }
+}
+async function camGo(side) {
+  const d = live.dev, run = live.run; if (!d || cam.busy || !mayCam()) return;
+  const alive = () => live.on && live.dev === d && live.run === run && !d.closed, old = cam.c;
+  used(); Object.assign(cam, { busy: side, say: "", bad: false, until: Infinity }); camDraw();
+  try {
+    await X.auth.apiPost("/api/live/cam", { id: live.log, cam: side });      // written down first: no record, no camera
+    if (!alive()) return;
+    const r = await openCam(d, side, { alive, signal: X.signal, screen: X.screen });
+    if (r && alive()) Object.assign(cam, { c: r.c, side: r.side, say: r.say, until: Date.now() + CAM_MS });
+  } catch (e) { if (alive()) { if (old) closeCam(d, old).catch(() => {}); Object.assign(cam, { c: null, side: "", say: "เปิดกล้องไม่ได้: " + (e.message || e), bad: true }); } }
+  if (alive()) { cam.busy = ""; used(); live.bytes = null; camDraw(); }
+}
+async function camKeep() {
+  const d = live.dev, c = cam.c; if (!d || !c) return; used();
+  const ok = await keepCam(d, c).catch(() => false); if (cam.c !== c) return;
+  if (ok) cam.until = Date.now() + CAM_MS; else Object.assign(cam, { c: null, side: "", say: "กล้องปิดไปแล้ว กดเปิดใหม่ได้", bad: true });
+  camDraw();
+}
+function camOff(why) {
+  const d = live.dev, c = cam.c; if (!d || !c) return;
+  Object.assign(cam, { c: null, side: "", say: why, bad: false }); live.bytes = null; camDraw();
+  closeCam(d, c).catch(() => { if (live.dev === d) { cam.say = "สั่งปิดกล้องไม่ถึงเครื่อง เครื่องจะปิดเองใน 1 นาที"; cam.bad = true; camDraw(); } });
 }
 function endLog(leaving) {
   const id = live.log; live.log = "";
@@ -97,12 +141,13 @@ export async function startLive(d) {
     if (X.auth.me.role !== "local") id = (await X.auth.apiPost("/api/live/start", { serial: d.serial, name: X.st.nameOf(d.serial) || d.info.model || "" })).id;
   } catch (e) { X.say("เปิดจอสดไม่ได้: " + e.message, true); return false; } finally { live.starting = false; }
   build();
-  Object.assign(live, { dev: d, on: true, log: id, bytes: null, down: null, msg: "", w: 0, h: 0 }); used();
+  Object.assign(live, { dev: d, on: true, log: id, bytes: null, down: null, msg: "", w: 0, h: 0 }); Object.assign(cam, { c: null, side: "", until: 0, busy: "", say: "", bad: false, has: null }); used();
   if (d.closed) { stopLive("เครื่องหลุดไปแล้ว เปิดจอสดไม่ได้"); return false; }
   $("liveName").textContent = X.st.nameOf(d.serial) || d.info.model || "เครื่อง";
   $("liveInfo").textContent = [d.info.model, d.serial.slice(-6), d.info.battery && d.info.battery.level !== "" ? "🔋" + d.info.battery.level + "%" : "", d.via === "wifi" ? "ไร้สาย" : "เสียบสาย"].filter(Boolean).join(" · ");
   $("screenImg").removeAttribute("src"); $("liveCard").hidden = false; document.body.classList.add("live-on"); tick();
   loop(d);
+  if (mayCam()) { const run = live.run; lookCams(d, true).then((r) => { if (live.on && live.run === run) { cam.has = r; camDraw(); } }).catch(() => {}); }
   return true;
 }
 async function loop(d) {
@@ -127,6 +172,8 @@ async function loop(d) {
 }
 export function stopLive(why) {
   if (!live.on) return;
+  const d = live.dev, c = cam.c;
+  if (c) { cam.c = null; if (!d.closed) closeCam(d, c).catch(() => {}); else if (why) why += " · กล้องจะปิดเองใน 1 นาที"; }
   live.on = false; live.dev = null; live.bytes = null; live.down = null;
   $("liveCard").hidden = true; $("screenImg").removeAttribute("src"); $("liveText").value = ""; document.body.classList.remove("live-on");
   if (live.url) { URL.revokeObjectURL(live.url); live.url = null; }
@@ -147,6 +194,6 @@ export async function drawLiveSet() {
       try { await X.auth.apiPost("/api/live/allow", { id: u.id, on }); X.log(`${on ? "เปิด" : "ปิด"}จอสดให้ ${u.name} แล้ว${on ? " · ให้รีเฟรชเว็บ 1 ครั้ง ปุ่มถึงจะขึ้น" : ""}`); } catch (x) { e.target.checked = !on; X.log("บันทึกไม่ได้: " + x.message); }
       e.target.disabled = false;
     } }), el("span", { text: u.name }))) : [el("div", { class: "tnote", text: "ยังไม่มีสมาชิกคนอื่น" })]),
-    el("h3", { style: "margin-top:18px", text: "🕒 ใครเปิดดูเครื่องไหน" }), el("div", { class: "tnote", text: "เก็บ 30 วัน · ไม่เก็บภาพหน้าจอ" }),
-    el("div", { id: "liveLog", style: "max-height:300px;overflow:auto" }, ...(j.log.length ? j.log.map((r) => el("div", { class: "lvm" }, el("span", { text: `${r.who} → ${r.name || "เครื่อง"} · ${r.serial.slice(-6)}` }), el("small", { style: "margin-left:auto", text: when(r.at) + " · " + lasted(r) }))) : [el("div", { class: "tnote", text: "ยังไม่มีใครเปิด" })])));
+    el("h3", { style: "margin-top:18px", text: "🕒 ใครเปิดดูเครื่องไหน" }), el("div", { class: "tnote", text: "เก็บ 30 วัน · ไม่เก็บภาพหน้าจอ · 📷 = เปิดกล้องของเครื่อง (เจ้าของเท่านั้น)" }),
+    el("div", { id: "liveLog", style: "max-height:300px;overflow:auto" }, ...(j.log.length ? j.log.map((r) => el("div", { class: "lvm" }, el("span", { text: `${r.who} → ${r.name || "เครื่อง"} · ${r.serial.slice(-6)}${r.cam ? " · 📷 " + r.cam.split(",").map((k) => SIDE[k] || k).join(" + ") : ""}` }), el("small", { style: "margin-left:auto", text: when(r.at) + " · " + lasted(r) }))) : [el("div", { class: "tnote", text: "ยังไม่มีใครเปิด" })])));
 }

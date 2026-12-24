@@ -253,6 +253,10 @@ try {
     await post("/api/live/allow", { id: nid, on: true }, owner);
     const a = await st(nokC), b = await st(owner); await post("/api/live/end", { id: b.j.id }, nokC); await post("/api/live/end", { id: a.j.id }, nokC);
     const l = (await who()).log; ok((await req("/api/me", { cookie: nokC })).j.live === true && l.length === 2 && l.filter((x) => x.end_at).length === 1, "allowed by the owner: opened and closed are written down, nobody ends another's");
+    { const cam = (id, k, c) => post("/api/live/cam", { id, cam: k }, c), m = await st(nokC), o = await st(owner), no = await cam(m.j.id, "back", nokC), a1 = await cam(o.j.id, "back", owner), a2 = await cam(o.j.id, "front", owner), a3 = await cam(o.j.id, "front", owner), odd = await cam(o.j.id, "x", owner), theirs = await cam(m.j.id, "back", owner);
+      await post("/api/live/end", { id: o.j.id }, owner); const late = await cam(o.j.id, "back", owner), l2 = (await who()).log;
+      ok(no.status === 403 && a1.status === 200 && a2.status === 200 && a3.status === 200 && odd.status === 400 && theirs.status === 409 && late.status === 409, "camera: the owner only, on the owner's own open window");
+      ok(l2.filter((x) => x.cam).length === 1 && l2.find((x) => x.cam).cam === "back,front", "which cameras were opened is written in the same line"); }
     await post("/api/live/allow", { id: nid, on: false }, owner); ok((await st(nokC)).status === 403, "taken back: refused at once");
   }
   // live follow: normally 3 minutes; while someone watches the device it is told 15 s

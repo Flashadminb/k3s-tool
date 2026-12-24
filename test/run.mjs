@@ -903,6 +903,11 @@ ok((await page.evaluate(() => window.__paired)).join(" ") === "10.0.0.9:40000 12
 await click("wifiViewAll");
 await page.waitForSelector("#wfTb tr");
 const allTxt = await page.textContent("#wfTb");
+const views = () => page.evaluate(() => ["wfAll", "wfStage"].map((i) => document.getElementById(i).getBoundingClientRect().height > 0).join());
+ok(await views() === "true,false", "all-devices view: only the list, the map is not under it");
+await click("wifiViewLive"); ok(await views() === "false,true" && (await page.$$("#wfList .wfdev")).length >= 2 && await page.isVisible("#wfFind"), "back to the map: only the map, with its cards and search box");
+await click("wifiViewAll"); await page.waitForSelector("#wfTb tr");
+if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-list.png", fullPage: true });
 ok(allTxt.includes("Wi-Fi ต่ออยู่") && allTxt.includes("10.0.0.5:5555") && allTxt.includes("Wi-Fi หลุด (offline)"), "all-devices view: connected Wi-Fi devices and the offline one are listed with status");
 // really gone: the page connects a device it still finds again every 6 s, which could beat the checks below
 await page.evaluate(() => { window.__wifi[1].state = "offline"; window.__wdevs.WIFISERIAL002.close(); });

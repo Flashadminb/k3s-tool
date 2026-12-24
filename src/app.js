@@ -3273,6 +3273,22 @@ async function ilauncherEnter(d) {
 const ilWords = (ns) => [...new Set(ns.filter((n) => !/EditText/.test(n.cls) && !n.pass).map((n) => (n.text || n.desc).slice(0, 40)).filter((t) => t && !/^[\d\s*•.]{3,}$/.test(t)))].slice(0, 14).join(" · ");
 /** What was shown or found by trying is kept per iLauncher app and screen size: the two iLauncher apps on the K3S leave in different ways */
 const ilKey = (pkg, size) => (pkg && pkg !== "com.idata.ilauncher" ? pkg + "|" : "") + size;
+/** One iLauncher app can look different from one build to the next (owner 2026-12-25: what was shown on one K3S misses on another kind), so several
+ *  ways are kept: the entry itself is the newest one (all that a page from before this reads), the others are in its "more" */
+const IL_WAYS = 5;
+const ilWays = (key) => { const t = st.load("ilTeach", {})[key]; return t ? [t, ...(t.more || [])].map(({ more, ...w }) => w) : []; };
+const ilNear = (a, b) => (a.name && a.name === b.name) || Math.hypot(a.x - b.x, a.y - b.y) < 40;
+const ilPath = (a = [], b = []) => a.length === b.length && a.every((p, i) => ilNear(p, b[i]));
+/** shown again for the same kind: takes the place of the old one */
+const ilSame = (a, b) => (!a.ver || !b.ver || a.ver === b.ver) && (a.open && b.open ? ilNear(a.open, b.open) : !a.open && !b.open && ilPath(a.menu, b.menu)) && ilPath(a.after, b.after);
+/** The ways for this device, best first: the one that worked on it last, then those shown on the same version, then the rest; one that opened the
+ *  box here but did not lead out goes last. Which one worked is kept on this computer only ("ilWay": serial -> id, "!" in front = did not lead out) */
+const ilOrder = (d, key, ver) => {
+  const last = st.load("ilWay", {})[d.serial] || "", rank = (w) => (w.id && last === w.id ? 0 : w.id && last === "!" + w.id ? 9 : w.ver && w.ver === ver ? 1 : w.ver ? 3 : 2);
+  return ilWays(key).map((w, i) => [rank(w), i, w]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+};
+const ilWorked = (d, w, yes) => { if (w && w.id) st.save("ilWay", { ...st.load("ilWay", {}), [d.serial]: (yes ? "" : "!") + w.id }); };
+const ilVer = async (d, pkg) => (pkg ? ((await d.sh(`dumpsys package ${q(pkg)} 2>/dev/null | grep -m1 versionName`)).out.split("=")[1] || "").trim().slice(0, 40) : "");
 const ilPkgOf = (s) => (IL.test(s.home) ? s.home : IL.test(s.top) ? s.top : s.pkgs[0] || "");
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {
@@ -3348,8 +3364,8 @@ async function ilMenuPress(d, nodes, screen, path, exit, W, H, say) {
  */
 async function teachIl(d) {
   const say = (t) => log(`${label(d)}: สอนจุดแตะ · ${t}`);
-  const first = await ilState(d), pkg = ilPkgOf(first);
-  say("ก่อนเริ่ม: " + ilLine(first));
+  const first = await ilState(d), pkg = ilPkgOf(first), ver = await ilVer(d, pkg);
+  say(`ก่อนเริ่ม: ${ilLine(first)} · iLauncher รุ่น ${ver || "-"}`);
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
   const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
   const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
@@ -3432,9 +3448,12 @@ async function teachIl(d) {
   // only the count: the taps while the box was open may be the on-screen keyboard (the code), never logged
   say(`จับได้ ${taps.length} แตะ`);
   if (!boxSeen) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วเว็บยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอ · ลองสอนใหม่");
-  const keep = (t, how) => {
-    st.save("ilTeach", { ...st.load("ilTeach", {}), [ilKey(pkg, W + "x" + H)]: t });
-    say(`จำแล้ว (${pkg || "iLauncher"} จอ ${W}x${H}) · ${how} · Confirm: ${t.ok ? t.ok.x + "," + t.ok.y + (t.ok.name ? " " + t.ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
+  const keep = async (t, how) => {
+    await Promise.race([auth.pull("ilTeach").catch(() => {}), sleep(4000)]);      // another kind may have been shown on another computer meanwhile
+    const key = ilKey(pkg, W + "x" + H), w = { ...t, id: Date.now().toString(36), ...(ver ? { ver } : {}) }, more = ilWays(key).filter((o) => !ilSame(o, w)).slice(0, IL_WAYS - 1);
+    st.save("ilTeach", { ...st.load("ilTeach", {}), [key]: { ...w, ...(more.length ? { more } : {}) } });
+    ilWorked(d, w, true); t.kinds = more.length + 1;
+    say(`จำแล้ว (${pkg || "iLauncher"} รุ่น ${ver || "-"} จอ ${W}x${H} · จำไว้ทั้งหมด ${t.kinds} แบบ) · ${how} · Confirm: ${t.ok ? t.ok.x + "," + t.ok.y + (t.ok.name ? " " + t.ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
     return t;
   };
   const waits = (l, t0) => l.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? l[i - 1].t : t0 ?? p.t - 2))).toFixed(1) }));
@@ -3501,36 +3520,52 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   // the taps belong on iLauncher's own home screen, never on the app that happens to be open
   if (IL.test(state.home) && state.top && !IL.test(state.top)) { say(`บนจอเป็น ${state.top} · กด Home กลับหน้าหลักก่อน`); await d.sh("input keyevent 3"); await sleep(1500); }
   let nodes = await screen();
-  if (!has(nodes)) {
-    const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-    const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    const key = ilKey(pkg, W + "x" + H), { open: taught, menu } = st.load("ilTeach", {})[key] || {};
-    if (!taught && (menu || ilMenu(nodes) || (pkg && pkg !== "com.idata.ilauncher"))) {
-      nodes = await ilMenuPress(d, nodes, screen, menu || [], exit, W, H, say);
-      state.viaExit = exit && has(nodes);
-      if (!has(nodes) && exit && ilOutside(await ilState(d), state)) { state.viaExit = true; return ""; }      // left without asking for the code
-      if (!has(nodes) && menu) throw new Error("เปิดเมนู Exit ของ iLauncher ไม่ได้ · กด 👆 สอนวิธีออก ใหม่อีกครั้ง");
+  const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop(), W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854, key = ilKey(pkg, W + "x" + H);
+  const ver = await ilVer(d, pkg), ways = ilOrder(d, key, ver);
+  state.way = ways[0];
+  // the spot, count and pace the person showed: only that many taps, so none lands after the box opens (a tap outside the box closes it).
+  // Returns "" when the box is there, else why it is not
+  const tapWay = async (taught) => {
+    const onIcon = nodes.find((n) => n.w > 0 && n.w < W * 0.6 && (n.click || (nodeKey(n) && !/\d{1,2}:\d{2}|20\d\d/.test(nodeKey(n)))) && Math.abs(n.x - taught.x) <= n.w / 2 && Math.abs(n.y - taught.y) <= n.h / 2);
+    if (onIcon) return `จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${nodeKey(onIcon)}" ไม่จิ้มกันเปิดแอปผิด`;
+    const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
+    say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
+    for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
+      await quickTaps(d, taught.x, taught.y, n, gap);
+      await sleep(1000);
+      nodes = await screen();
+      say(`แตะ ${n} ครั้ง · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
+      if (has(nodes)) return "";
+      // a single slow tap on the clock opens Date & time: go back to the home screen and try the next count
+      if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { say("เปิดหน้า Date & time · กดกลับ"); await d.sh("input keyevent 4"); await sleep(800); }
+      await sleep(2500);
     }
-    if (has(nodes)) say("หน้าใส่รหัสขึ้นแล้ว");
-    else if (taught) {
-      // the spot, count and pace the person showed ("สอนจุดแตะ"): only that many taps, so none lands after the box
-      // opens (a tap outside the box closes it)
-      const onIcon = nodes.find((n) => n.w > 0 && n.w < W * 0.6 && (n.click || (nodeKey(n) && !/\d{1,2}:\d{2}|20\d\d/.test(nodeKey(n)))) && Math.abs(n.x - taught.x) <= n.w / 2 && Math.abs(n.y - taught.y) <= n.h / 2);
-      if (onIcon) throw new Error(`จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${nodeKey(onIcon)}" · ไม่จิ้มกันเปิดแอปผิด · กด สอนจุดแตะ ใหม่`);
-      const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
-      say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
-      for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
-        await quickTaps(d, taught.x, taught.y, n, gap);
-        await sleep(1000);
+    return "แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น";
+  };
+  /** the menu "Setting · Exit"; true = left without asking for the code */
+  const menuWay = async (path) => {
+    nodes = await ilMenuPress(d, nodes, screen, path, exit, W, H, say);
+    state.viaExit = exit && has(nodes);
+    return !has(nodes) && exit && ilOutside(await ilState(d), state) && (state.viaExit = true);
+  };
+  if (!has(nodes)) {
+    let why = "";
+    for (const [i, w] of ways.entries()) {
+      if (i) {      // back to iLauncher's own home screen before the next way
+        if (IL.test(state.home)) { await d.sh("input keyevent 3"); await sleep(1500); }
         nodes = await screen();
-        say(`แตะ ${n} ครั้ง · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
-        if (has(nodes)) break;
-        // a single slow tap on the clock opens Date & time: go back to the home screen and try the next count
-        if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { say("เปิดหน้า Date & time · กดกลับ"); await d.sh("input keyevent 4"); await sleep(800); }
-        await sleep(2500);
       }
-      if (!has(nodes)) throw new Error("แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น · กด สอนจุดแตะ ใหม่อีกครั้ง");
-    } else {
+      if (ways.length > 1) say(`ใช้วิธีที่สอนไว้ แบบที่ ${i + 1}/${ways.length} (สอนกับรุ่น ${w.ver || "?"} · เครื่องนี้รุ่น ${ver || "?"})`);
+      state.way = w;
+      if (w.open) why = await tapWay(w.open);
+      else { if (await menuWay(w.menu || [])) return ""; why = has(nodes) ? "" : "เปิดเมนู Exit ของ iLauncher ไม่ได้"; }
+      if (!why) break;
+      say(why);
+    }
+    if (why) throw new Error(`${why} · เครื่องนี้น่าจะเป็น iLauncher อีกแบบ (รุ่น ${ver || "?"}) · กด 👆 สอนวิธีออก 1 ครั้ง เว็บจำแยกให้ ไม่ทับแบบเดิม`);
+    if (!ways.length && (ilMenu(nodes) || (pkg && pkg !== "com.idata.ilauncher")) && (await menuWay([]))) return "";
+    if (has(nodes)) say("หน้าใส่รหัสขึ้นแล้ว");
+    else {
       // IN FD 07 video (2026-12-18): taps on the clock line (240,180 on 480x800) opened the box, but the next taps
       // closed it again (a tap outside the box closes it). So tap an exact count, check, and go one higher; the count
       // that works is kept for next time. Other spots tried that day opened nothing.
@@ -3561,8 +3596,7 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   // the keyboard pushes the box up: find Confirm again where it is now (the old spot may be Cancel or outside)
   nodes = await screen();
   if (!has(nodes)) throw new Error("หน้าใส่รหัสปิดไปเองระหว่างพิมพ์ · ลองใหม่อีกครั้ง");
-  const sz2 = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-  const okT = sz2 && (st.load("ilTeach", {})[ilKey(pkg, sz2[1] + "x" + sz2[2])] || {}).ok;
+  const okT = state.way && state.way.ok;
   const ok = btn(nodes, /^(confirm|ยืนยัน|ok|ตกลง)$/i) || (okT && { ...okT, text: "Confirm (จุดที่สอน)" });
   say(ok ? `พิมพ์รหัสแล้ว กด ${ok.text} ที่ ${ok.x},${ok.y}` : "พิมพ์รหัสแล้ว ไม่เจอปุ่ม Confirm จึงกด Enter · บนจอ: " + (ilWords(nodes) || "-"));
   await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
@@ -3588,13 +3622,13 @@ async function ilAfterTaps(d, after) {
 const ilTeachRun = (ask) => run("สอนจุดแตะ iLauncher", async () => {
   const d = targets()[0];
   if (!d) return false;
-  if (ask && !(await confirmBox(`สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. ทำให้กล่องรหัสขึ้น แบบที่ทำทุกวัน\n2. พิมพ์รหัส กด Confirm (สลับแป้นเป็นตัวเลขได้ ไม่มีผล)\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่ใช้ iLauncher ตัวนี้`))) return false;
+  if (ask && !(await confirmBox(`สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. ทำให้กล่องรหัสขึ้น แบบที่ทำทุกวัน\n2. พิมพ์รหัส กด Confirm (สลับแป้นเป็นตัวเลขได้ ไม่มีผล)\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่เป็นแบบเดียวกัน\nK3S ที่ iLauncher คนละแบบ สอนแยกได้ ไม่ทับแบบเดิม`))) return false;
   setStatus(d, { title: "สอนจุดแตะ: ทำที่เครื่องเอง", big: "👆" });
   try {
     const t = await teachIl(d);
     setStatus(d, { title: "จำจุดแตะแล้ว", big: "✓", done: true });
     $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: `✓ จำแล้ว · ${t.open ? `เปิดกล่อง ${t.open.n} ครั้ง` : "เปิดเมนู แล้วกด Exit"} · หลัง Confirm ${t.after.length} จุด` })));
-    wfShow(`${label(d)} ✓ จำวิธีออกแล้ว · ครั้งหน้ากด 🚪 ออก iLauncher ได้เลย`);
+    wfShow(`${label(d)} ✓ จำวิธีออกแล้ว${t.kinds > 1 ? ` (จำไว้ ${t.kinds} แบบ เว็บเลือกให้เอง)` : ""} · ครั้งหน้ากด 🚪 ออก iLauncher ได้เลย`);
   } catch (e) {
     if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
     setStatus(d, { title: "สอนไม่สำเร็จ", err: true, done: true });
@@ -3635,16 +3669,16 @@ async function ilOne(d, pass, doExit, opened = () => {}, was = null) {
   log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
   opened();
   if (!doExit) return "in";
-  const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-  const after = ((sz && st.load("ilTeach", {})[ilKey(ilPkgOf(before), sz[1] + "x" + sz[2])]) || {}).after || [];
+  const after = (before.way || {}).after || [];
   try {
     // the iLauncher with Exit in its menu is left as soon as the code is right; the other one has an Exit button after the code
     if (!before.viaExit) await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d));
     else if (after.length && !ilOutside(await ilState(d), before)) await ilAfterTaps(d, after);
-    return await ilLeft(d, before);
+    const how = await ilLeft(d, before);
+    ilWorked(d, before.way, true); return how;
   }
   // never leave the advanced settings open on a device nobody is standing at
-  catch (e) { if (!/UNPLUGGED|STOPPED/.test(e.message)) await d.sh("input keyevent 3").catch(() => {}); throw e; }
+  catch (e) { if (!/UNPLUGGED|STOPPED/.test(e.message)) { ilWorked(d, before.way, false); await d.sh("input keyevent 3").catch(() => {}); } throw e; }
 }
 const ilGo = (exit) => run(exit ? "ออกจาก iLauncher" : "เข้าตั้งค่าขั้นสูง iLauncher", async () => {
   const ts = targets(), fails = [], rows = [];      // the devices are read before the first wait

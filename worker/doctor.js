@@ -102,6 +102,8 @@ function wordsFor(A, e) {
   if (e instanceof A.APIConnectionTimeoutError) return WORDS.slow;
   if (e instanceof A.APIConnectionError) return WORDS.net;
   if (e.type === "billing_error" || e.status === 402 || /credit balance/i.test(e.message || "")) return WORDS.credit;
+  if (e.status === 400 && /usage limit|spend(ing)? limit/i.test(e.message || "")) return "ถึงเพดานเงินที่ตั้งไว้ในบัญชี Claude API แล้ว · ปรับที่ platform.claude.com › Spend limits หรือรอเดือนหน้า";
+  if (e.status === 400 && /workspace/i.test(e.message || "")) return "กุญแจนี้เป็นแบบ Organization ใช้กับเว็บนี้ไม่ได้ · สร้างใหม่โดยเลือก Scope เป็น workspace แล้วใส่แทนใน Cloudflare";
   if (e instanceof A.AuthenticationError || e instanceof A.PermissionDeniedError) return WORDS.key;
   if (e instanceof A.RateLimitError || e.status >= 500) return WORDS.busy;
   if (e.status === 413) return WORDS.big;

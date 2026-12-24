@@ -138,7 +138,7 @@ async function loadAll(env) {
   const m = new Map(((await env.DB.prepare("SELECT k, v FROM mon_state").all()).results || []).map((r) => [r.k, r.v]));
   const base = parse(m.get("base"), {});
   const jobs = [...m].filter(([k]) => k.startsWith("job:")).map(([k, v]) => ({ s: k.slice(4), ...parse(v, {}) }));
-  return { jobs, tg: parse(m.get("tg"), {}), main: parse(m.get("main"), ""), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
+  return { jobs, tg: parse(m.get("tg"), {}), tgh: parse(m.get("tgh"), {}), main: parse(m.get("main"), ""), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
 }
 const put = (env, k, v) => env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, JSON.stringify(v));
 /** the comparison runs inside the database: 150 long lists are too much for the Worker's 10 ms */
@@ -264,12 +264,12 @@ export async function monReport(req, env, body, json, now = Date.now()) {
 export async function monApi(env, url, m, body, who, json, bad, logAct, now = Date.now()) {
   const p = url.pathname;
   if (p === "/api/mon" && m === "GET") {
-    const { st, cfg, base, jobs, tg } = await loadAll(env);
+    const { st, cfg, base, jobs, tg, tgh } = await loadAll(env);
     const quiet = st.at ? now - st.at : 0, silent = !st.at || quiet > cfg.silent * MIN;
     return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
       store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
-      ...(who.owner ? { tg: tgView(env, tg) } : {}), jobs: jobs.filter((j) => now - j.at < JOB_MS),
+      ...(who.owner ? { tg: tgView(env, tg, tgh) } : {}), jobs: jobs.filter((j) => now - j.at < JOB_MS),
       devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null, e: d.up ? "" : d.e || "",
         at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS }))
         .concat((st.miss || []).filter((x) => !st.d[x.s]).map((x) => ({ s: x.s, nm: x.n, m: x.m, st: silent ? "unk" : now - x.t > cfg.lost * MIN ? "lost" : "flap", up: 0, t: x.t, e: x.e, b: null, c: null, h: null, f: null, u: null, n: 0, ip: "", a: null, r: null, g: null, at: 0, fl: 0, w: [], od: [], cap: false }))) });

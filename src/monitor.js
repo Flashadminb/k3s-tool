@@ -271,7 +271,7 @@ function drawCfg() {
     }, "บันทึกค่าเตือนแล้ว") })));
 }
 /* ---------- Telegram alerts (worker/telegram.js) ---------- */
-const TGK = [["back", "🟢 กลับมาแล้ว"], ["app", "🆕 แอปนอกรายการ"], ["low", "🪫 แบตต่ำ"], ["hot", "🌡 เครื่องร้อน"], ["full", "💾 พื้นที่ใกล้เต็ม"]];
+const TGK = [["back", "🟢 กลับมาแล้ว"], ["app", "🆕 แอปนอกรายการ"], ["low", "🪫 แบตต่ำ"], ["hot", "🌡 เครื่องร้อน"], ["full", "💾 พื้นที่ใกล้เต็ม"], ["ask", "💬 ตอบคำถามในกลุ่ม"]];
 const tgText = (t) => t.err ? "⚠️ " + t.err : t.on ? "เปิด · " + t.chat : t.chat ? "ปิดอยู่" : "ยังไม่ได้ตั้ง";
 let tgFound = null;
 function drawTg() {
@@ -285,6 +285,7 @@ function drawTg() {
     t.chat ? null : el("div", { class: "tnote", text: "เชิญบอทเข้ากลุ่มก่อน แล้วกดหากลุ่ม" }),
     ...(t.chat ? TGK.map(([id, n]) => el("label", {}, n, el("input", { type: "checkbox", "data-tk": id, ...(t.k[id] ? { checked: "" } : {}), onchange: () => post("", { on: t.on, k: k() }, "บันทึก Telegram แล้ว") }))) : []),
     t.chat ? el("div", { class: "tnote", text: "เครื่องต่อไม่ได้และตัวกลางเงียบ แจ้งเสมอ · คนในกลุ่มเห็นชื่อและที่อยู่เครื่อง เชิญเฉพาะทีม" }) : null,
+    t.ask ? el("div", { class: "tnote", id: "monTgAsk", text: t.ask === "ok" ? `💬 ถามบอท @${t.bot} ได้แล้ว: พิมพ์ / ในกลุ่มแล้วเลือก (all ทั้งหมด · lost ที่หลุด · find ชื่อเครื่อง)` : t.ask === "wait" ? "💬 กำลังเปิดให้ถามบอท ไม่เกิน 1 นาที" : "⚠️ ยังถามบอทไม่ได้: " + t.ask + " · จะลองใหม่เองใน 10 นาที" }) : null,
     tgFound ? el("div", { class: "mrow", id: "monTgL" }, ...(tgFound.l.length ? tgFound.l.map((c) => el("button", { text: "ใช้กลุ่ม " + c.title, onclick: () => { tgFound = null; post("/chat", { id: c.id }, "ตั้งกลุ่ม Telegram แล้ว"); } })) : [el("span", { class: "tnote", text: "ยังไม่เจอกลุ่ม · ดูว่ามีบอท @" + tgFound.bot + " อยู่ในกลุ่มแล้ว จากนั้นพิมพ์ในกลุ่มว่า /start@" + tgFound.bot + " แล้วกดหากลุ่มอีกครั้ง" })])) : null,
     el("div", { class: "mrow" }, el("button", { id: "monTgFind", text: t.chat ? "เปลี่ยนกลุ่ม" : "หากลุ่ม", onclick: find }),
       t.chat ? el("button", { id: "monTgOn", text: t.on ? "ปิดแจ้งเตือน" : "เปิดแจ้งเตือน", onclick: () => post("", { on: !t.on, k: k() }, t.on ? "ปิด Telegram แล้ว" : "เปิด Telegram แล้ว") }) : null,

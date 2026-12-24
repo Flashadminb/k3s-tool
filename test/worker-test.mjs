@@ -525,6 +525,11 @@ try {
   await page.click("#monTgFind"); await page.click("#monTgL button:has-text('ทีมฮับ')");
   await page.waitForSelector("#monTgOn:has-text('ปิดแจ้งเตือน')", { timeout: 10000 });
   ok(tgSent.length === 1 && tgSent[0].chat_id === -77 && tgSent[0].text.includes("เริ่มแจ้งเตือน") && (await page.textContent("#monTgS")).includes("เปิด · ทีมฮับ"), "Telegram group set up from the page");
+  { // the way in for Telegram: open without a login, but only with the word made from the token
+    const word = require0("node:crypto").createHash("sha256").update("idata-hook:123456789:" + "A".repeat(35)).digest("hex"), ask = (h, text) => fetch(base + "/api/tg", { method: "POST", headers: { "content-type": "application/json", ...h }, body: JSON.stringify({ message: { message_id: 3, chat: { id: -77, type: "group" }, from: { id: 1 }, text } }) });
+    const n = tgSent.length, no = await ask({}, "/all"), yes = await ask({ "x-telegram-bot-api-secret-token": word }, "/all"), a = tgSent.at(-1), talk = await ask({ "x-telegram-bot-api-secret-token": word }, "ไปกินข้าวกัน");
+    ok(no.status === 403 && yes.status === 200 && talk.status === 200 && tgSent.length === n + 1 && a.text.includes("ทั้งหมด") && a.reply_markup.inline_keyboard[0].length === 3, "a question from the Telegram group is answered, one without the secret word is refused");
+    await page.waitForSelector("#monTgAsk", { timeout: 10000 }); ok((await page.textContent("#monTgAsk")).includes("ถามบอท @hub_bot ได้แล้ว"), "the settings page says how to ask the bot"); }
   await page.click('#monTg [data-tk="low"]');
   await page.waitForFunction(() => document.getElementById("log").textContent.includes("บันทึก Telegram แล้ว"), null, { timeout: 10000 });
   ok((await req("/api/mon", { cookie: owner2 })).j.tg.k.low === false && !(await req("/api/mon", { cookie: owner2 })).text.includes("AAAAAAAAAA") && !("tg" in (await req("/api/mon", { cookie: nokC })).j), "a kind switched off is saved; the token never leaves the server; members get nothing");
@@ -749,6 +754,7 @@ try {
     const err = async (status, type, message) => { aiNext.push({ status, body: { type: "error", error: { type, message } } }); const x = await ask({}); return x.j.error || ""; };
     ok((await err(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API.")).includes("เครดิต") && (await err(402, "billing_error", "x")).includes("เครดิต"), "no credit left: says that it must be topped up");
     ok((await err(401, "authentication_error", "invalid x-api-key")).includes("กุญแจ"), "a bad key is named");
+    ok((await err(400, "invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.")).includes("เพดานเงิน") && (await err(400, "invalid_request_error", "anthropic-workspace-id header is required")).includes("Scope"), "the account's own spend limit and a key of the wrong kind are named");
     aiNext.push({ status: 429, body: { type: "error", error: { type: "rate_limit_error", message: "x" } } }); ok(((await ask({})).j.error || "").includes("ไม่ว่าง"), "busy: try again later");
     aiNext.push(say([], {}, "refusal")); ok(((await ask({})).j.error || "").includes("ไม่ยอมตอบ"), "a refusal is not shown as an answer");
     aiNext.push(say([{ type: "text", text: '{"title":"ครึ่ง' }], {}, "max_tokens")); r = await ask({}); ok((r.j.error || "").includes("ไม่จบ") && !r.j.add, "an answer that was cut off is not used");

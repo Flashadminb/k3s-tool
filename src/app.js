@@ -59,7 +59,7 @@ const HELP = {
   LOCK_LOST: ["เครื่องนี้เคยล็อกออกงานไว้ แต่ตอนนี้ไม่ล็อกแล้ว", ["อาจถูกรีเซ็ตเครื่อง (Factory reset) หรือมีคนปลดล็อกจากคอมเครื่องอื่น", "ถามคนที่ใช้เครื่องล่าสุดว่าเกิดอะไรขึ้น", "ตั้งกลับให้ครบในคลิกเดียว: แท็บ เครื่อง > ตั้งเครื่องใหม่ทั้งหมด (Flash Kit, ตั้งค่า, Wi-Fi, ล็อก)"]],
   GOOGLE: ["ใส่บัญชี Google ไม่สำเร็จ", ["ดูหน้าจอเครื่อง: ถ้าค้างที่หน้าล็อกอิน ทำต่อเองที่เครื่องได้เลย", "เช็กว่าเครื่องต่อ Wi-Fi อยู่ และอีเมล/รหัสถูก", "ถ้าบัญชีเปิดยืนยัน 2 ขั้นตอน: กดยืนยันที่มือถือ hub แล้วลองใหม่", "เครื่องที่ไม่มีบริการ Google จะเปิดหน้าล็อกอินไม่ได้"]],
   UNLOCK_DENIED: ["เครื่องไม่ยอมให้ปลดล็อก", ["แอปที่ล็อกยังปิดอยู่ เว็บเก็บรายชื่อไว้ให้แล้ว กดปลดล็อกอีกครั้งได้", "ถ้ายังไม่ได้ เสียบสาย USB แล้วกดปลดล็อก", "ยังไม่ได้อีก กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (มีข้อความที่เครื่องตอบอยู่ในนั้น)"]],
-  DEL_DENIED: ["เครื่องไม่ยอมให้ลบไฟล์ · ยังไม่มีไฟล์ไหนถูกลบ", ["ไฟล์ไม่ได้เด้งกลับมา เครื่องปฏิเสธคำสั่งลบตั้งแต่ไฟล์แรก เว็บจึงหยุดให้ ไม่ต้องกดซ้ำ", "ลองกดลบกับเครื่องอื่น 1 เครื่อง เพื่อดูว่าเป็นเฉพาะเครื่องนี้หรือไม่", "กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (เว็บจดสาเหตุจากเครื่องไว้แล้ว)"]],
+  DEL_DENIED: ["เครื่องไม่ยอมให้ลบไฟล์ · ยังไม่มีไฟล์ไหนถูกลบ", ["ไฟล์ไม่ได้เด้งกลับมา เครื่องปฏิเสธคำสั่งลบตั้งแต่ไฟล์แรก เว็บจึงหยุดให้ ไม่ต้องกดซ้ำ", "ถ้าเครื่องใช้ iLauncher: ออกจาก iLauncher ก่อน แล้วกดลบใหม่ · เสร็จแล้วกด ↩ กลับเข้า iLauncher", "กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (เว็บจดสาเหตุจากเครื่องไว้แล้ว)"]],
   UNKNOWN: ["เกิดข้อผิดพลาด", ["ถ่ายภาพหน้าจอส่วน Log ด้านล่างส่งให้ผู้ดูแล", "ลองถอดสายแล้วเชื่อมต่อใหม่"]]
 };
 
@@ -3013,6 +3013,66 @@ function renderIlBoard(code, left, now) {
  * sendevent / raw touch writes were refused or too slow there, so they are gone.
  */
 const quickTaps = (d, x, y, n, gap = "0.12") => d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep ${gap}; done; wait`);
+const IL = /ilauncher/i;
+/** Where the device stands with iLauncher, reading only: the home app, the file restriction, who manages it, what is in front */
+async function ilState(d) {
+  const p = (await d.sh(["cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1",
+    "dumpsys user 2>/dev/null | grep -c no_usb_file_transfer", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -i ilauncher",
+    "pm list packages 2>/dev/null | grep -i ilauncher", "pm list packages -d 2>/dev/null | grep -i ilauncher", "dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'",
+    "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'"].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
+  if (p.length < 7) throw new Error("อ่านสถานะ iLauncher ไม่ครบ · ลองใหม่");
+  const pk = (t) => [...t.matchAll(/package:([\w.]+)/g)].map((m) => m[1]), at = (t) => (t.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+  return { home: at(p[0]), ban: /^\d+$/.test(p[1]) ? +p[1] > 0 : null, comps: [...p[2].matchAll(/[\w.]+\/[\w.$]+/g)].map((m) => m[0]), pkgs: pk(p[3]), off: pk(p[4]),
+    owner: (p[5].match(/package=([\w.]+)/) || [])[1] || "", top: at(p[6]) };
+}
+const ilLine = (s) => `หน้าหลัก ${s.home || "-"} · ข้อห้ามลบไฟล์ ${s.ban === null ? "อ่านไม่ได้" : s.ban ? "มี" : "ไม่มี"} · ผู้ดูแลเครื่อง ${s.owner || "ไม่มี"} · บนจอ ${s.top || "-"}`;
+const ilKeep = (d, s) => { if (s.home) { d.info.home = s.home; d.info.kiosk = /ilauncher|kiosk/i.test(s.home); } };
+/** Outside for sure: another home app, or the file restriction is gone. A home app that cannot be read (Android 6) proves nothing */
+const ilOutside = (s, before) => (!!s.home && !IL.test(s.home)) || (!!before.ban && s.ban === false);
+const ilInside = (s) => IL.test(s.home || s.top);
+/** Did it really leave? The home app changed, or the file restriction is gone. Only the front app changed = "soft" (the Home key goes back in) */
+async function ilLeft(d, before) {
+  let s;
+  for (let i = 0; i < 4; i++) {
+    s = await ilState(d);
+    if (ilOutside(s, before)) break;
+    await sleep(1200);
+  }
+  ilKeep(d, s);
+  log(`${label(d)}: iLauncher · หลังออก: ${ilLine(s)}`);
+  if (ilOutside(s, before)) return "out";
+  if (s.top && !IL.test(s.top)) return "soft";
+  throw new Error("ยังอยู่ใน iLauncher (ออกไม่สำเร็จ) · กด 👆 สอนจุดแตะ แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ");
+}
+/** Back into the company's iLauncher: open it, and make it the home app again when leaving had changed that. Turns nothing off. */
+async function ilauncherEnter(d) {
+  const say = (t) => log(`${label(d)}: iLauncher · ${t}`), before = await ilState(d);
+  say("ก่อนกลับเข้า: " + ilLine(before));
+  const pkg = (IL.test(before.owner) && before.owner) || (before.comps[0] || "").split("/")[0] || before.pkgs[0];
+  if (!pkg) throw new Error("เครื่องนี้ไม่มีแอป iLauncher");
+  if (before.off.includes(pkg)) { say("แอปถูกปิดอยู่ · เปิดคืน"); await d.sh(`pm enable ${q(pkg)}`); }
+  const comp = before.comps.find((c) => c.startsWith(pkg + "/")) || pkg + "/.MainActivity";
+  await d.sh("input keyevent 224");
+  await d.sh(`am start -a android.intent.action.MAIN -c android.intent.category.HOME -n ${q(comp)}`);
+  await sleep(1500);
+  let s = await ilState(d);
+  if (!ilInside(s)) {
+    const r = await d.sh(`cmd package set-home-activity ${q(comp)}`);
+    say("ตั้งเป็นหน้าหลัก: " + ((r.out + " " + r.err).trim().slice(0, 160) || "-"));
+    await d.sh("input keyevent 3");
+  }
+  for (let i = 0; i < 5; i++) { s = await ilState(d); if (ilInside(s) && IL.test(s.top)) break; await sleep(1000); }
+  ilKeep(d, s);
+  say("หลังกลับเข้า: " + ilLine(s));
+  if (!ilInside(s)) throw new Error("ยังไม่กลับเข้า iLauncher · เปิดแอป iLauncher ที่เครื่องเอง");
+  if (IL.test(s.owner) && s.ban === false) say("⚠️ เข้าแล้ว แต่ข้อห้ามของบริษัทยังไม่กลับมา · ดูที่เครื่องอีกครั้ง");
+  return s;
+}
+/** What is on screen, for the log: never what is typed (input boxes, and lines of digits only, are left out) */
+const ilWords = (ns) => [...new Set(ns.filter((n) => !/EditText/.test(n.cls) && !n.pass).map((n) => (n.text || n.desc).slice(0, 40)).filter((t) => t && !/^[\d\s*•.]{3,}$/.test(t)))].slice(0, 14).join(" · ");
+/** What was shown or found by trying is kept per iLauncher app and screen size: the two iLauncher apps on the K3S leave in different ways */
+const ilKey = (pkg, size) => (pkg && pkg !== "com.idata.ilauncher" ? pkg + "|" : "") + size;
+const ilPkgOf = (s) => (IL.test(s.home) ? s.home : IL.test(s.top) ? s.top : s.pkgs[0] || "");
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {
   const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
@@ -3027,7 +3087,7 @@ async function ilauncherExit(d) {
     const set = row(/ilauncher\s*settings/i), conf = row(/configuration|import\s*\/?\s*export/i);
     if (set && conf && conf.y > set.y) ex = { x: set.x, y: Math.round(conf.y + (conf.y - set.y)), text: "(แถวใต้ Configuration)" };
   }
-  if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กดที่เครื่องเอง"); }
+  if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กด 👆 สอนจุดแตะ แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ"); }
   // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
   say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
   await d.sh(`input tap ${ex.x} ${ex.y}`);
@@ -3054,6 +3114,8 @@ async function ilauncherExit(d) {
  */
 async function teachIl(d) {
   const say = (t) => log(`${label(d)}: สอนจุดแตะ · ${t}`);
+  const first = await ilState(d), pkg = ilPkgOf(first);
+  say("ก่อนเริ่ม: " + ilLine(first));
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
   const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
   const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
@@ -3073,12 +3135,12 @@ async function teachIl(d) {
   const isBox = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && ns.some((n) => /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i.test(n.text)));
   const pids = (await d.sh(devs.map((v) => `rm -f ${v.f}; cat ${v.dev} > ${v.f} 2>/dev/null & echo $!`).join("; "))).out.match(/\d+/g) || [];
   setStatus(d, { title: "ทำที่เครื่องเองจนจบ · เว็บกำลังดู", big: "👆" });
-  say("เริ่มดู: ทำที่เครื่องเองจนจบ (จิ้มเปิดกล่อง → พิมพ์รหัส → Confirm → Exit iLauncher) · หลังกล่องขึ้น แต่ละขั้นเว้นสัก 2 วิ · รอได้ 2 นาที");
+  say("เริ่มดู: ทำที่เครื่องเองจนจบ (จิ้มเปิดกล่อง → พิมพ์รหัส → Confirm → Exit iLauncher) · หลังกล่องขึ้น แต่ละขั้นเว้นสัก 2 วิ · รอได้ 3 นาที");
   // snapshots: how many bytes each file had when a screen was read, so every touch can be matched to the screen
   // that was showing around it
   const snaps = [];
-  let boxSeen = false, quiet = 0, lastSize = -1;
-  const until = Date.now() + 120000;
+  let boxSeen = false, quiet = 0, lastSize = -1, shown = "";
+  const until = Date.now() + 180000;
   const sizes = async () => (await d.sh(devs.map((v) => `stat -c %s ${v.f} 2>/dev/null || echo 0`).join("; "))).out.match(/\d+/g).map(Number);
   try {
     while (Date.now() < until) {
@@ -3089,14 +3151,21 @@ async function teachIl(d) {
       const box = isBox(nodes);
       if (nodes.length) snaps.push({ at: before, nodes, box });
       if (box) boxSeen = true;
+      // the way out differs between iLauncher versions: every screen passed goes to the log, never what is typed
+      const now = box ? "กล่องใส่รหัส" : nodes.length ? `${top || "?"} · ${ilWords(nodes)}` : "";
+      if (now && now !== shown) { shown = now; say("จอ: " + now); }
       const total = before.reduce((p, q) => p + q, 0);
       quiet = total !== lastSize ? 0 : quiet + 1;
       lastSize = total;
-      // done: iLauncher left the front after the box was used, or a while with no touch once the box has gone
-      if (boxSeen && !box && top && !/ilauncher/i.test(top)) break;
-      if (boxSeen && !box && quiet >= 4) break;
+      // done: it really left iLauncher after the box was used, or a while with no touch once the box has gone
+      // (one iLauncher goes through Settings on the way out, so another app in front is not the end yet)
+      if (boxSeen && !box && nodes.length) { if (ilOutside(await ilState(d), first)) break; }
+      if (boxSeen && !box && quiet >= 6) break;
     }
   } finally { await d.sh(`kill ${pids.join(" ") || 0} 2>/dev/null`).catch(() => {}); }
+  const last = await ilState(d);
+  ilKeep(d, last);
+  say("ตอนจบ: " + ilLine(last));
   // read the records: x, y, finger down / up, with the byte place in the file
   const taps = [];
   for (const [i, v] of devs.entries()) {
@@ -3158,23 +3227,25 @@ async function teachIl(d) {
     at: new Date().toISOString().slice(0, 10)
   };
   if (open.some((p) => p.icon) && open.filter((p) => p.icon).length > open.length / 2) say("⚠️ จุดเปิดกล่องทับไอคอนแอป · ตอนใช้ เว็บจะไม่จิ้มจุดนี้");
-  st.save("ilTeach", { ...st.load("ilTeach", {}), [W + "x" + H]: t });
-  say(`จำแล้ว (จอ ${W}x${H}) · เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ · Confirm: ${ok ? ok.x + "," + ok.y + (ok.name ? " " + ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
+  st.save("ilTeach", { ...st.load("ilTeach", {}), [ilKey(pkg, W + "x" + H)]: t });
+  say(`จำแล้ว (${pkg || "iLauncher"} จอ ${W}x${H}) · เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ · Confirm: ${ok ? ok.x + "," + ok.y + (ok.name ? " " + ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
   return t;
 }
-async function ilauncherAdvanced(d, pass) {
-  const say = (t) => log(`${label(d)}: iLauncher · ${t}`);
+async function ilauncherAdvanced(d, pass, state) {
+  const say = (t) => log(`${label(d)}: iLauncher · ${t}`), pkg = ilPkgOf(state);
   // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
   const btn = (ns, re) => ns.find((n) => re.test(n.text) && n.w > 0);
   const has = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && !!btn(ns, /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i));
   await d.sh("input keyevent 224");
   await sleep(600);
+  // the taps belong on iLauncher's own home screen, never on the app that happens to be open
+  if (IL.test(state.home) && state.top && !IL.test(state.top)) { say(`บนจอเป็น ${state.top} · กด Home กลับหน้าหลักก่อน`); await d.sh("input keyevent 3"); await sleep(1500); }
   let nodes = await screen();
   if (!has(nodes)) {
     const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
     const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    const taught = (st.load("ilTeach", {})[W + "x" + H] || {}).open;
+    const key = ilKey(pkg, W + "x" + H), taught = (st.load("ilTeach", {})[key] || {}).open;
     if (taught) {
       // the spot, count and pace the person showed ("สอนจุดแตะ"): only that many taps, so none lands after the box
       // opens (a tap outside the box closes it)
@@ -3200,21 +3271,21 @@ async function ilauncherAdvanced(d, pass) {
       const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
       const clock = txt.find((n) => /\d{1,2}:\d{2}/.test(n.text) && n.y < H * 0.4);
       const x = Math.round(W / 2), y = Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225);
-      const kept = +(st.load("ilTaps", {})[W + "x" + H] || 0);
+      const kept = +(st.load("ilTaps", {})[key] || 0);
       const counts = [...new Set([...(kept ? [kept] : []), ...Array.from({ length: 10 }, (_, i) => i + 3)])];
       say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · จะแตะที่ ${x},${y} · ลองทีละ ${counts.join(",")} ครั้ง`);
       for (const n of counts) {
         await quickTaps(d, x, y, n);
         await sleep(1000);
         nodes = await screen();
-        if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [W + "x" + H]: n }); break; }
+        if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [key]: n }); break; }
         if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
         await sleep(2500);   // let iLauncher's tap counter start over
       }
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
-      throw new Error(`หน้าใส่รหัสไม่ขึ้น (แตะที่ ${x},${y} ลอง 3–12 ครั้ง) · ถ่ายวิดีโอหน้าจอเครื่องตอนกดปุ่มส่งมาให้ดู`);
+      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลอง 3–12 ครั้ง) · กด 👆 สอนจุดแตะ แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
     }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));
@@ -3225,7 +3296,7 @@ async function ilauncherAdvanced(d, pass) {
   nodes = await screen();
   if (!has(nodes)) throw new Error("หน้าใส่รหัสปิดไปเองระหว่างพิมพ์ · ลองใหม่อีกครั้ง");
   const sz2 = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-  const okT = sz2 && (st.load("ilTeach", {})[sz2[1] + "x" + sz2[2]] || {}).ok;
+  const okT = sz2 && (st.load("ilTeach", {})[ilKey(pkg, sz2[1] + "x" + sz2[2])] || {}).ok;
   const ok = btn(nodes, /^(confirm|ยืนยัน|ok|ตกลง)$/i) || (okT && { ...okT, text: "Confirm (จุดที่สอน)" });
   say(ok ? `พิมพ์รหัสแล้ว กด ${ok.text} ที่ ${ok.x},${ok.y}` : "พิมพ์รหัสแล้ว ไม่เจอปุ่ม Confirm จึงกด Enter");
   await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
@@ -3263,26 +3334,34 @@ const ilTeachRun = () => run("สอนจุดแตะ iLauncher", async () =
     throw e;
   }
 }, "UNKNOWN");
-const ilGo = () => run("เข้าตั้งค่าขั้นสูง iLauncher", async () => {
+const ilGo = (exit) => run(exit ? "ออกจาก iLauncher" : "เข้าตั้งค่าขั้นสูง iLauncher", async () => {
   const typed = $("ilPass").value.trim();
   const pass = typed || ilToday();
   if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
   if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
   const ts = targets(), fails = [], rows = [];
-  const doExit = $("ilExit").checked;
+  const doExit = exit || $("ilExit").checked;
   let entered = 0;
   $("ilResult").replaceChildren();
   await Promise.all(ts.map(async (d) => {
     setStatus(d, { title: "เปิดหน้าใส่รหัส iLauncher", big: "…" });
     try {
-      const seen = await ilauncherAdvanced(d, pass);
+      const before = await ilState(d);
+      log(`${label(d)}: iLauncher · ก่อนออก: ${ilLine(before)}`);
+      if (doExit && before.home && !IL.test(before.home) && !before.ban && !IL.test(before.top)) {
+        setStatus(d, { title: "อยู่นอก iLauncher อยู่แล้ว", big: "✓", done: true });
+        rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: "✓ อยู่นอก iLauncher อยู่แล้ว" })));
+        return;
+      }
+      const seen = await ilauncherAdvanced(d, pass, before);
       log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
       entered++;
       const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-      const after = ((sz && st.load("ilTeach", {})[sz[1] + "x" + sz[2]]) || {}).after || [];
-      if (doExit) await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d));
+      const after = ((sz && st.load("ilTeach", {})[ilKey(ilPkgOf(before), sz[1] + "x" + sz[2])]) || {}).after || [];
+      let how = "";
+      if (doExit) { await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d)); how = await ilLeft(d, before); }
       setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
-      rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: doExit ? "✓ ออกจาก iLauncher แล้ว" : "✓ เข้าได้" })));
+      rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: !doExit ? "✓ เข้าได้" : how === "soft" ? "✓ ออกแล้ว แต่ปุ่ม Home ยังพากลับเข้า iLauncher" : "✓ ออกจาก iLauncher แล้ว · ใช้เสร็จกด ↩ กลับเข้า iLauncher" })));
     } catch (e) {
       if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
       fails.push(`${label(d)}: ${e.message}`); setStatus(d, { title: "เข้าไม่ได้", err: true, done: true });
@@ -3299,6 +3378,26 @@ const ilGo = () => run("เข้าตั้งค่าขั้นสูง i
   }
   $("ilPass").value = "";
   renderIl();
+  if (fails.length) throw new Error(fails.join("\n"));
+}, "UNKNOWN");
+const ilBack = () => run("กลับเข้า iLauncher", async () => {
+  const ts = targets(), fails = [], rows = [];
+  if (!(await confirmBox(`กลับเข้า iLauncher ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}?\nเว็บจะเปิด iLauncher และตั้งเป็นหน้าหลักให้\n\nถ้าใน iLauncher เปิด Disable USB Debugging ไว้ เครื่องจะหลุดจากเว็บทันที ต้องเสียบสายต่อใหม่`))) return false;
+  $("ilResult").replaceChildren();
+  await Promise.all(ts.map(async (d) => {
+    setStatus(d, { title: "กลับเข้า iLauncher", big: "…" });
+    try {
+      await ilauncherEnter(d);
+      setStatus(d, { title: "กลับเข้า iLauncher แล้ว", big: "✓", done: true });
+      rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: "✓ กลับเข้า iLauncher แล้ว" })));
+    } catch (e) {
+      if (/STOPPED/.test(e.message)) throw e;
+      const why = d.closed || /UNPLUGGED/.test(e.message) ? "เครื่องหลุดตอนกลับเข้า iLauncher · ดูที่จอเครื่องว่าเข้าแล้วหรือยัง" : e.message;
+      fails.push(`${label(d)}: ${why}`); setStatus(d, { title: "ยังไม่กลับเข้า iLauncher", err: true, done: true });
+      rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + why })));
+    }
+  }));
+  $("ilResult").replaceChildren(...rows);
   if (fails.length) throw new Error(fails.join("\n"));
 }, "UNKNOWN");
 async function googleSignIn(d, email, pass) {
@@ -4824,6 +4923,9 @@ function wfCard(d) {
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
       el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })),
+    i.kiosk || [...(i.homes || [])].some((p) => IL.test(p)) ? el("div", { class: "acts" },
+      el("button", { text: "🚪 ออก iLauncher", title: "ใช้รหัสวันนี้ · ออกแล้วลบรูปได้", onclick: only(() => actions.ilOut()) }),
+      el("button", { text: "↩ กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) })) : null,
     el("div", { class: "acts" },
       el("button", { text: "💡 ค้างจอ", title: "จอไม่ดับตอนชาร์จ และ Wi-Fi ไม่หลับ", onclick: () => wifiAwake([d.serial], true) }),
       el("button", { text: "💤 ปล่อยจอ", title: "คืนค่าเดิม", onclick: () => wifiAwake([d.serial], false) }),
@@ -5077,6 +5179,8 @@ const actions = {
   },
   ilAdvanced: () => ilGo(),
   ilTeach: () => ilTeachRun(),
+  ilOut: () => ilGo(true),
+  ilBack: () => ilBack(),
   // connecting a new device never locks or marks the devices already on the stage
   wifiViewLive: () => wifiView("live"),
   wifiViewAll: () => wifiView("all"),

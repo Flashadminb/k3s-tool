@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright"); // globally installed in CI image; or npm i -D playwright
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, chmodSync, symlinkSync, rmSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -31,11 +32,13 @@ case "$1" in sys.boot_completed) echo 1;; ro.product.model) [ "$SERIAL" = TESTSE
 stub("find", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: find: not found" >&2; exit 127; }; exec /usr/bin/find "$@"`);
 stub("xargs", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: xargs: not found" >&2; exit 127; }; exec /usr/bin/xargs "$@"`);
 stub("df", `if [ "$SERIAL" = TESTSERIAL003 ]; then [ "$1" = -k ] && { echo "df: Unknown option 'k'" >&2; exit 1; }; printf 'Filesystem               Size     Used     Free   Blksize\n%s     11.6G     2.1G     9.5G   4096\n' "$1"; else exec /usr/bin/df "$@"; fi`);
-stub("dumpsys", `case "$1" in
+stub("dumpsys", `IL=$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)
+case "$1" in
+ user) [ -n "$IL" ] && [ "$IL" != out ] && echo "    no_usb_file_transfer";;
  battery) printf '  AC powered: false\\n  USB powered: true\\n  status: 2\\n  health: 2\\n  level: 76\\n  temperature: 312\\n';;
  package) if [ "$2" = com.oem.home ]; then echo "        android.intent.category.HOME"; elif [ "$2" = com.android.settings ]; then printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n        abc com.android.settings/.Settings filter\\n        abd com.android.settings/.Settings$WifiSettingsActivity filter\\n        abe com.android.settings/.network.NetworkProviderSettings filter\\n        abf com.android.settings/.FallbackHome filter\\n        abg com.android.settings/.SubSettings filter\\n        abh com.android.settings/.Settings$AppInfoActivity filter\\n\\nReceiver Resolver Table:\\n        abi com.android.settings/.SomeReceiver filter\\n'; else echo "    versionName=1.2.$RANDOM"; fi;;
  connectivity) P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null); [ -z "$ps" ] && exit 0; [ "$ps" = done ] && echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&VALIDATED}" || echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&CAPTIVE_PORTAL}";;
- activity) case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
+ activity) [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 com.android.app.ilauncher/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
  account) [ "$(cat "${join(ROOT, "g-")}$SERIAL" 2>/dev/null)" = done ] && echo "  Account {name=hub@example.com, type=com.google}";;
  device_policy) echo "  Device Owner: admin=ComponentInfo{com.mdm.agent/com.mdm.agent.Admin} package=com.mdm.agent";;
  wifi) printf '  mFactoryMacAddress: a0:b1:c2:00:00:0%s\\n  mWifiInfo SSID: "Hub", BSSID: 11:22:33:44:55:66, MAC: da:00:00:00:00:01, Supplicant state: COMPLETED\\n' "\${SERIAL#TESTSERIAL00}";;
@@ -59,8 +62,11 @@ case "$1" in
 esac`);
 stub("cmd", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: cmd: not found" >&2; exit 127; }
 [ "$1" = package ] && [ "$2" = install-existing ] && { grep -vx "$3" "$PMSTATE" > "$PMSTATE.n"; mv "$PMSTATE.n" "$PMSTATE"; echo "Package $3 installed for user: 0"; }
+IL=$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)
+[ "$2" = resolve-activity ] && [ -n "$IL" ] && { [ "$IL" = out ] && echo com.oem.home/.Home || echo com.android.app.ilauncher/.MainActivity; exit 0; }
+[ "$2" = set-home-activity ] && { echo "cmd $*" >> "${join(ROOT, "calls.log")}"; [ -f "${join(ROOT, "il-noback")}" ] && { echo "Error: refused"; exit 1; }; echo home > "${join(ROOT, "il-")}$SERIAL"; echo Success; exit 0; }
 if [ "$2" = query-activities ]; then
-  case "$*" in *category.HOME*) echo "com.oem.home/.Home"; exit 0;; esac
+  case "$*" in *category.HOME*) echo "com.oem.home/.Home"; [ -n "$IL" ] && echo "com.android.app.ilauncher/.MainActivity"; exit 0;; esac
   for p in com.flashexpress.kit jp.naver.line.android com.android.chrome com.android.settings; do grep -qx "$p" "$PMSTATE.dis" 2>/dev/null || echo "$p/.Main"; done
 fi
 if [ "$1" = statusbar ]; then P="${join(ROOT, "p-")}$SERIAL"; [ "$2" = expand-notifications ] && [ "$(cat "$P" 2>/dev/null)" = need ] && echo shade > "$P"; [ "$2" = collapse ] && [ "$(cat "$P" 2>/dev/null)" = shade ] && echo need > "$P"; exit 0; fi
@@ -80,12 +86,27 @@ for (const c of ["monkey", "settings"]) stub(c, `echo "$0 $*" >> "${join(ROOT, "
 stub("am", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; case "$*" in *CROP_AND_SET_WALLPAPER*) [ "$SERIAL" = TESTSERIAL001 ] && echo set > "${join(ROOT, "w-")}$SERIAL" || echo custom > "${join(ROOT, "w-")}$SERIAL";; esac; true`);
 stub("wm", `echo "Physical size: 720x1440"`);
 // a person tapping "Apply now" on TESTSERIAL002's unknown wallpaper screen, as the touch screen reports it
-stub("getevent", `case "$1" in -lp) printf '  ABS_MT_POSITION_X     : value 0, min 0, max 719\n  ABS_MT_POSITION_Y     : value 0, min 0, max 1439\n';;
+stub("getevent", `[ "$1" = -lp ] && [ -p "${join(ROOT, "touch")}" ] && { printf 'add device 1: %s\n  ABS_MT_POSITION_X     : value 0, min 0, max 719\n  ABS_MT_POSITION_Y     : value 0, min 0, max 1439\n' "${join(ROOT, "touch")}"; exit 0; }
+case "$1" in -lp) printf '  ABS_MT_POSITION_X     : value 0, min 0, max 719\n  ABS_MT_POSITION_Y     : value 0, min 0, max 1439\n';;
  -lt) W="${join(ROOT, "w-")}$SERIAL"; sleep 3; [ "$(cat "$W" 2>/dev/null)" = custom ] || exit 0
    printf '[ 1.000] /dev/input/event1: EV_ABS ABS_MT_TRACKING_ID 00000001\n[ 1.000] /dev/input/event1: EV_ABS ABS_MT_POSITION_X 0000015e\n[ 1.000] /dev/input/event1: EV_ABS ABS_MT_POSITION_Y 000004e2\n[ 1.000] /dev/input/event1: EV_KEY BTN_TOUCH DOWN\n[ 1.100] /dev/input/event1: EV_KEY BTN_TOUCH UP\n'
    sleep 2; rm -f "$W"; echo "$SERIAL-by-hand" >> "${join(ROOT, "wall-done")}";;
 esac`);
 stub("input", `echo "input $*" >> "${join(ROOT, "calls.log")}"; [ "$2" = 224 ] && touch "${join(ROOT, "awake-")}$SERIAL"
+I="${join(ROOT, "il-")}$SERIAL"; il=$(cat "$I" 2>/dev/null)
+if [ -n "$il" ]; then
+  # iLauncher: exactly 4 quick taps on the clock line open the box, a tap beside it closes it again
+  case "$1:$il" in
+   keyevent:app) [ "$2" = 3 ] && echo home > "$I";;
+   tap:home) echo t >> "$I.n"; [ "$(wc -l < "$I.n")" -ge "$([ "$SERIAL" = WIFISERIAL001 ] && echo 3 || echo 4)" ] && { echo box > "$I"; rm -f "$I.n"; };;
+   text:box) printf '%s' "$2" > "$I.pw";;
+   tap:box) [ "$3" = 850 ] && { [ "$(cat "$I.pw" 2>/dev/null)" = 765432 ] && { [ -f "${join(ROOT, "il-old")}" ] && echo apps > "$I" || echo menu > "$I"; }; }; [ "$3" -lt 500 ] && echo home > "$I";;
+   tap:apps) [ "$3" = 450 ] && echo set > "$I";;
+   tap:set) [ "$3" = 650 ] && echo out > "$I";;
+   tap:menu) [ "$3" = 1050 ] && [ ! -f "${join(ROOT, "il-stuck")}" ] && echo out > "$I";;
+  esac
+  exit 0
+fi
 G="${join(ROOT, "g-")}$SERIAL"; gs=$(cat "$G" 2>/dev/null)
 W="${join(ROOT, "w-")}$SERIAL"; ws=$(cat "$W" 2>/dev/null)
 P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null)
@@ -117,7 +138,14 @@ P="${join(ROOT, "p-")}$SERIAL"; case "$(cat "$P" 2>/dev/null)" in
 K=0; [ -f "$P.kb" ] && K=200; fo=$(cat "$P.focus" 2>/dev/null); ut=$(cat "$P.user" 2>/dev/null); [ -z "$ut" ] && ut=User
 uf=false; [ "$fo" = user ] && uf=true; pf=false; [ "$fo" = pass ] && pf=true
 F="<node text=\\"$ut\\" class=\\"android.widget.EditText\\" focused=\\"$uf\\" bounds=\\"[40,$((600-K))][680,$((680-K))]\\" /><node text=\\"\\" class=\\"android.widget.EditText\\" password=\\"true\\" focused=\\"$pf\\" bounds=\\"[40,$((700-K))][680,$((780-K))]\\" /><node text=\\"\\" content-desc=\\"LOGIN\\" class=\\"android.widget.Button\\" bounds=\\"[40,$((820-K))][680,$((900-K))]\\" />"
+case "$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)" in
+ home) rm -f "${join(ROOT, "il-")}$SERIAL.n"; gs=ilhome;; box) gs=ilbox;; menu) gs=ilmenu;; apps) gs=ilapps;; set) gs=ilset;; esac
 case "$gs" in
+ ilhome) n='<node text="12:45" bounds="[100,200][600,300]" />';;
+ ilbox) n='<node text="Please enter the password for advanced settings" bounds="[60,500][660,600]" /><node text="" class="android.widget.EditText" focused="true" bounds="[60,620][660,720]" /><node text="Cancel" bounds="[60,800][300,900]" /><node text="Confirm" bounds="[400,800][660,900]" />';;
+ ilapps) n='<node text="System applications" bounds="[60,100][660,200]" /><node text="765432" bounds="[60,300][660,350]" /><node text="Open settings" bounds="[60,400][660,500]" />';;
+ ilset) n='<node text="Default home app" bounds="[60,100][660,200]" /><node text="Launcher3" bounds="[60,600][660,700]" />';;
+ ilmenu) n='<node text="iLauncher Settings" bounds="[60,800][660,900]" /><node text="Exit iLauncher" bounds="[60,1000][660,1100]" />';;
  pshade) n='<node text="BPLBHUB#Warehouse5G" bounds="[0,40][720,90]" /><node text="Sign in to Wi-Fi network" bounds="[0,100][720,200]" />';;
  pform) n="$F";;
  perr) n="$F"'<node text="Invalid password" bounds="[40,500][680,560]" />';;
@@ -558,6 +586,49 @@ await page.fill("#typeText", "ab cd"); await click("typeSend"); await idle();
 calls0 = readFileSync(join(ROOT, "calls.log"), "utf8");
 ok(calls0.includes("input text ab%scd") && calls0.includes("input keyevent 66"), "text typed with Enter");
 
+console.log("iLauncher: out with today's code, and back in");
+{ const il = join(ROOT, "il-TESTSERIAL001"), at = () => readFileSync(il, "utf8").trim(), res = () => page.textContent("#ilResult");
+  const quiet = () => { for (let i = errors.length - 1; i >= 0; i--) if (/iLauncher|กด Exit แล้ว/.test(errors[i])) errors.splice(i, 1); };
+  writeFileSync(il, "app");      // Flash Kit is open on top of iLauncher
+  await page.check("#ilExit"); await click("ilAdvanced"); await idle();
+  let lg = await page.textContent("#log");
+  ok(at() === "out" && (await res()).includes("ออกจาก iLauncher แล้ว"), "left iLauncher: " + (await res()));
+  ok(lg.includes("กด Home กลับหน้าหลักก่อน") && !lg.includes("765432"), "goes to iLauncher's own screen first, the code never reaches the log");
+  ok(/ก่อนออก: หน้าหลัก com\.android\.app\.ilauncher · ข้อห้ามลบไฟล์ มี/.test(lg) && /หลังออก: หน้าหลัก com\.oem\.home · ข้อห้ามลบไฟล์ ไม่มี/.test(lg), "the log shows the file restriction before and after");
+  await click("ilAdvanced"); await idle();
+  ok(at() === "out" && (await res()).includes("อยู่นอก iLauncher อยู่แล้ว"), "already out: nothing is tapped");
+  await click("ilBack"); await accept(); await idle();
+  ok(at() === "home" && (await res()).includes("✓ กลับเข้า iLauncher แล้ว") && /set-home-activity com\.android\.app\.ilauncher\/\.MainActivity/.test(readFileSync(join(ROOT, "calls.log"), "utf8")), "back in iLauncher, home app again");
+  ok(/หลังกลับเข้า: หน้าหลัก com\.android\.app\.ilauncher · ข้อห้ามลบไฟล์ มี/.test(await page.textContent("#log")), "the company's restriction is back too");
+  writeFileSync(join(ROOT, "il-stuck"), ""); await click("ilAdvanced"); await idle();
+  ok(at() === "menu" && (await res()).includes("✗") && !(await res()).includes("✓"), "Exit that does nothing is not called a success: " + (await res()));
+  writeFileSync(il, "out"); writeFileSync(join(ROOT, "il-noback"), ""); await click("ilBack"); await accept(); await idle();
+  ok((await res()).includes("✗") && (await page.textContent("#help")).includes("ยังไม่กลับเข้า iLauncher"), "not back in iLauncher: says so");
+  for (const f of ["il-stuck", "il-noback", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
+  quiet(); await page.evaluate(() => { document.getElementById("help").hidden = true; });
+  // the other iLauncher (AREA12): no Exit in its menu, the way out goes through Settings. A person does it once, the page watches
+  writeFileSync(join(ROOT, "il-old"), ""); writeFileSync(il, "home"); execFileSync("mkfifo", [join(ROOT, "touch")]);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const person = (async () => {
+    const f = await open(join(ROOT, "touch"), "w"); let t = 100;
+    const ev = (type, code, val) => { const b = Buffer.alloc(16); b.writeInt32LE(Math.floor(t), 0); b.writeInt32LE(Math.round((t % 1) * 1e6), 4); b.writeUInt16LE(type, 8); b.writeUInt16LE(code, 10); b.writeInt32LE(val, 12); return b; };
+    const tap = (x, y, gap) => { t += gap; const down = [ev(3, 57, 1), ev(3, 53, x), ev(3, 54, y)]; t += 0.05; return f.write(Buffer.concat([...down, ev(3, 57, -1)])); };
+    const next = async (x, y, state) => { await wait(3000); await tap(x, y, 3); writeFileSync(il, state); };
+    await wait(1500); for (let i = 0; i < 4; i++) await tap(360, 250, 0.3); writeFileSync(il, "box");
+    await next(530, 850, "apps"); await next(360, 450, "set"); await next(360, 650, "out");
+    await wait(4000); await f.close();
+  })();
+  await click("ilTeach"); await idle(); await person;
+  lg = await page.textContent("#log");
+  ok((await res()).includes("✓ จำแล้ว") && /จอ: com\.android\.settings · Default home app · Launcher3/.test(lg) && /ตอนจบ: หน้าหลัก com\.oem\.home/.test(lg), "watching goes on through Settings until it really left, each screen in the log: " + (await res()));
+  ok(!lg.includes("765432"), "digits on screen are not written to the log");
+  const keys = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("k3s-tool:ilTeach") || "{}")));
+  ok(keys.join() === "com.android.app.ilauncher|720x1440", "kept for this iLauncher only: " + keys.join());
+  rmSync(join(ROOT, "touch"), { force: true }); writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
+  ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว"), "next time the page does the same by itself: " + (await res()));
+  for (const f of ["il-old", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
+  quiet(); await page.evaluate(() => { document.getElementById("help").hidden = true; }); }
+
 console.log("second device + group");
 await page.click("button[data-tab=data]");
 writeFileSync(join(TMP, "idata-tools-name.txt"), "Desk-2\n");   // named earlier on another computer
@@ -816,6 +887,7 @@ await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => { window.__bridge = true; for (const k of Object.keys(localStorage)) if (/bridgeV2$|adbOff$/.test(k)) localStorage.removeItem(k); });
 }
 console.log("Wi-Fi page: devices on the left, details on the right, jobs on the ticked ones only");
+writeFileSync(join(ROOT, "il-WIFISERIAL001"), "out");   // this one has iLauncher and is outside it now
 await page.evaluate(() => {
   window.__wifi = [{ serial: "10.0.0.5:5555", state: "device", model: "K3S" }, { serial: "10.0.0.6:5555", state: "device", model: "Q9" }, { serial: "10.0.0.7:5555", state: "offline", model: "" }];
   window.__wifiMap = { "10.0.0.5:5555": "WIFISERIAL001", "10.0.0.6:5555": "WIFISERIAL002" };
@@ -850,6 +922,16 @@ await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.waitForSelector("#wfDetail .wfcard");
 const card = await page.textContent("#wfDetail");
 ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes("Android") && card.includes("Flash Kit") && card.includes("ลบรูปที่ส่งแล้ว") && card.includes("ปลดล็อก"), "click a device: popup with serial, IP, Android, Flash Kit and the tools");
+// out of iLauncher and back in without a cable
+{
+  const il = join(ROOT, "il-WIFISERIAL001"), at = () => readFileSync(il, "utf8").trim();
+  await page.click("#wfDetail button:has-text('กลับเข้า iLauncher')"); await accept(); await idle();
+  ok(at() === "home" && /WIFISERIAL001|IAL001/.test(await page.textContent("#log")) && (await page.textContent("#log")).includes("หลังกลับเข้า: หน้าหลัก com.android.app.ilauncher"), "wireless: back into iLauncher from the device's card");
+  await page.evaluate(() => { const d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; localStorage.setItem("k3s-tool:ilPw", JSON.stringify({ [k]: "765432" })); });
+  await page.click("#wfDetail button:has-text('ออก iLauncher')"); await idle();
+  ok(at() === "out" && !(await page.textContent("#log")).includes("765432"), "wireless: out of iLauncher with today's code, not shown in the log");
+  rmSync(il, { force: true });
+}
 // live screen of a wireless device: picture, tap, swipe, typing, closing by itself
 {
   const calls = () => { try { return readFileSync(join(ROOT, "calls.log"), "utf8"); } catch (e) { return ""; } }, sent = async (re) => { for (let i = 0; i < 50 && !re.test(calls()); i++) await page.waitForTimeout(100); return re.test(calls()); };

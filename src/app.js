@@ -7,6 +7,7 @@ import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
 import { findNames, wayTo, round } from "./wffind.js";
+import * as wfside from "./wfside.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
 import * as home from "./home.js";
@@ -1874,7 +1875,7 @@ async function loadInfo(d) {
   const mem = (await d.sh("cat /proc/meminfo")).out;
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
-  i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0;
+  i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0; i.bootAt = i.uptime ? Date.now() - i.uptime * 1000 : 0;
   // Which app is the home screen? iLauncher (company kiosk) switches USB debugging off when you leave Settings
   const home = hasCap(d, "cmd")
     ? (await d.sh("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1")).out.trim()
@@ -3104,7 +3105,53 @@ function renderIl() {
   const warn = !Object.keys(map).length ? "" : !left ? "⚠️ ไม่มีรหัส iLauncher ของวันนี้ · วางรายการสัปดาห์ใหม่จากหน้า IT Support ที่ ตั้งค่า"
     : left <= 2 ? `⚠️ รหัส iLauncher เหลืออีก ${left} วัน (ถึง ${new Date(now.getFullYear(), now.getMonth(), now.getDate() + left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}) · วางรายการสัปดาห์ใหม่ที่ ตั้งค่า` : "";
   if ($("ilPwWarn")) { $("ilPwWarn").hidden = !warn || !canShare(); $("ilPwWarn").textContent = warn; }
+  // wireless page: the button for today's code, whether it is there or still missing
+  if ($("wfCodeB")) { $("wfCodeB").classList.toggle("need", !code); $("wfCodeB").textContent = code ? "🔑 รหัส iLauncher วันนี้ ✓" : "🔑 ใส่รหัส iLauncher วันนี้"; }
+  renderIlSet(map, left, now);
   renderIlBoard(code, left, now);
+}
+/** settings page: one line per day, today first; as many days as have a code, at least 7. Nothing is redrawn while somebody types in it */
+function renderIlSet(map, left, now) {
+  const box = $("setIlRows"); if (!box) return;
+  const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+  $("setIlLeft").textContent = left ? `มีรหัสถึง ${day(left - 1).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}` : "⚠️ วันนี้ยังไม่มีรหัส"; $("setIlLeft").className = left > 2 ? "" : "low";
+  if (box.contains(document.activeElement)) return;
+  const last = Object.keys(map).sort().pop() || "";
+  let n = 7; while (n < 31 && ilpw.dayKey(day(n)) <= last) n++;
+  box.replaceChildren(...Array.from({ length: n }, (_, i) => { const dt = day(i), k = ilpw.dayKey(dt);
+    return el("label", { class: i ? "" : "today" }, el("span", { text: dt.toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }) + (i ? "" : " · วันนี้") }),
+      el("input", { type: "text", "data-day": k, value: map[k] || "", placeholder: "ยังไม่มีรหัส", maxlength: "20", autocomplete: "off", spellcheck: "false", onchange: ilSetSave, onkeydown: (e) => { if (e.key === "Enter") { const all = [...box.querySelectorAll("input")], to = all[all.indexOf(e.target) + 1]; if (to) to.focus(); else e.target.blur(); } } })); }));
+}
+const IL_CODE = /^[\x21-\x7e]{3,20}$/;
+/** the lines that were changed are saved (an emptied one takes its day out); days changed on another computer meanwhile stay */
+async function ilSetSave() {
+  const done = []; let bad = 0;
+  for (const i of $("setIlRows").querySelectorAll("input")) {
+    const v = i.value.trim(), no = !!v && !IL_CODE.test(v); i.classList.toggle("bad", no);
+    if (no) bad++; else if (v !== (i.getAttribute("value") || "")) { i.setAttribute("value", v); done.push([i.dataset.day, v]); }
+  }
+  if (done.length) {
+    await ilPull(); const map = { ...st.load("ilPw", {}) };
+    for (const [k, v] of done) if (v) map[k] = v; else delete map[k];
+    st.save("ilPw", ilpw.mergeIlPw(map, {})); renderIl();
+  }
+  $("setIlMsg").textContent = bad ? "⚠️ ช่องสีแดงยังไม่ได้บันทึก · ใช้ตัวเลขหรือตัวอักษรอังกฤษ 3-20 ตัว" : "บันทึกแล้ว ✓ ทุกคอมใช้ได้เลย";
+}
+/** the codes as they are on the server now: another computer may have put them in since this page was opened */
+const ilPull = () => Promise.race([auth.pull("ilPw").catch(() => {}), sleep(4000)]);
+/** keep today's code: for every computer, or (staff) for this computer only */
+function ilKeepCode(code) {
+  const k = ilpw.dayKey();
+  if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: code }));
+  else st.save("ilPwLocal", { [k]: code });
+  log("บันทึกรหัส iLauncher ไว้ใช้ทั้งวันนี้แล้ว");
+}
+/** asks for today's code (wireless page) and keeps it. Nothing is done to any device */
+async function ilCodeSet() {
+  const v = await promptBox(`รหัส iLauncher ของวันนี้ (${new Date().toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "short" })})\nดูได้ที่หน้า IT Support หัวข้อ 20 · ใส่ครั้งเดียวใช้ได้ทั้งวัน` + (auth.me.role === "admin" ? "\nใส่ล่วงหน้าหลายวันได้ที่เมนู ตั้งค่า" : ""), "", ilToday() ? "ใส่รหัสใหม่แทนของเดิม" : "รหัสวันนี้", true);
+  if (!v) return;
+  if (!IL_CODE.test(v)) { wfSay("ยังไม่ได้บันทึก · รหัสต้องเป็นตัวเลขหรือตัวอักษรอังกฤษ 3-20 ตัว", true); return; }
+  await ilPull(); ilKeepCode(v); renderIl(); wfSay(canShare() ? "บันทึกรหัส iLauncher วันนี้แล้ว ✓ ทุกคอมใช้ได้เลย" : "บันทึกรหัส iLauncher วันนี้แล้ว ✓ ใช้ได้ที่คอมนี้"); wifiDraw(true);
 }
 function renderIlBoard(code, left, now) {
   const box = $("homeIl");
@@ -3504,7 +3551,7 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
   await sleep(1800);
   const after = await screen();
-  if (has(after)) { await d.sh("input keyevent 4"); throw new Error("กด Confirm แล้วหน้าใส่รหัสยังอยู่: รหัสอาจไม่ถูก (ไม่ลองซ้ำ กันเครื่องล็อก)"); }
+  if (has(after)) { await d.sh("input keyevent 4"); throw new Error("กด Confirm แล้วหน้าใส่รหัสยังอยู่: รหัสอาจไม่ถูก (ไม่ลองซ้ำ กันเครื่องล็อก) · แก้รหัสได้ที่ปุ่ม 🔑"); }
   return [...new Set(after.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · ");
 }
 /** Replay the taps the person made after the box closed (Exit iLauncher …), each after its wait */
@@ -3542,6 +3589,7 @@ const ilTeachRun = (ask) => run("สอนจุดแตะ iLauncher", async (
 /** The iLauncher code of today: typed in its box, kept for the day, or asked for now. null = not given, nothing was done to any device */
 async function ilAsk() {
   let typed = $("ilPass").value.trim();
+  if (!typed) { await ilPull(); renderIl(); }
   if (!typed && !ilToday()) {
     log("ยังไม่มีรหัส iLauncher ของวันนี้ในเว็บ · รอพิมพ์รหัส");
     typed = await promptBox("ยังไม่มีรหัส iLauncher ของวันนี้ในเว็บ\nพิมพ์รหัสวันนี้ (หน้า IT Support หัวข้อ 20) · พิมพ์ครั้งเดียวใช้ได้ทั้งวัน", "", "รหัสวันนี้", true);
@@ -3553,12 +3601,7 @@ async function ilAsk() {
 }
 /** a typed code that worked on at least one device is kept as today's code */
 function ilAsked({ typed }, worked) {
-  if (typed && worked && $("ilKeep").checked) {
-    const k = ilpw.dayKey();
-    if (canShare()) st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), { [k]: typed }));
-    else st.save("ilPwLocal", { [k]: typed });
-    log("บันทึกรหัส iLauncher ไว้ใช้ทั้งวันนี้แล้ว");
-  }
+  if (typed && worked && $("ilKeep").checked) ilKeepCode(typed);
   $("ilPass").value = "";
   renderIl();
 }
@@ -4927,7 +4970,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), !d.info.il]), others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -4935,6 +4978,7 @@ function wifiDraw(force) {
   document.querySelector("#wifiApp .wfx").classList.toggle("hasdock", ds.length > 0);
   $("wfSelMode").classList.toggle("on", wifi.selMode); $("wfSelMode").textContent = wifi.selMode ? "☑ กำลังเลือก (กดเพื่อปิด)" : "☑ เลือก";
   $("wfDens").textContent = wifi.dens === "big" ? "⊟ ย่อการ์ด" : "⊞ ขยายการ์ด";
+  wfside.draw(force);
   if (!force && sig === wfSig) return;
   wfSig = sig;
   const kinds = conn.map(wfKind).filter(Boolean);
@@ -4962,7 +5006,7 @@ function wifiDraw(force) {
   }
   const grid = $("wfList");
   const L = wfLayout(tiles.length);
-  grid.dataset.z = L.th <= 58 ? "s" : "m";
+  grid.dataset.z = L.th <= 58 ? "s" : "m"; grid.classList.toggle("tight", L.th < 76);
   grid.style.gridTemplateColumns = `repeat(${L.cols}, minmax(0, 1fr))`; grid.style.gridAutoRows = L.th + "px";
   L.H = Math.max(L.rows * (L.th + 8) - 8, stg.clientHeight - 32); wfZoneBg(L, apUsed);
   if (tiles.length) { grid.replaceChildren(...tiles); wfPlace(tiles, L, tiles.map((_, i) => (conn[i] ? zOf(conn[i]) : null))); } else grid.replaceChildren(el("div", { class: "wnote", style: "grid-column:1/-1", text: wifi.up ? "ยังไม่มีเครื่องไร้สาย · กด ＋ เพิ่มเครื่อง แล้วเสียบสาย" : "รอตัวกลาง" }));
@@ -5146,7 +5190,7 @@ function wfCard(d) {
   const mode = el("select", { class: "wfsel", title: "วิธีล็อก Settings", onchange: (e) => { wifi.lockWay = e.target.value; } }, ...[["suspend", "พัก Settings"], ["disable", "ปิด Settings"]].map(([v, t]) => el("option", { value: v, text: t, ...(v === wifi.lockWay ? { selected: "" } : {}) })));
   // one frame per kind of tool: heading, how it stands now, buttons of one size
   const grp = (t, n, now, ...kids) => el("div", { class: "wfg" }, el("h4", {}, el("span", { text: t }), now ? el("em", { text: now }) : null), el("div", { class: "g n" + n }, ...kids));
-  const hasIl = i.kiosk || (i.il || []).length > 0, need = ilNeed(d);
+  const hasIl = i.kiosk || (i.il || []).length > 0, need = ilNeed(d), code = ilToday();
   // a device that refuses deleting inside iLauncher starts with "leave first"; what was chosen by hand stays. Outside already: nothing to leave
   const wayOut = () => i.kiosk && (wifi.delWay.has(d.serial) ? wifi.delWay.get(d.serial) === "out" : need === "in"), del = (k) => only(() => actions[k](!!wayOut()));
   return el("div", { class: "wfcard" },
@@ -5175,6 +5219,9 @@ function wfCard(d) {
       el("button", { class: "go", text: "ลบรูปที่ส่งแล้ว", onclick: del("success") }), el("button", { text: "ล้างถังขยะ", onclick: del("trash") }),
       el("button", { class: "amber", text: "ลบ fail (ยังไม่ส่ง)", onclick: del("fail") }), el("button", { class: "red", text: "ลบทั้งหมด", onclick: del("all") })),
     hasIl ? grp("iLauncher", canShare() ? 3 : 2, i.kiosk ? "ใช้อยู่" : "ออกอยู่",
+      code ? el("div", { class: "wfcode" }, el("span", { text: "🔑 รหัสวันนี้" }), el("b", { text: ilShow ? code : "●".repeat(Math.min(code.length, 8)) }),
+        el("button", { text: ilShow ? "ซ่อน" : "แสดง", onclick: () => { ilShow = !ilShow; renderIl(); wifiDraw(true); } }), el("button", { text: "✎ เปลี่ยน", onclick: ilCodeSet }))
+        : el("button", { class: "amber wide", text: "🔑 ใส่รหัส iLauncher วันนี้", onclick: ilCodeSet }),
       el("button", { text: "🚪 ออก", title: "ออก iLauncher · ใช้รหัสวันนี้", onclick: only(() => actions.ilOut()) }),
       el("button", { text: "↩ กลับเข้า", title: "กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) }),
       canShare() ? el("button", { text: "👆 สอนวิธีออก", title: "ทำที่เครื่องเอง 1 ครั้ง เว็บดูแล้วจำ", onclick: only(() => ilTeachRun(true)) }) : null) : null,
@@ -5370,6 +5417,9 @@ function trkInit() {
     b.classList.toggle("on"); $("tMap").classList.toggle(o === "dots" ? "nodots" : "nonames", !b.classList.contains("on"));
   }));
   document.querySelectorAll("#tFilt button").forEach((b) => b.addEventListener("click", () => { trkUi.filt = b.dataset.f; trkRender(); }));
+  wfside.initSide({ el, st, appName: (p) => appName(p) || p, devs: () => wifiDevs().map((d) => ({ s: d.serial, name: st.nameOf(d.serial) || d.info.model || "เครื่อง", i: d.info })),
+    mon: (s) => { const M = mon.monData(); return M && !M.silent ? M.devs.find((x) => x.s === s) : null; }, cfg: () => (mon.monData() || {}).cfg || {},
+    picked: (s) => (wifi.selMode ? (wifi.sel.has(s) ? "sel" : "") : wifi.pop === s ? "sel" : ""), pick: (s) => { if (wifi.view !== "live") wifiView("live"); wfTileClick(s); } });
   if ($("wfFind")) {
     $("wfIl").addEventListener("click", () => { $("wfFind").value = $("wfFind").value.trim() === IL_FIND ? "" : IL_FIND; if (wifi.view !== "live") wifiView("live"); wifiLines(); });
     $("wfFind").addEventListener("input", wifiLines); $("wfFindX").addEventListener("click", () => { $("wfFind").value = ""; wifiLines(); $("wfFind").focus(); });
@@ -5428,11 +5478,19 @@ const actions = {
     download(st.toCsv([["ชื่อ", "รหัสเครื่อง", "รุ่น", "MAC จริง", "MAC ที่ใช้ต่อ Wi-Fi", "อ่าน MAC เมื่อ", "เห็นล่าสุด", "ต่อล่าสุดโดย"],
       ...rows.map((x) => [st.nameOf(x.serial) || x.name || "", x.serial, x.model || "", x.wifiMac || "", x.wifiMacUsed || "", x.macSeenAt ? isoTime(x.macSeenAt) : "", x.lastSeen ? isoTime(x.lastSeen) : "", x.lastUser || ""])]), `idata-mac-${stamp()}.csv`, "text/csv");
   },
-  ilPwSave: () => {
+  ilCodeSet: () => ilCodeSet(),
+  ilSetSave: () => ilSetSave(),
+  ilSetPaste: async () => {
+    const add = ilpw.parseIlPw($("setIlText").value), n = Object.keys(add).length;
+    if (!n) { $("setIlMsg").textContent = "⚠️ ไม่เจอรหัสในข้อความ · ต้องมีบรรทัดแบบ \"วันที่ 16: ……\""; return; }
+    await ilPull(); st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), add)); $("setIlText").value = ""; renderIl(); log(`บันทึกรหัส iLauncher ${n} วันแล้ว`);
+    $("setIlMsg").textContent = `บันทึกแล้ว ${n} วัน ✓ ทุกคอมใช้ได้เลย`;
+  },
+  ilPwSave: async () => {
     const add = ilpw.parseIlPw($("ilPwText").value);
     const n = Object.keys(add).length;
     if (!n) { showHelp("UNKNOWN", "ไม่เจอรหัสในข้อความ · ก๊อปทั้งก้อนจากหน้า IT Support เช่น \"วันที่ 16: 123456\" ทีละบรรทัด"); return; }
-    st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), add));
+    await ilPull(); st.save("ilPw", ilpw.mergeIlPw(st.load("ilPw", {}), add));
     $("ilPwText").value = "";
     log(`บันทึกรหัส iLauncher ${n} วันแล้ว`);
     renderIl();
@@ -6391,6 +6449,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   renderIl();
   setInterval(renderIl, 60 * 1000);   // a page left open over midnight moves to the new day's code
+  setInterval(() => { if (!document.hidden && !ilToday() && document.body.classList.contains("mode-wifi")) ilPull().then(renderIl); }, 10 * 60000);      // still none for today: put in on another computer?
   if ($("tab-home")) {   // the older plain layout (classic.html) has no home tab
     home.renderTiles(homeGo);
     $("homeSearch").addEventListener("input", (e) => home.filterTiles(e.target.value));

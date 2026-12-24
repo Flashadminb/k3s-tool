@@ -1,0 +1,21 @@
+// the ranking and the watch list beside the wireless page: sorting and what counts as "look at this one"
+import { BY, rank, watch } from "../src/wfside.js";
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL: " + m); } };
+const cfg = { low: 15, hot: 45, full: 10 }, kb = (used) => ({ total: 100, used, success: [used * 10, 1], fail: [0, 0], trash: [1, 1] });
+const dev = (s, level, used, more = {}) => ({ s, name: s, i: { battery: { level, temp: "30.0", status: "ไม่ได้ชาร์จ" }, storage: kb(used), ...more } });
+const l = [dev("A2", "50", 20), dev("A10", "9", 95), dev("A1", "50", 60), dev("N", "", 0, { battery: null, storage: null })], ids = (k, d) => rank(l, k, d).map((x) => x.s).join();
+ok(ids("batt", "min") === "A10,A1,A2,N" && ids("batt", "max") === "A1,A2,A10,N", "battery both ways, the same number by name, not known = last: " + ids("batt", "min"));
+ok(ids("used", "max") === "A10,A1,A2,N" && ids("success", "max") === "A10,A1,A2,N" && ids("success", "min") === "A2,A1,A10,N", "room used and photos sent");
+ok(rank([dev("C", "1", 5, { storage: { total: 100, used: 5, counting: true } })], "success", "max")[0].v === null, "still counting = not known, not 0");
+ok(rank([dev("A", "0", 5)], "batt", "min")[0].v === 0, "0% is a number");
+ok(BY.every((b) => b.v({}) === null), "nothing read yet: every number is unknown, nothing breaks");
+const w = (i, m) => watch(i, m, cfg).map((x) => x.k).join();
+ok(w(l[1].i) === "low,full" && w(l[0].i) === "", "battery at 9% and 95% full: both told, battery first");
+ok(w({ battery: { level: "9", status: "กำลังชาร์จ" } }) === "" && w({ battery: { level: "9", status: "ไม่ได้ชาร์จ" } }) === "low", "a device on the charger is not running out");
+ok(w({ battery: { level: "9", status: "กำลังชาร์จ" } }, { up: true, c: 0 }) === "low" && w({ battery: { level: "9", status: "ไม่ได้ชาร์จ" } }, { up: true, c: 1 }) === "", "the main computer knows better whether it is charging now");
+ok(w({ battery: { level: "15" } }) === "" && w({ battery: { level: "14" } }) === "low", "the limit of the settings page counts, not a number of its own");
+ok(w({ bannedFound: ["com.x"] }, { od: ["com.x", "com.y"] }) === "app" && watch({ bannedFound: ["com.x"] }, { od: ["com.x", "com.y"] }, cfg)[0].t === "แอปแปลก 2", "apps that do not belong: found here or by the main computer, each once");
+ok(w({ battery: { level: "80", temp: "46.2" } }) === "hot" && w({ storage: { total: 100, used: 90 } }) === "" && w({ storage: { total: 100, used: 91 } }) === "full", "hot, and nearly full");
+console.log(`wfside: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -857,6 +857,34 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
 @media(max-width:1000px){.wfmid,.wfnet{display:none}.wfpop{top:70px}}
 .wfx.hasdock .wfstage{height:calc(100vh - 335px)}.wfsel{width:auto!important;max-width:220px;min-width:0!important;flex:none;font-size:13px}
 .wfdock{padding:8px 14px;gap:10px}
+/* cards lower than 76 px: closer lines, so the counts are not cut off at the bottom */
+.wfgrid.tight .wfdev{padding:3px 9px}.wfgrid.tight .wfdev .nm{line-height:20px}.wfgrid.tight .wfdev .mt,.wfgrid.tight .wfdev .st{line-height:15px}.wfgrid.tight .wfdev .wfbd{line-height:14px}.wfgrid.tight .wfdev .wfic{top:3px}.wfgrid.tight .wfneed{height:16px;line-height:14px}
+.wfx #wfCodeB{font-size:12px;border-radius:12px;padding:3px 11px;color:#b9d2ea}.wfx #wfCodeB.need{border-color:#ffb84a;color:#ffd58a;background:rgba(255,170,50,.13)}
+.wfcode{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:#c3d6ee}.wfcode b{flex:1;letter-spacing:.12em;color:#fff}.wfx .wfg .wfcode button{width:auto;min-height:30px;padding:4px 11px}.wfx .wfg button.wide{grid-column:1/-1}
+/* the empty space on both sides of the wireless page: ranking on the left, three balls on the right. A narrower screen has them below the cards */
+#wifiApp{--cy:#22e6ff;--mu:#8aa3c2}.wfrank[hidden],.wforbs[hidden],#wifiApp:has(.wfx.gated) :is(.wfrank,.wforbs){display:none!important}
+body.mode-wifi #wifiApp{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:0 14px}#wifiApp>*{min-width:0}.wfx{width:100%}
+.wfrank{position:relative;display:flex;flex-direction:column;color:#dcebf8;font-size:13px;line-height:1.35}
+#wfRkB{display:flex;align-items:center;gap:6px;width:100%;padding:6px 10px;border:1px solid transparent;border-radius:10px;background:none;color:#cfe6f7;font:600 13.5px/1.3 var(--body);text-align:left;cursor:pointer;opacity:.62;transition:opacity .2s,background .2s,box-shadow .2s}#wfRkB span{flex:1;min-width:0}#wfRkB i{font-style:normal}
+#wfRkB:hover,#wfRkB:focus-visible,#wfRkB[aria-expanded=true]{opacity:1;background:rgba(34,230,255,.12);border-color:rgba(34,230,255,.55);color:#fff;box-shadow:0 0 16px rgba(34,230,255,.3)}
+#wfRkM{position:absolute;left:0;top:38px;z-index:3;width:max-content;max-width:min(360px,92vw);padding:8px;border:1px solid var(--cy);border-radius:14px;background:#071122;box-shadow:0 18px 50px rgba(0,0,0,.8),0 0 26px rgba(34,230,255,.25)}#wfRkM[hidden]{display:none}
+#wfRkM>div{display:grid;grid-template-columns:minmax(110px,1fr) auto auto;gap:6px;align-items:center;padding:3px 4px}#wfRkM>.w{display:block;margin-top:5px;padding-top:8px;border-top:1px solid rgba(120,170,220,.22)}
+#wfRkM button{padding:6px 10px;border:1px solid transparent;border-radius:9px;background:rgba(120,170,220,.09);color:#c5d8ea;font:600 13px/1.3 var(--body);cursor:pointer;text-align:left}#wfRkM .w button{width:100%}#wfRkM button i{font-style:normal;margin-right:5px;color:#7f96b2}
+#wfRkM button:hover{border-color:var(--cy);color:#fff}#wfRkM button[aria-checked=true]{background:rgba(255,210,63,.14);border-color:#ffd23f;color:#fff}#wfRkM button[aria-checked=true] i{color:#ffd23f}
+.rkw{flex:1;min-height:0;overflow:auto;margin-top:4px;scrollbar-width:thin;scrollbar-color:rgba(120,170,220,.35) transparent}.rkw table{width:100%;border-collapse:separate;border-spacing:0 1px;table-layout:fixed}
+.rkw tr{cursor:pointer;background:linear-gradient(90deg,rgba(34,230,255,.15) var(--p),transparent var(--p))}.rkw tr.am{background:linear-gradient(90deg,rgba(255,184,74,.24) var(--p),transparent var(--p))}.rkw td{padding:2px 4px;border:0;vertical-align:top}.rkw td:first-child{width:24px;text-align:right;color:var(--mu);font-size:11.5px;border-radius:6px 0 0 6px}.rkw td:last-child{border-radius:0 6px 6px 0}
+.rkw td:nth-child(3){width:60px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.rkw.thin td:nth-child(3){width:46px}.rkw tr.am td:nth-child(3){color:#ffd58a}.rkw tr.no td{color:var(--mu)}.rkw td button{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.rkw td small{display:block;font-size:11.5px;color:#ffd58a}
+.rkw tr:hover td{background:rgba(34,230,255,.14)}.rkw tr.sel td{background:rgba(34,230,255,.26);color:#fff}.rkn{padding:6px 10px 0;font-size:12px;color:var(--mu)}
+.wforbs{display:flex;justify-content:space-evenly;align-items:center;gap:18px}
+.orb{--o:53,224,208;position:relative;flex:none;width:156px;height:156px;padding:0;border:0;border-radius:50%;cursor:pointer;color:#fff;font:500 12.5px/1.3 var(--body);text-align:center;background:radial-gradient(circle at 33% 22%,rgba(255,255,255,.42),rgba(255,255,255,.07) 15%,transparent 30%),radial-gradient(circle at 62% 108%,rgba(var(--o),.55),transparent 42%),radial-gradient(circle at 38% 30%,rgba(var(--o),.42),rgba(8,20,42,.92) 58%,rgba(4,9,22,.75) 100%);box-shadow:inset -12px -16px 30px rgba(0,0,0,.5),inset 6px 8px 20px rgba(var(--o),.22),0 26px 34px -18px rgba(0,0,0,.85),0 0 46px rgba(var(--o),.2);animation:orbup 8s ease-in-out infinite;transition:filter .25s}
+.orb:nth-child(2){animation-delay:-2.6s}.orb:nth-child(3){animation-delay:-5.2s}.orb.am{--o:255,176,62}.orb.bad{--o:255,84,104}.orb:hover{filter:brightness(1.22)}.orb:active{transform:none}
+.orb .in{position:absolute;inset:14px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-shadow:0 1px 5px rgba(0,0,0,.75);animation:orbin .5s ease}.orb small{font-size:12.5px;font-weight:600;color:#d9ecf8}.orb b{font:800 30px/1.1 var(--body);font-variant-numeric:tabular-nums}.orb b.s{font-size:25px}.orb em{font-style:normal;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pips{display:flex;gap:4px;margin-top:5px}.pips i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.3)}.pips i.on{background:#fff}
+@keyframes orbup{50%{transform:translateY(-7px)}}@keyframes orbin{from{opacity:0}}body.eco .orb{animation:none}
+@media(min-width:1700px){body.mode-wifi #wifiApp:has(>.wfrank:not([hidden])){grid-template-columns:minmax(178px,1fr) minmax(0,1500px) minmax(160px,1fr)}.wfrank,.wforbs{position:sticky;top:6px;height:calc(100vh - 124px)}.wfrank{z-index:31}.wforbs{flex-direction:column}}
+@media(max-width:1699px){.wfx{order:1}.wfrank{order:2;max-width:560px;height:420px}.wforbs{order:3;flex-wrap:wrap;padding:20px 0}}@media(min-width:900px) and (max-width:1699px){body.mode-wifi #wifiApp:has(>.wfrank:not([hidden])){grid-template-columns:minmax(260px,460px) minmax(0,1fr)}.wfx{grid-column:1/-1}}
+/* settings: the codes of the coming days */
+#setIlLeft.low{color:#ffd23f}#setIlRows{display:grid;gap:4px}#setIlRows label{display:flex;align-items:center;gap:10px;padding:3px 8px;border-radius:9px;font-size:15px}#setIlRows label span{flex:1}#setIlRows label.today{background:rgba(227,180,106,.14);color:var(--gold-hi);font-weight:700}#setIlRows input{width:170px;padding:6px 10px;font:600 16px ui-monospace,Consolas,monospace;letter-spacing:.08em}#setIlRows input.bad{border-color:#ff5c6c}#setIl details{margin-top:10px}#setIl summary{cursor:pointer;font-size:15px}#setIlText{min-height:96px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -1470,11 +1498,18 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
     </aside>
   </main>
 
-  <section id="wifiApp" aria-label="IDATA Wi-Fi"><div class="wfx">
+  <section id="wifiApp" aria-label="IDATA Wi-Fi">
+  <aside id="wfRank" class="wfrank" aria-label="จัดอันดับเครื่อง" hidden>
+    <button type="button" id="wfRkB" aria-haspopup="true" aria-expanded="false" title="เลือกว่าจะดูอะไร มากสุดหรือน้อยสุด"><span>แบตเตอรี่</span><i aria-hidden="true">▾</i></button>
+    <div id="wfRkM" role="menu" hidden></div>
+    <div class="rkw" id="wfRkW"><table><tbody id="wfRkT"></tbody></table></div>
+    <div class="rkn" id="wfRkN"></div>
+  </aside>
+  <div class="wfx">
     <div class="monbar"></div>
     <div class="wfbar">
       <span class="wpill wn" id="wfBridge">กำลังตรวจ</span><span class="wnote" id="wfBridgeNote"></span>
-      <span class="wpill ok" id="wfSum" hidden></span><button id="wfIl" title="กดเพื่อดูว่าเครื่องไหนบ้าง · กดอีกครั้งเพื่อเลิก" hidden></button>
+      <span class="wpill ok" id="wfSum" hidden></span><button id="wfIl" title="กดเพื่อดูว่าเครื่องไหนบ้าง · กดอีกครั้งเพื่อเลิก" hidden></button><button id="wfCodeB" data-act="ilCodeSet" title="รหัสเปลี่ยนทุกวัน · ใส่ครั้งเดียวใช้ได้ทั้งวัน">🔑 รหัส iLauncher วันนี้</button>
       <span style="flex:1"></span>
       <button data-act="wifiViewLive" id="wfVLive" class="on">📡 เครื่องที่ใช้งาน</button><button data-act="wifiViewAll" id="wfVAll">📋 เครื่องทั้งหมด</button><button data-act="wifiSelMode" id="wfSelMode">☑ เลือก</button><button data-act="wifiDens" id="wfDens" class="live-only">⊞ ขยายการ์ด</button><button data-act="wifiAll">เลือกทั้งหมด</button><button data-act="wifiNone">ไม่เลือก</button><button data-act="wifiRefresh">🔄 ค้นหาเครื่อง</button><button data-act="wifiAdd2" id="wfAddBtn" class="go">＋ เพิ่มเครื่อง</button><button data-act="logSave" title="โหลดไฟล์ Log 3 วันล่าสุดกับสถานะทุกเครื่อง ไว้ส่งให้ Claude">💾 บันทึก Log</button><button data-act="wifiSetup">⚙ ตัวกลาง</button>
     </div>
@@ -1521,7 +1556,9 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
         <div class="wrow"><input type="text" id="wfConn" placeholder="IP:พอร์ต เช่น 10.21.120.45:37615" autocomplete="off"><button data-act="wifiConnect">ต่อ</button></div>
       </div>
     </div>
-  </div></section>
+  </div>
+  <aside id="wfOrbs" class="wforbs" aria-label="สรุปสถานะเครื่อง" hidden><button type="button" id="wfOrbTop" class="orb"></button><button type="button" id="wfOrbLow" class="orb"></button><button type="button" id="wfOrbBad" class="orb"></button></aside>
+  </section>
 
   <section id="wallApp" aria-label="ศูนย์สถานะ">
     <div class="monbar"></div>
@@ -1550,7 +1587,13 @@ body.no-live [data-act=live]{display:none!important}.lvm{display:flex;align-item
     <div class="setg">
       <div><div class="tcard mcfg" id="monCfg"></div><div class="tcard mcfg" id="monTg"></div>
         <div class="tcard"><h3>🩺 ทำไมเครื่องหลุด</h3><div class="mrow"><button id="monDiagGo">ดูสรุป 7 วัน</button></div><div id="monDiag"></div></div></div>
-      <div><div class="tcard" id="setUpd" hidden><h3>🔄 ตัวกลางของคอมนี้มีรุ่นใหม่</h3><div class="tnote">อัปเดตที่คอมหลักแล้ว ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดแล้วเปิดไฟล์ 1 ครั้งที่คอมนี้ (เป็นคอมหลักหรือสำรองเหมือนเดิม) · คอมอื่นไม่ต้องทำ</div><div class="mrow"><button data-act="wifiPc">⬇ โหลดตัวอัปเดต</button></div></div><div class="tcard" id="monSetup"></div><div class="tcard" id="liveSet"></div><div class="tcard" id="monApps"></div></div>
+      <div><div class="tcard" id="setIl"><h3>🔑 รหัส iLauncher รายวัน <small id="setIlLeft"></small></h3>
+        <div class="tnote" style="margin:0 0 8px">ใส่รหัสของแต่ละวันจากหน้า IT Support (หัวข้อ 20) · พิมพ์แล้วบันทึกเอง ทุกคอมใช้ได้ พอขึ้นวันใหม่เว็บใช้รหัสของวันนั้นให้เอง</div>
+        <div id="setIlRows"></div>
+        <div class="mrow"><button data-act="ilSetSave">💾 บันทึกรหัส</button></div>
+        <details><summary>วางทั้งก้อนจากหน้า IT ทีเดียวหลายวัน</summary><textarea id="setIlText" rows="4" placeholder="สำหรับวันที่ 16/12/2026 - 22/12/2026&#10;วันที่ 16: ……&#10;วันที่ 17: ……"></textarea><div class="mrow" style="margin-top:6px"><button data-act="ilSetPaste">อ่านรหัส แล้วบันทึก</button></div></details>
+        <div class="tnote" id="setIlMsg" role="status"></div></div>
+        <div class="tcard" id="setUpd" hidden><h3>🔄 ตัวกลางของคอมนี้มีรุ่นใหม่</h3><div class="tnote">อัปเดตที่คอมหลักแล้ว ศูนย์สถานะกับ Tracker จะขึ้นไวกว่าเดิม · โหลดแล้วเปิดไฟล์ 1 ครั้งที่คอมนี้ (เป็นคอมหลักหรือสำรองเหมือนเดิม) · คอมอื่นไม่ต้องทำ</div><div class="mrow"><button data-act="wifiPc">⬇ โหลดตัวอัปเดต</button></div></div><div class="tcard" id="monSetup"></div><div class="tcard" id="liveSet"></div><div class="tcard" id="monApps"></div></div>
     </div>
     <div class="panel">
     <div class="card owner-only" id="usersCard">

@@ -41,10 +41,21 @@ export async function initAuth() {
   // fresh computer or phone: settings come from the server, so it is ready to use right after login
   try {
     const s = await apiGet("/api/settings");
-    for (const k of SYNC_KEYS) if (k in s) st.save(k, s[k]);
+    for (const k of SYNC_KEYS) if (k in s) st.save(k, s[k]); else unsent.add(k);
   } catch (e) {}
-  if (me.role === "admin") st.onSave((k) => { if (SYNC_KEYS.includes(k)) pushSoon(); });
+  st.onSave((k) => { if (quiet || !SYNC_KEYS.includes(k)) return; saves++; if (me.role === "admin") { mine.add(k); pushSoon(); } });
   return me;
+}
+// Only what was changed on this page is sent. (Before, a page left open sent its old copy of everything with any small change,
+// and so put back old values over newer ones from another computer: e.g. last week's iLauncher codes)
+const mine = new Set(), unsent = new Set();      // unsent: the server has no such setting yet, it goes along with the next change
+let quiet = false, saves = 0, sending = 0;
+/** the newest value of one shared setting from the server. A change made here that is still on its way wins */
+export async function pull(k) {
+  if (me.role === "local" || mine.has(k) || sending) return;
+  const at = saves, s = await apiGet("/api/settings");
+  if (at !== saves || !(k in s)) return;
+  unsent.delete(k); quiet = true; try { st.save(k, s[k]); } finally { quiet = false; }
 }
 
 let pushT = null;
@@ -53,20 +64,23 @@ function pushSoon() {
   pushT = setTimeout(pushNow, 1200);
 }
 async function pushNow(ticket) {
-  const out = {};
-  for (const k of SYNC_KEYS) { const v = st.load(k, undefined); if (v !== undefined) out[k] = v; }
+  const out = {}, sent = [...new Set([...mine, ...unsent])];
+  for (const k of sent) { const v = st.load(k, undefined); if (v !== undefined) out[k] = v; }
+  const own = [...mine]; mine.clear(); let ok = false; sending++;
   try {
     const r = await raw("PUT", "/api/settings", out, ticket ? { "x-idt-ticket": ticket } : {});
-    if (r.ok) return;
+    if (r.ok) { ok = true; unsent.clear(); return; }
+    own.forEach((k) => mine.add(k));
     if (r.j.verify) {
       // an important back-office change: confirm the password first
       const v = await verifyDialog({ action: "settings", text: "บันทึกค่าหลังบ้านที่แก้ไว้ขึ้นระบบ (ทุกเครื่องจะได้ค่านี้)" });
-      if (v) return pushNow(v.ticket);
+      if (v) { ok = true; return pushNow(v.ticket); }
       notice("ยังไม่ได้บันทึกค่าหลังบ้านขึ้นระบบ: ค่าที่แก้ใช้ได้แค่คอมนี้ จนกว่าจะยืนยันรหัสผ่าน");
       return;
     }
     notice("บันทึกค่าหลังบ้านไม่สำเร็จ: " + (r.j.error || r.status));
   } catch (e) { if (e.message !== "LOGIN") notice("บันทึกค่าหลังบ้านไม่สำเร็จ: " + e.message); }
+  finally { sending--; if (!ok) own.forEach((k) => mine.add(k)); }
 }
 let noticeFn = (t) => console.warn(t);
 export const onNotice = (fn) => { noticeFn = fn; };

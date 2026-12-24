@@ -484,6 +484,17 @@ try {
   ok(!(await page.$("#monPane #monCfg")) && !(await page.isVisible("#monCfg")), "no settings left in the history tab");
   await page.click("#modeSw button[data-mode=set]");
   if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.SHOT + "-set.png" }); }
+  // iLauncher codes, a line per day: reach the server without a password, and a page that was open for long does not put old values back
+  { const onServer = async () => (await req("/api/settings", { cookie: owner2 })).j.ilPw || {}, days = await page.$$eval("#setIlRows input", (l) => l.map((i) => i.dataset.day));
+    ok(await page.isVisible("#setIl") && days.length === 7, "settings: the iLauncher codes of seven days");
+    await page.fill(`#setIlRows [data-day="${days[1]}"]`, "invent-1"); await page.keyboard.press("Enter"); await page.waitForTimeout(2500);
+    ok((await onServer())[days[1]] === "invent-1" && !(await page.isVisible("#vfy")), "a typed code is on the server for every computer, no password asked");
+    // another computer adds a day meanwhile
+    await req("/api/settings", { method: "PUT", cookie: owner2, body: { ilPw: { ...(await onServer()), [days[2]]: "invent-2" } } });
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.fill(`#setIlRows [data-day="${days[3]}"]`, "invent-3"); await page.click("[data-act=ilSetSave]"); await page.waitForTimeout(2500);
+    const all = await onServer(); ok([1, 2, 3].every((n) => all[days[n]] === "invent-" + n) && await page.inputValue(`#setIlRows [data-day="${days[2]}"]`) === "invent-2", "two computers adding codes: nobody's code is lost, and the line of the other one appears: " + JSON.stringify(all));
+    if (process.env.SHOT) await page.locator("#setIl").screenshot({ path: process.env.SHOT + "-setil.png" }); }
   await page.click("#monApps button:has-text('ถ่ายฐานใหม่')");
   await page.waitForSelector("#monApps .mrev", { timeout: 10000 });
   ok(!(await page.isChecked('#monApps input[value="com.new.game"]')) && (await page.isChecked('#monApps input[value="com.flash.kit"]')), "taking a new list: what was not allowed before starts unticked");

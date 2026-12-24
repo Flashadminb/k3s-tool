@@ -15,6 +15,7 @@ import * as home from "./home.js";
 import * as ilpw from "./ilpw.js";
 import * as applan from "./applan.js";
 import { WHY_CMD, readWhy, whyText } from "./dropwhy.js";
+import { BOOT_CMD, readBoot, bootText } from "./bootwhy.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -1877,6 +1878,7 @@ async function loadInfo(d) {
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
   i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0; i.bootAt = i.uptime ? Date.now() - i.uptime * 1000 : 0;
+  i.boot = readBoot((await d.sh(BOOT_CMD)).out); sayBoot(d);
   // Which app is the home screen? iLauncher (company kiosk) switches USB debugging off when you leave Settings
   const home = hasCap(d, "cmd")
     ? (await d.sh("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1")).out.trim()
@@ -1912,12 +1914,21 @@ async function loadInfo(d) {
   renderRegistry();
 }
 
+/** a device that was off since this computer last read it: say why, once per start */
+function sayBoot(d) {
+  const i = d.info, all = st.load("bootAt", {}), was = all[d.serial]; if (!i.boot || !i.bootAt || Math.abs((was || 0) - i.bootAt) < 120000) return;
+  st.save("bootAt", { ...all, [d.serial]: Math.round(i.bootAt) });
+  if (was || i.uptime < 3600) log(`${label(d)}: ${bootLine(i)}`);
+}
+const bootLine = (i) => `ดับครั้งล่าสุด: ${bootText(i.boot)} · เปิดกลับมา ${fmtTime(i.bootAt)}`;
+
 /** For the log file, reading only: was a device that came back switched off in between (uptime), and what differs between the devices
  *  that let the page delete files and those that refuse (build, iLauncher version, who manages the device, the file restriction) */
 async function noteFacts(d) {
   const i = d.info, [rom, ban, own, ver] = (await d.sh(`getprop ro.build.display.id; echo @@; dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'; echo @@; ${i.home ? `dumpsys package ${q(i.home)} 2>/dev/null | grep -m1 versionName` : "true"}`)).out.split("@@").map((x) => x.trim());
   if (ver === undefined) return;      // the link broke half way: say nothing instead of something wrong
-  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${rom || "-"} · หน้าหลัก ${i.home || "-"} ${(ver.split("=")[1] || "").trim() || "-"} · ผู้ดูแลเครื่อง ${(own.match(/package=([\w.]+)/) || [])[1] || "ไม่มี"} · ข้อห้ามแตะไฟล์ ${/^\d+$/.test(ban) ? (+ban ? "มี" : "ไม่มี") : "อ่านไม่ได้"}`);
+  note(`${st.nameOf(d.serial) || d.serial.slice(-6)}: เปิดเครื่องมาแล้ว ${Math.floor(i.uptime / 3600)} ชม. ${Math.floor(i.uptime / 60) % 60} นาที · รุ่นระบบ ${rom || "-"} · หน้าหลัก ${i.home || "-"} ${(ver.split("=")[1] || "").trim() || "-"} · ผู้ดูแลเครื่อง ${(own.match(/package=([\w.]+)/) || [])[1] || "ไม่มี"} · ข้อห้ามแตะไฟล์ ${/^\d+$/.test(ban) ? (+ban ? "มี" : "ไม่มี") : "อ่านไม่ได้"}`
+    + (i.boot ? ` · ${bootLine(i)} [${i.boot.raw}]${i.boot.hist.length ? " · เปิดเครื่องครั้งก่อนๆ " + i.boot.hist.map((h) => isoTime(h.at).slice(5, 16) + " " + h.why).join(", ") : ""}` : ""));
   const sets = readSets((await d.sh(SET_ASK)).out);
   if (Object.keys(sets).length) setsOf.set(d.serial, sets);
 }
@@ -1975,6 +1986,7 @@ function renderInfo(d) {
     ["Android", `${i.android} (SDK ${i.sdk})`], ["แบตเตอรี่", `${b.level}% · ${b.status}`],
     ["สุขภาพแบต", b.health + (b.temp ? ` · ${b.temp}°C` : "")], ["RAM ว่าง", `${human(i.ram.avail)} จาก ${human(i.ram.total)}`],
     ["เปิดเครื่องมาแล้ว", up >= 24 ? `${Math.floor(up / 24)} วัน ${up % 24} ชม.` : `${up} ชม.`],
+    ...(i.boot ? [["ดับครั้งล่าสุด", bootText(i.boot)]] : []),
     ["แอป Flash", i.flash.length ? i.flash.map((f) => `${f.pkg} ${f.ver}`).join("\n") : "ไม่พบ"],
     ["กันรีเซ็ต (FRP)", frpText(i.frp)]
   ];
@@ -4709,7 +4721,8 @@ function wifiWhy(s, e, ms) {
 async function dropWhy(d, t) {
   await sleep(3000);
   const r = await Promise.race([d.sh(WHY_CMD), sleep(20000).then(() => null)]); if (!r || d.closed) return;
-  const now = Date.now(), w = readWhy(r.out, now - t), many = new Set(wifi.drops.filter((x) => x[0] !== d.serial && Math.abs(x[1] - t) < 20000).map((x) => x[0])).size, why = whyText(w);
+  const now = Date.now(), w = readWhy(r.out, now - t), many = new Set(wifi.drops.filter((x) => x[0] !== d.serial && Math.abs(x[1] - t) < 20000).map((x) => x[0])).size;
+  const off = w.k === "boot" ? bootText(await Promise.race([d.sh(BOOT_CMD).then((x) => readBoot(x.out), () => null), sleep(10000).then(() => null)])) : "", why = whyText(w) + (off ? " · " + off : "");
   st.save("dropWhy", [...st.load("dropWhy", []), { t: now, s: d.serial, ms: now - t, many, why, ...w }].slice(-200));
   log(`${label(d)}: ที่หลุดเมื่อกี้ = ${why}${many ? ` · หลุดพร้อมกันอีก ${many} เครื่อง` : ""}`);
 }
@@ -5213,6 +5226,7 @@ function wfCard(d) {
       ...kv("สุขภาพแบต", b ? (b.health || "-") + (b.temp ? " · " + b.temp + "°C" : "") : "-"),
       ...kv("ระบบ", i.android ? "Android " + i.android : "-"),
       ...kv("Flash Kit", i.flash ? (i.flash.length ? i.flash.map((f) => f.ver || f.pkg).join(", ") + (fs === "old" ? " (เก่า)" : "") : "ไม่มี") : "-"),
+      ...(i.boot ? [...kv("ดับครั้งล่าสุด", bootText(i.boot)), ...kv("เปิดกลับมาเมื่อ", i.bootAt ? fmtTime(i.bootAt) : "-")] : []),
       ...kv("หน้าจอ", i.screenOn === false ? "ดับอยู่" : i.screenOn ? "เปิดอยู่" : "-"),
       ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
       ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : "ไม่มี"),

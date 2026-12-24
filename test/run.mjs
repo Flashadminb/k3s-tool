@@ -454,11 +454,25 @@ console.log("device info");
 await page.click("button[data-tab=device]");
 const info = await page.textContent("#infoGrid");
 ok(info.includes("ดับครั้งล่าสุด") && info.includes("ไม่มีบันทึกการปิด · น่าจะถอดแบตหรือไฟขาด"), "nothing written down about a shutdown: says the power was probably gone");
+{ // it was on the main computer's list of missing devices and now has the cable in: said on top although this computer knew that start already, once per connection
+  const top = async () => (await page.$("#usbBar .malert.c")) ? page.textContent("#usbBar .malert.c") : "", before = await top();
+  await page.evaluate(() => window.__setMon({ at: Date.now(), now: Date.now(), devs: [{ s: "TESTSERIAL001", m: "K3S", up: 0, st: "lost", t: Date.now() - 3600e3, e: "ref", w: [], od: [] }] }));
+  await page.click('[data-act="info"]'); await idle(); const t1 = await top(); if (t1) await page.click("#usbBar .malert.c .x"); await page.click('[data-act="info"]'); await idle();
+  ok((before || t1).includes("ไม่มีบันทึกการปิด") && t1.includes("ไม่มีบันทึกการปิด") && !(await top()) && !(await page.$("#usbBar .malert.r")), "a missing device with the cable in: why it was off, once, and it is not called missing here " + JSON.stringify([before, t1]));
+  await page.evaluate(() => window.__setMon(null));
+}
 { // the device was off since this computer last read it: the reason goes into the log at once, and only once per start
   const said = async () => ((await page.textContent("#log")).match(/ดับครั้งล่าสุด: มีคนกดปิดเครื่อง · เปิดกลับมา \d/g) || []).length, sn = await page.evaluate(() => { const k = "k3s-tool:bootAt", all = JSON.parse(localStorage.getItem(k)), s = Object.keys(all).find((x) => x === "TESTSERIAL001"); all[s] -= 86400e3; localStorage.setItem(k, JSON.stringify(all)); return s; });
   writeFileSync(join(ROOT, "boot-" + sn), "shutdown,userrequested\n");
   await page.click('[data-act="info"]'); await idle(); const n1 = await said(); await page.click('[data-act="info"]'); await idle();
   ok(n1 === 1 && await said() === 1 && (await page.textContent("#infoGrid")).includes("มีคนกดปิดเครื่อง"), "switched off by hand and on again: the log says so once, the device's page shows it");
+  // the same on top of the page: made small, opened again, closed
+  const bar = "#usbBar .malert.c", top = async () => (await page.$(bar)) ? page.textContent(bar) : "";
+  ok(/ดับครั้งล่าสุด: มีคนกดปิดเครื่อง/.test(await top()) && /เปิดกลับมา \d/.test(await top()) && await page.isVisible(bar), "and it stands on top of the page: " + await top());
+  if (process.env.SHOT) { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: process.env.SHOT + "-offbar.png" }); }
+  await page.click(bar + " .mn"); ok(!(await page.$(bar)) && (await page.textContent("#usbBar .mbp.c")).includes("มีคนกดปิดเครื่อง"), "made small: one little label is left");
+  await page.click("#usbBar .mbp.c"); ok(await page.isVisible(bar) && !(await page.$("#usbBar .mbp")), "a click on the label opens it again");
+  await page.click(bar + " .x"); await page.click('[data-act="info"]'); await idle(); ok(!(await page.$("#usbBar .malert.c, #usbBar .mbp")), "closed: it stays away, also when the device is read again");
 }
 ok(info.includes("76%") && info.includes("ดี") && info.includes("com.flashexpress.kit"), "battery + flash app shown");
 const [shot] = await Promise.all([page.waitForEvent("download"), click("screenshot")]); await idle();

@@ -35,7 +35,8 @@ stub("xargs", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: xargs: not found" >&
 stub("df", `if [ "$SERIAL" = TESTSERIAL003 ]; then [ "$1" = -k ] && { echo "df: Unknown option 'k'" >&2; exit 1; }; printf 'Filesystem               Size     Used     Free   Blksize\n%s     11.6G     2.1G     9.5G   4096\n' "$1"; else exec /usr/bin/df "$@"; fi`);
 stub("dumpsys", `IL=$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)
 case "$1" in
- user) [ -n "$IL" ] && [ "$IL" != out ] && [ "$IL" != open ] && echo "    no_usb_file_transfer";;
+ wallpaper) [ -f "${join(ROOT, "wall-stuck")}" ] && n=1 || n=$(grep -c "^$SERIAL" "${join(ROOT, "wall-done")}" 2>/dev/null); printf 'System wallpaper state:\n User 0: id=%s\n' "\${n:-0}";;
+ user) echo "        mDefaultRestrictions:"; echo "            no_wallpaper"; [ -n "$IL" ] && [ "$IL" != out ] && [ "$IL" != open ] && echo "    no_usb_file_transfer";;
  battery) printf '  AC powered: false\\n  USB powered: true\\n  status: 2\\n  health: 2\\n  level: 76\\n  temperature: 312\\n';;
  package) if [ "$2" = com.oem.home ]; then echo "        android.intent.category.HOME"; elif [ "$2" = com.android.settings ]; then printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n        abc com.android.settings/.Settings filter\\n        abd com.android.settings/.Settings$WifiSettingsActivity filter\\n        abe com.android.settings/.network.NetworkProviderSettings filter\\n        abf com.android.settings/.FallbackHome filter\\n        abg com.android.settings/.SubSettings filter\\n        abh com.android.settings/.Settings$AppInfoActivity filter\\n\\nReceiver Resolver Table:\\n        abi com.android.settings/.SomeReceiver filter\\n'; else echo "    versionName=1.2.$RANDOM"; fi;;
  connectivity) P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null); [ -z "$ps" ] && exit 0; [ "$ps" = done ] && echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&VALIDATED}" || echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&CAPTIVE_PORTAL}";;
@@ -84,7 +85,7 @@ stub("screencap", `cp "${join(ROOT, "shot.png")}" "$2"`);
 stub("screenrecord", `echo fake > "$3"`);
 for (const c of ["monkey", "settings"]) stub(c, `echo "$0 $*" >> "${join(ROOT, "calls.log")}"`);
 // wallpaper screens: TESTSERIAL001 shows "Set wallpaper" then "Home and lock screens"; TESTSERIAL002 an unknown one
-stub("am", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; case "$*" in *com.android.app.ilauncher/.Entry*) [ -f "${join(ROOT, "il-noback")}" ] || echo open > "${join(ROOT, "il-")}$SERIAL";; *CROP_AND_SET_WALLPAPER*) [ "$SERIAL" = TESTSERIAL001 ] && echo set > "${join(ROOT, "w-")}$SERIAL" || echo custom > "${join(ROOT, "w-")}$SERIAL";; esac; true`);
+stub("am", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; case "$*" in *com.android.app.ilauncher/.Entry*) [ -f "${join(ROOT, "il-noback")}" ] || echo open > "${join(ROOT, "il-")}$SERIAL";; *CROP_AND_SET_WALLPAPER*) case "$SERIAL" in TESTSERIAL001|WIFISERIAL001) echo set;; *) echo custom;; esac > "${join(ROOT, "w-")}$SERIAL";; esac; true`);
 stub("wm", `echo "Physical size: 720x1440"`);
 // a person tapping "Apply now" on TESTSERIAL002's unknown wallpaper screen, as the touch screen reports it
 stub("getevent", `[ "$1" = -lp ] && [ -p "${join(ROOT, "touch")}" ] && { printf 'add device 1: %s\n  ABS_MT_POSITION_X     : value 0, min 0, max 719\n  ABS_MT_POSITION_Y     : value 0, min 0, max 1439\n' "${join(ROOT, "touch")}"; exit 0; }
@@ -129,7 +130,7 @@ if [ -n "$ps" ] && [ "$ps" != done ]; then
   esac
   exit 0
 fi
-case "$1" in text) case "$2" in *@*) echo pass > "$G";; *) [ "$gs" = pass ] && echo agree > "$G";; esac;; tap) [ "$gs" = agree ] && [ "$2" = 200 ] && echo done > "$G"; [ "$ws" = set ] && [ "$3" = 1050 ] && echo both > "$W"; [ "$ws" = both ] && [ "$3" = 650 ] && { rm -f "$W"; echo "$SERIAL" >> "${join(ROOT, "wall-done")}"; }; [ "$ws" = custom ] && [ "$3" = 1250 ] && { rm -f "$W"; echo "$SERIAL" >> "${join(ROOT, "wall-done")}"; };; esac; true`);
+case "$1" in text) case "$2" in *@*) echo pass > "$G";; *) [ "$gs" = pass ] && echo agree > "$G";; esac;; tap) [ "$gs" = agree ] && [ "$2" = 200 ] && echo done > "$G"; [ "$ws" = set ] && [ "$3" = 1050 ] && echo both > "$W"; [ "$ws" = both ] && [ "$3" = 650 ] && { rm -f "$W"; echo "$SERIAL" >> "${join(ROOT, "wall-done")}"; }; [ "$ws" = custom ] && [ "$3" = 1250 ] && { rm -f "$W"; echo "$SERIAL" >> "${join(ROOT, "wall-done")}"; };; keyevent) [ "$2" = 4 ] && rm -f "$W";; esac; true`);
 // Google sign-in screens as uiautomator sees them: email field, then password field, then "I agree"
 stub("uiautomator", `G="${join(ROOT, "g-")}$SERIAL"; gs=$(cat "$G" 2>/dev/null || echo email)
 W="${join(ROOT, "w-")}$SERIAL"; ws=$(cat "$W" 2>/dev/null)
@@ -1094,6 +1095,44 @@ ok(true, "'where are they' reads the access point of the connected devices");
   await idle();
   ok((await page.textContent("#wfLog")).includes("ติดตั้ง FlashKit.apk สำเร็จ"), "Flash Kit installed on the ticked Wi-Fi device");
   await page.evaluate(() => { window.fetch = window.fetch0; document.querySelector('button[data-act=wifiNone]').click(); });
+}
+{
+  // a picture from the computer becomes the wallpaper of the ticked devices, over Wi-Fi
+  const pic = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = 2160; c.height = 3840; const v = g.createLinearGradient(0, 0, 2160, 3840); v.addColorStop(0, "#ffd400"); v.addColorStop(1, "#111"); g.fillStyle = v; g.fillRect(0, 0, 2160, 3840); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+  const give = async (press, buffer = pic) => { const w = page.waitForEvent("filechooser"); await press(); await (await w).setFiles({ name: "IMG_0001.png", mimeType: "image/png", buffer }); };
+  const dock = () => page.click("#wfDock button[data-act=wifiWall]"), msg = () => page.textContent("#wfMsg"), says = (t) => page.waitForFunction((t) => document.getElementById("wfMsg").textContent.includes(t), t, { timeout: 45000 }).then(() => true, () => false);
+  const sets = () => { try { return readFileSync(join(ROOT, "wall-done"), "utf8").split("\n").filter((l) => /^WIFI/.test(l)).join(); } catch (e) { return ""; } }, opened = () => readFileSync(join(ROOT, "calls.log"), "utf8").split("CROP_AND_SET_WALLPAPER").length;
+  const clear = () => { for (let i = errors.length - 1; i >= 0; i--) if (/ยังไม่รู้จักหน้าตั้งภาพ|ยังไม่เปลี่ยน|ไม่ให้ส่งไฟล์/.test(errors[i])) errors.splice(i, 1); };
+  await page.waitForFunction(() => document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)'), null, { timeout: 30000 });
+  await page.evaluate(() => document.querySelector("button[data-act=wifiWall]").click());
+  ok((await msg()).includes("เลือก"), "wallpaper with nothing ticked: asks to pick a device first");
+  await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
+  await give(dock, Buffer.from("not a picture")); ok(await says("เปิดรูปนี้ไม่ได้") && await page.isHidden("#dlg"), "a file that is no picture is refused before anything is sent");
+  const n0 = opened(); await give(dock); await page.waitForSelector("#dlg:not([hidden])");
+  ok(await page.$eval("#dlgList .wallpv", (i) => i.decode().then(() => i.naturalWidth + "x" + i.naturalHeight)) === "1080x1920" && (await page.textContent("#dlgText")).includes("ผ่าน Wi-Fi"), "shows the picture before it is sent, made smaller for the Wi-Fi");
+  if (process.env.SHOT) {      // sharp, for the owner
+    const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }); await page.waitForTimeout(600);
+    await page.screenshot({ path: process.env.SHOT + "-wall.png" }); await page.evaluate(() => { document.getElementById("dlg").style.visibility = "hidden"; }); await page.locator("#wfDock").screenshot({ path: process.env.SHOT + "-walldock.png" });
+    await page.evaluate(() => { document.getElementById("dlg").style.visibility = ""; }); await cdp.send("Emulation.clearDeviceMetricsOverride"); await page.waitForTimeout(300);
+  }
+  await page.click("#dlgNo"); await idle(); ok(opened() === n0 && !(await page.$("#dlgList img")), "cancelled: nothing is sent");
+  await give(dock); await accept();
+  ok(await says("ตั้งภาพหน้าจอแล้ว 1/1 เครื่อง ✓") && sets() === "WIFISERIAL001", "set by itself on the ticked device: " + await msg()); await idle();
+  const sent = readdirSync(join(SD, "Pictures")).filter((f) => f.startsWith("k3s-wallpaper")).sort().pop(), head = readFileSync(join(SD, "Pictures", sent)).subarray(0, 3).toString("hex");
+  ok(sent.endsWith(".jpg") && head === "ffd8ff", "it goes as a real JPEG");
+  ok(existsSync(join(ROOT, "awake-WIFISERIAL001")), "the screen is woken first");
+  // the wallpaper screen closed, but the device still has the old one
+  writeFileSync(join(ROOT, "wall-stuck"), ""); await give(dock); await accept(); ok(await says("แต่ภาพยังไม่เปลี่ยน"), "the screen closed without a new wallpaper: not called done"); await idle(); rmSync(join(ROOT, "wall-stuck"));
+  // two devices, one with a screen the page does not know: that one is told, and gets its screen back
+  await page.click('#wfList .wfdev[data-serial="WIFISERIAL002"]'); await give(dock); await page.waitForSelector("#dlg:not([hidden])"); ok((await page.textContent("#dlgText")).includes("2 เครื่อง"), "asks about both ticked devices"); await page.click("#dlgOk");
+  ok(await says("ตั้งภาพหน้าจอแล้ว 1/2 เครื่อง") && (await msg()).includes("ยังไม่รู้จักหน้าตั้งภาพ") && !sets().includes("WIFISERIAL002"), "one done, the unknown one is named with the reason: " + await msg()); await idle();
+  ok(!existsSync(join(ROOT, "w-WIFISERIAL002")), "the unknown screen is closed again, the device is not left on it");
+  await page.evaluate(() => document.querySelector('button[data-act=wifiNone]').click());
+  // inside the iLauncher that refuses files: said at once, nothing opened; from the card of one device
+  writeFileSync(join(ROOT, "il-WIFISERIAL001"), "home"); const n1 = opened();
+  await page.click("#wfSelMode"); await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]'); await give(() => page.click('#wfDetail button:has-text("ตั้งภาพหน้าจอ")')); await accept();
+  ok(await says("ต้องกด 🚪 ออก ก่อน") && opened() === n1, "company rule against files: told, not worked around"); await idle(); rmSync(join(ROOT, "il-WIFISERIAL001"));
+  await page.evaluate(() => { document.getElementById("help").hidden = true; }); await page.click("#wfDetail .wfx2"); await page.click("#wfSelMode"); clear();
 }
 {
   // the same two buttons on the Wi-Fi page, on the ticked device

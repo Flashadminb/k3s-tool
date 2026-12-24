@@ -362,13 +362,13 @@ function choiceNow(text, choices) {
 }
 
 /** Ask for one line of text; resolves to the text (may be empty) or null when cancelled */
-function promptBox(text, value, placeholder) { return oneDialog(() => promptNow(text, value, placeholder)); }
-function promptNow(text, value, placeholder) {
+function promptBox(text, value, placeholder, secret) { return oneDialog(() => promptNow(text, value, placeholder, secret)); }
+function promptNow(text, value, placeholder, secret) {
   return new Promise((resolve) => {
     $("dlgText").textContent = text;
-    const inp = $("dlgInput"); inp.hidden = false; inp.value = value || ""; inp.placeholder = placeholder || "";
+    const inp = $("dlgInput"); inp.hidden = false; inp.value = value || ""; inp.placeholder = placeholder || ""; inp.type = secret ? "password" : "text";
     $("dlg").hidden = false; inp.focus(); inp.select();
-    const done = (v) => { $("dlg").hidden = true; inp.hidden = true; $("dlgOk").onclick = $("dlgNo").onclick = inp.onkeydown = null; resolve(v); };
+    const done = (v) => { $("dlg").hidden = true; inp.hidden = true; if (secret) { inp.value = ""; inp.type = "text"; } $("dlgOk").onclick = $("dlgNo").onclick = inp.onkeydown = null; resolve(v); };
     $("dlgNo").onclick = () => done(null);
     $("dlgOk").onclick = () => done(inp.value.trim());
     inp.onkeydown = (e) => { if (e.key === "Enter") done(inp.value.trim()); };
@@ -3048,7 +3048,7 @@ async function ilLeft(d, before) {
   log(`${label(d)}: iLauncher · หลังออก: ${ilLine(s)}`);
   if (ilOutside(s, before)) return "out";
   if (s.top && !IL.test(s.top)) return "soft";
-  throw new Error("ยังอยู่ใน iLauncher (ออกไม่สำเร็จ) · กด 👆 สอนจุดแตะ แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ");
+  throw new Error("ยังอยู่ใน iLauncher (ออกไม่สำเร็จ) · กด 👆 สอนวิธีออก แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ");
 }
 /** Back into the company's iLauncher: open it, and make it the home app again when leaving had changed that. Turns nothing off.
  *  Once left, iLauncher is no longer listed as a home app: it is opened by its own icon, and lists itself again */
@@ -3107,7 +3107,7 @@ async function ilauncherExit(d) {
     const set = row(/ilauncher\s*settings/i), conf = row(/configuration|import\s*\/?\s*export/i);
     if (set && conf && conf.y > set.y) ex = { x: set.x, y: Math.round(conf.y + (conf.y - set.y)), text: "(แถวใต้ Configuration)" };
   }
-  if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 10).join(" · ")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กด 👆 สอนจุดแตะ แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ"); }
+  if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + (ilWords(nodes) || "-")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กด 👆 สอนวิธีออก แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ"); }
   // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
   say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
   await d.sh(`input tap ${ex.x} ${ex.y}`);
@@ -3305,7 +3305,7 @@ async function ilauncherAdvanced(d, pass, state) {
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
-      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลอง 3–12 ครั้ง) · กด 👆 สอนจุดแตะ แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
+      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลอง 3–12 ครั้ง) · กด 👆 สอนวิธีออก แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
     }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));
@@ -3339,27 +3339,34 @@ async function ilAfterTaps(d, after) {
   const top = ((await topActivity(d).catch(() => "")).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "?";
   log(`${label(d)}: iLauncher · หลังแตะตามที่สอน หน้าจอ: ${top}`);
 }
-const ilTeachRun = () => run("สอนจุดแตะ iLauncher", async () => {
+const ilTeachRun = (ask) => run("สอนจุดแตะ iLauncher", async () => {
   const d = targets()[0];
   if (!d) return false;
+  if (ask && !(await confirmBox(`สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. จิ้มรัวๆ ให้กล่องรหัสขึ้น\n2. พิมพ์รหัส กด Confirm\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่ใช้ iLauncher ตัวนี้`))) return false;
   setStatus(d, { title: "สอนจุดแตะ: ทำที่เครื่องเอง", big: "👆" });
   try {
     const t = await teachIl(d);
     setStatus(d, { title: "จำจุดแตะแล้ว", big: "✓", done: true });
     $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: `✓ จำแล้ว · เปิดกล่อง ${t.open.n} ครั้ง · หลัง Confirm ${t.after.length} จุด` })));
+    wfShow(`${label(d)} ✓ จำวิธีออกแล้ว · ครั้งหน้ากด 🚪 ออก iLauncher ได้เลย`);
   } catch (e) {
     if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
     setStatus(d, { title: "สอนไม่สำเร็จ", err: true, done: true });
     $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + e.message })));
+    wfShow(`${label(d)} ✗ ${e.message}`, true);
     throw e;
   }
 }, "UNKNOWN");
 const ilGo = (exit) => run(exit ? "ออกจาก iLauncher" : "เข้าตั้งค่าขั้นสูง iLauncher", async () => {
-  const typed = $("ilPass").value.trim();
+  const ts = targets(), fails = [], rows = [];      // the devices are read before the first wait
+  let typed = $("ilPass").value.trim();
+  if (!typed && !ilToday()) {
+    log("ยังไม่มีรหัส iLauncher ของวันนี้ในเว็บ · รอพิมพ์รหัส");
+    typed = await promptBox("ยังไม่มีรหัส iLauncher ของวันนี้ในเว็บ\nพิมพ์รหัสวันนี้ (หน้า IT Support หัวข้อ 20) · พิมพ์ครั้งเดียวใช้ได้ทั้งวัน", "", "รหัสวันนี้", true);
+    if (!typed) { log("ไม่ได้ใส่รหัส · ยังไม่ได้ทำอะไรกับเครื่อง"); wfShow("ไม่ได้ใส่รหัส iLauncher · ยังไม่ได้ทำอะไรกับเครื่อง", true); return false; }
+  }
   const pass = typed || ilToday();
-  if (!pass) { $("ilPass").focus(); showHelp("UNKNOWN", "ยังไม่มีรหัส iLauncher ของวันนี้ · พิมพ์รหัสในช่องก่อน"); return false; }
   if (/[^\x20-\x7e]/.test(pass)) throw new Error("TYPE");
-  const ts = targets(), fails = [], rows = [];
   const doExit = exit || $("ilExit").checked;
   let entered = 0;
   $("ilResult").replaceChildren();
@@ -3379,7 +3386,11 @@ const ilGo = (exit) => run(exit ? "ออกจาก iLauncher" : "เข้า
       const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
       const after = ((sz && st.load("ilTeach", {})[ilKey(ilPkgOf(before), sz[1] + "x" + sz[2])]) || {}).after || [];
       let how = "";
-      if (doExit) { await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d)); how = await ilLeft(d, before); }
+      if (doExit) {
+        try { await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d)); how = await ilLeft(d, before); }
+        // never leave the advanced settings open on a device nobody is standing at
+        catch (e) { if (!/UNPLUGGED|STOPPED/.test(e.message)) await d.sh("input keyevent 3").catch(() => {}); throw e; }
+      }
       setStatus(d, { title: doExit ? "ออกจาก iLauncher แล้ว" : "เข้าตั้งค่า iLauncher แล้ว", big: "✓", done: true });
       rows.push(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: !doExit ? "✓ เข้าได้" : how === "soft" ? "✓ ออกแล้ว แต่ปุ่ม Home ยังพากลับเข้า iLauncher" : "✓ ออกจาก iLauncher แล้ว · ใช้เสร็จกด ↩ กลับเข้า iLauncher" })));
     } catch (e) {
@@ -3389,6 +3400,7 @@ const ilGo = (exit) => run(exit ? "ออกจาก iLauncher" : "เข้า
     }
   }));
   $("ilResult").replaceChildren(...rows);
+  wfShow(rows.map((x) => x.textContent).join(" | "), fails.length > 0);
   // a typed code that worked on at least one device is kept as today's code
   if (typed && entered && $("ilKeep").checked) {
     const k = ilpw.dayKey();
@@ -3418,6 +3430,7 @@ const ilBack = () => run("กลับเข้า iLauncher", async () => {
     }
   }));
   $("ilResult").replaceChildren(...rows);
+  wfShow(rows.map((x) => x.textContent).join(" | "), fails.length > 0);
   if (fails.length) throw new Error(fails.join("\n"));
 }, "UNKNOWN");
 async function googleSignIn(d, email, pass) {
@@ -4388,7 +4401,8 @@ function trkRegDraw() {
 }
 /* ---------- Wi-Fi page: devices reached through the local bridge (tools/adb-bridge.mjs) and the computer's adb server ---------- */
 // a message on the Wi-Fi page itself (the log is on the other page) and in the log
-const wfSay = (t, bad) => { log(t); const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
+const wfShow = (t, bad) => { const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
+const wfSay = (t, bad) => { log(t); wfShow(t, bad); };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
 const wifi = { drops: [], again: new Set(), ask: new Set(), whyS: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
@@ -4938,7 +4952,8 @@ function wfCard(d) {
       el("button", { class: "lime", text: "🔓 ปลดล็อก", onclick: only(() => actions.lockRelease()) })),
     i.kiosk || (i.il || []).length ? el("div", { class: "acts" },
       el("button", { text: "🚪 ออก iLauncher", title: "ใช้รหัสวันนี้ · ออกแล้วลบรูปได้", onclick: only(() => actions.ilOut()) }),
-      el("button", { text: "↩ กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) })) : null,
+      el("button", { text: "↩ กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) }),
+      canShare() ? el("button", { text: "👆 สอนวิธีออก", title: "ทำที่เครื่องเอง 1 ครั้ง เว็บดูแล้วจำ", onclick: only(() => ilTeachRun(true)) }) : null) : null,
     el("div", { class: "acts" },
       el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([d.serial]) }),
       monBtn(d.serial),

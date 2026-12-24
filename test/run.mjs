@@ -927,9 +927,17 @@ ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes(
   const il = join(ROOT, "il-WIFISERIAL001"), at = () => readFileSync(il, "utf8").trim();
   await page.click("#wfDetail button:has-text('กลับเข้า iLauncher')"); await accept(); await idle();
   ok(at() === "home" && /WIFISERIAL001|IAL001/.test(await page.textContent("#log")) && (await page.textContent("#log")).includes("หลังกลับเข้า: หน้าหลัก com.android.app.ilauncher"), "wireless: back into iLauncher from the device's card, also when it is no home app any more");
-  await page.evaluate(() => { const d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; localStorage.setItem("k3s-tool:ilPw", JSON.stringify({ [k]: "765432" })); });
-  await page.click("#wfDetail button:has-text('ออก iLauncher')"); await idle();
-  ok(at() === "out" && !(await page.textContent("#log")).includes("765432"), "wireless: out of iLauncher with today's code, not shown in the log");
+  // no code for today yet (owner's photo 14:03: pressing it did nothing): the page asks for it, hidden, and keeps it for the day
+  const today = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("k3s-tool:ilPw") || "{}")).join());
+  await page.click("#wfDetail button:has-text('ออก iLauncher')"); await page.waitForSelector("#dlg:not([hidden])");
+  ok((await page.textContent("#dlgText")).includes("ยังไม่มีรหัส iLauncher ของวันนี้") && await page.getAttribute("#dlgInput", "type") === "password", "wireless: without today's code the page asks for it");
+  await page.click("#dlgNo"); await idle();
+  ok(at() === "home" && (await page.textContent("#wfMsg")).includes("ไม่ได้ใส่รหัส"), "cancelled: says so, the device is left alone");
+  await page.click("#wfDetail button:has-text('ออก iLauncher')"); await page.waitForSelector("#dlg:not([hidden])");
+  await page.fill("#dlgInput", "765432"); await page.click("#dlgOk"); await idle();
+  ok(at() === "out" && (await page.textContent("#wfMsg")).includes("✓ ออกจาก iLauncher แล้ว") && !(await page.textContent("#log")).includes("765432"), "wireless: out of iLauncher, the result is on the page and the code is not in the log");
+  ok(await today() === "765432" && await page.getAttribute("#dlgInput", "type") === "text" && await page.inputValue("#dlgInput") === "", "the code is kept for today only, the box is empty again");
+  ok(await page.isVisible("#wfDetail button:has-text('สอนวิธีออก')"), "wireless: the way out can be shown from the card too");
   rmSync(il, { force: true });
 }
 // live screen of a wireless device: picture, tap, swipe, typing, closing by itself

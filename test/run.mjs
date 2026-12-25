@@ -39,7 +39,7 @@ case "$1" in
  battery) printf '  AC powered: false\\n  USB powered: true\\n  status: 2\\n  health: 2\\n  level: %s\\n  temperature: 312\\n' "$(cat "${join(ROOT, "bat-")}$SERIAL" 2>/dev/null || echo 76)";;
  package) if [ "$2" = com.oem.home ]; then echo "        android.intent.category.HOME"; elif [ "$2" = com.android.settings ]; then printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n        abc com.android.settings/.Settings filter\\n        abd com.android.settings/.Settings$WifiSettingsActivity filter\\n        abe com.android.settings/.network.NetworkProviderSettings filter\\n        abf com.android.settings/.FallbackHome filter\\n        abg com.android.settings/.SubSettings filter\\n        abh com.android.settings/.Settings$AppInfoActivity filter\\n\\nReceiver Resolver Table:\\n        abi com.android.settings/.SomeReceiver filter\\n'; elif [ "$2" = com.android.app.ilauncher ]; then echo "    versionName=$(cat "${join(ROOT, "il-ver")}" 2>/dev/null || echo 1.2.5)"; else echo "    versionName=1.2.$RANDOM"; fi;;
  connectivity) P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null); [ -z "$ps" ] && exit 0; [ "$ps" = done ] && echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&VALIDATED}" || echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&CAPTIVE_PORTAL}";;
- activity) [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 com.android.app.ilauncher/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
+ activity) [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in dial) echo "  mResumedActivity: ActivityRecord{4 u0 com.google.android.dialer/.Main t4}"; exit 0;; app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 com.android.app.ilauncher/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
  account) [ "$(cat "${join(ROOT, "g-")}$SERIAL" 2>/dev/null)" = done ] && echo "  Account {name=hub@example.com, type=com.google}";;
  device_policy) [ -n "$IL" ] && [ -f "${join(ROOT, "il-do")}" ] && { echo "  Device Owner: admin=ComponentInfo{com.android.app.ilauncher/.Admin} package=com.android.app.ilauncher"; exit 0; }; echo "  Device Owner: admin=ComponentInfo{com.mdm.agent/com.mdm.agent.Admin} package=com.mdm.agent";;
  wifi) printf '  mFactoryMacAddress: a0:b1:c2:00:00:0%s\\n  mWifiInfo SSID: "Hub", BSSID: 11:22:33:44:55:66, MAC: da:00:00:00:00:01, Supplicant state: COMPLETED\\n' "\${SERIAL#TESTSERIAL00}";;
@@ -98,9 +98,10 @@ I="${join(ROOT, "il-")}$SERIAL"; il=$(cat "$I" 2>/dev/null)
 if [ -n "$il" ]; then
   # iLauncher: exactly 4 quick taps on the clock line open the box, a tap beside it closes it again
   case "$1:$il" in
-   keyevent:app) [ "$2" = 3 ] && echo home > "$I";;
+   keyevent:app|keyevent:dial) [ "$2" = 3 ] && echo home > "$I";;
    keyevent:home) [ "$2" = 82 ] && [ -f "${join(ROOT, "il-key")}" ] && echo apps > "$I";;
-   tap:home) [ -f "${join(ROOT, "il-old")}" ] && { [ "$2,$3" = 670,70 ] && echo apps > "$I"; exit 0; }; echo t >> "$I.n"; [ "$(wc -l < "$I.n")" -ge "$([ "$SERIAL" = WIFISERIAL001 ] && echo 3 || echo 4)" ] && { echo box > "$I"; rm -f "$I.n"; };;
+   tap:home) if [ -f "${join(ROOT, "il-icons")}" ]; then [ "$3" -gt 1000 ] && [ "$3" -lt 1140 ] && { echo dial > "$I"; exit 0; }; [ "$3" -gt 1140 ] || exit 0; fi
+    [ -f "${join(ROOT, "il-old")}" ] && { [ "$2,$3" = 670,70 ] && echo apps > "$I"; exit 0; }; echo t >> "$I.n"; [ "$(wc -l < "$I.n")" -ge "$([ "$SERIAL" = WIFISERIAL001 ] && echo 3 || echo 4)" ] && { echo box > "$I"; rm -f "$I.n"; };;
    text:box) printf '%s' "$2" > "$I.pw";;
    tap:box) [ "$3" = 850 ] && { [ "$(cat "$I.pw" 2>/dev/null)" = 765432 ] && { [ -f "${join(ROOT, "il-old")}" ] && echo out > "$I" || echo menu > "$I"; }; }; [ "$3" -lt 500 ] && echo home > "$I";;
    tap:apps) [ "$3" = 240 ] && echo box > "$I";;
@@ -140,9 +141,12 @@ K=0; [ -f "$P.kb" ] && K=200; fo=$(cat "$P.focus" 2>/dev/null); ut=$(cat "$P.use
 uf=false; [ "$fo" = user ] && uf=true; pf=false; [ "$fo" = pass ] && pf=true
 F="<node text=\\"$ut\\" class=\\"android.widget.EditText\\" focused=\\"$uf\\" bounds=\\"[40,$((600-K))][680,$((680-K))]\\" /><node text=\\"\\" class=\\"android.widget.EditText\\" password=\\"true\\" focused=\\"$pf\\" bounds=\\"[40,$((700-K))][680,$((780-K))]\\" /><node text=\\"\\" content-desc=\\"LOGIN\\" class=\\"android.widget.Button\\" bounds=\\"[40,$((820-K))][680,$((900-K))]\\" />"
 case "$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)" in
- home) rm -f "${join(ROOT, "il-")}$SERIAL.n"; gs=ilhome;; box) gs=ilbox;; menu) gs=ilmenu;; apps) gs=ilapps;; esac
+ home) rm -f "${join(ROOT, "il-")}$SERIAL.n"; gs=ilhome;; dial) gs=ildial;; box) gs=ilbox;; menu) gs=ilmenu;; apps) gs=ilapps;; esac
+[ "$gs" = ilhome ] && [ -f "${join(ROOT, "il-icons")}" ] && gs=ilicons; L=Phone; [ -f "${join(ROOT, "il-noname")}" ] && L=
 case "$gs" in
+ ilicons) n="<node text=\\"12:45\\" bounds=\\"[100,200][600,300]\\" /><node text=\\"Camera\\" bounds=\\"[400,900][520,940]\\" /><node text=\\"\\" class=\\"android.widget.ImageView\\" bounds=\\"[400,1010][520,1100]\\" /><node text=\\"$L\\" bounds=\\"[400,1105][520,1135]\\" /><node text=\\"SN:X K3S IP:1\\" bounds=\\"[0,1380][720,1430]\\" />";;
  ilhome) [ -f "${join(ROOT, "il-old")}" ] && n='<node text="" resource-id="com.android.app.ilauncher:id/more" class="android.widget.ImageView" clickable="true" bounds="[640,40][700,100]" /><node text="12:45" bounds="[100,200][600,300]" />' || n='<node text="12:45" bounds="[100,200][600,300]" />';;
+ ildial) n='<node text="Search contacts" bounds="[60,60][660,140]" />';;
  ilbox) n='<node text="Please enter the password for advanced settings" bounds="[60,500][660,600]" /><node text="" class="android.widget.EditText" focused="true" bounds="[60,620][660,720]" /><node text="Cancel" bounds="[60,800][300,900]" /><node text="Confirm" bounds="[400,800][660,900]" />';;
  ilapps) n='<node text="Setting" bounds="[420,110][700,190]" /><node text="Exit" bounds="[420,200][700,280]" /><node text="765432" bounds="[60,300][400,350]" />';;
  ilmenu) n='<node text="iLauncher Settings" bounds="[60,800][660,900]" /><node text="Exit iLauncher" bounds="[60,1000][660,1100]" />';;
@@ -194,7 +198,8 @@ await page.goto(url);
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("  FAIL " + m); } };
-const idle = () => page.waitForFunction(() => document.getElementById("busy").hidden, null, { timeout: 30000 });
+// still busy after 30 s: show what the page was doing
+const idle = () => page.waitForFunction(() => document.getElementById("busy").hidden, null, { timeout: 30000 }).catch(async (e) => { console.log("  still busy, newest log lines:\n" + (await page.textContent("#log")).slice(0, 2500)); throw e; });
 const click = async (act) => { await page.click(`button[data-act=${act}]`); };
 const accept = async () => { await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); };
 const trashCount = () => execFileSync("sh", ["-c", `find -H "${SD}" -type f -name '.trashed-*' | wc -l`]).toString().trim();
@@ -746,8 +751,16 @@ console.log("iLauncher: two kinds of one app on the K3S, each with its own way o
   writeFileSync(join(ROOT, "il-ver"), "1.2.5"); await page.evaluate(() => { const m = JSON.parse(localStorage.getItem("k3s-tool:ilTeach")); Object.values(m)[0].more[0].id = "first"; localStorage.setItem("k3s-tool:ilTeach", JSON.stringify(m)); localStorage.removeItem("k3s-tool:ilWay"); }); await clear();
   t = await out(); ok(at() === "out" && t.includes("แบบที่ 2/2") && (await page.evaluate(() => JSON.parse(localStorage.getItem("k3s-tool:ilWay")).TESTSERIAL001)) === "first", "same version, other look: goes on to the other way by itself");
   await clear(); t = await out(); ok(at() === "out" && t.includes("แตะตามที่สอนไว้: 360,250") && !t.includes("แบบที่ 2/2") && !/765432/.test(t), "next time that way comes first");
-  for (const f of ["il-ver", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
-  await page.evaluate(() => { for (const x of ["ilTeach", "ilWay", "ilPw", "ilPwLocal"]) localStorage.removeItem("k3s-tool:" + x); document.getElementById("help").hidden = true; }); for (let i = errors.length - 1; i >= 0; i--) if (/iLauncher/.test(errors[i])) errors.splice(i, 1); }
+  // Area02, 2026-12-25: the spot shown on another K3S is the picture of Phone here
+  writeFileSync(join(ROOT, "il-icons"), ""); const taught = () => page.evaluate(() => { localStorage.setItem("k3s-tool:ilTeach", JSON.stringify({ "com.android.app.ilauncher|720x1440": { open: { x: 460, y: 1050, n: 3, gap: 0.12 }, ok: null, after: [{ x: 1, y: 1, name: "", wait: 1 }], at: "2026-12-21" } })); localStorage.removeItem("k3s-tool:ilWay"); localStorage.removeItem("k3s-tool:ilTaps"); });
+  const cl = () => readFileSync(join(ROOT, "calls.log"), "utf8"), taps = (from) => (cl().slice(from).match(/input tap 460 1050/g) || []).length;
+  await taught(); await clear(); let c0 = cl().length; t = await out();
+  ok(at() === "out" && t.includes('ทับ "Phone"') && taps(c0) === 0 && /แตะที่ว่าง 360,1258 4 ครั้ง/.test(t), "the picture above a name is an icon: not tapped, the empty place under the icons is, and it leaves: " + (await res()));
+  await clear(); c0 = cl().length; t = await out(); ok(at() === "out" && taps(c0) === 0 && !t.includes("ทับ") && /แตะที่ว่าง 360,1258 4 ครั้ง/.test(t), "next time straight to that place");
+  writeFileSync(join(ROOT, "il-noname"), ""); await taught(); await clear(); c0 = cl().length; t = await out();
+  ok(at() === "out" && t.includes("จิ้มแล้วเปิดแอป com.google.android.dialer") && taps(c0) <= 3, "an icon that cannot be read opens its app: stops at once, back, and finds the empty place: " + taps(c0) + " taps");
+  for (const f of ["il-icons", "il-noname", "il-ver", "il-TESTSERIAL001", "il-TESTSERIAL001.n", "il-TESTSERIAL001.pw"]) rmSync(join(ROOT, f), { force: true });
+  await page.evaluate(() => { for (const x of ["ilTeach", "ilWay", "ilTaps", "ilPw", "ilPwLocal"]) localStorage.removeItem("k3s-tool:" + x); document.getElementById("help").hidden = true; }); for (let i = errors.length - 1; i >= 0; i--) if (/iLauncher/.test(errors[i])) errors.splice(i, 1); }
 
 console.log("Wi-Fi");
 await page.click("button[data-tab=wifi]");

@@ -3289,6 +3289,17 @@ const ilOrder = (d, key, ver) => {
 };
 const ilWorked = (d, w, yes) => { if (w && w.id) st.save("ilWay", { ...st.load("ilWay", {}), [d.serial]: (yes ? "" : "!") + w.id }); };
 const ilVer = async (d, pkg) => (pkg ? ((await d.sh(`dumpsys package ${q(pkg)} 2>/dev/null | grep -m1 versionName`)).out.split("=")[1] || "").trim().slice(0, 40) : "");
+/** Names under app icons on iLauncher's home screen (not the clock, the date or the SN / IP bar) */
+const ilLabels = (ns, W, H) => ns.filter((n) => (n.text || n.desc) && !/EditText/.test(n.cls) && n.w > 0 && n.w <= W * 0.34 && n.y > H * 0.35 && !/\d{1,2}:\d{2}|20\d\d|\b(SN|IP)\b/i.test(n.text + " " + n.desc));
+/** The app whose icon is at this spot. The picture itself has no name and says nothing about being tappable; its name is right below it
+ *  (Area02, 2026-12-25: the spot kept from another K3S was the picture of Phone) */
+const ilIconAt = (ns, x, y, W, H) => { const n = ilLabels(ns, W, H).find((l) => Math.abs(l.x - x) <= Math.max(l.w / 2, W * 0.1) && l.y - y <= H * 0.11 && y - l.y <= l.h / 2 + 4); return n ? n.text || n.desc : ""; };
+/** The empty place a person taps: under the last row of icons, above the bar with SN and IP. It is lower on a device with more icons. null = no room */
+const ilBlank = (ns, W, H) => {
+  const pics = ns.filter((n) => /ImageView/.test(n.cls) && n.w > 0 && n.w <= W * 0.34 && n.y > H * 0.35 && n.y < H * 0.9), low = Math.max(0, ...[...ilLabels(ns, W, H), ...pics].map((l) => l.y + l.h / 2)); if (!low) return null;
+  const bar = ns.filter((n) => /\b(SN|IP)\b\s*[:：]/i.test(n.text) && n.h > 0 && n.y - n.h / 2 > low).map((n) => n.y - n.h / 2), end = bar.length ? Math.min(...bar) : H * 0.93;
+  return end - low >= 40 ? { x: Math.round(W / 2), y: Math.round((low + end) / 2) } : null;
+};
 const ilPkgOf = (s) => (IL.test(s.home) ? s.home : IL.test(s.top) ? s.top : s.pkgs[0] || "");
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {
@@ -3443,7 +3454,7 @@ async function teachIl(d) {
     p.box = !!(pre && pre.box);
     const u0 = (pre && under(pre.nodes, p.x, p.y)) || (post && under(post.nodes, p.x, p.y));
     p.name = u0 ? nodeKey(u0).slice(0, 40) : "";
-    p.icon = !!(pre && pre.nodes.some((n) => (n.click || nodeKey(n)) && n.w > 0 && n.w < W * 0.6 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2));
+    p.icon = !!(pre && pre.nodes.some((n) => (n.click || nodeKey(n)) && n.w > 0 && n.w < W * 0.6 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2)) || !!(pre && !pre.box && ilIconAt(pre.nodes, p.x, p.y, W, H));
   }
   // only the count: the taps while the box was open may be the on-screen keyboard (the code), never logged
   say(`จับได้ ${taps.length} แตะ`);
@@ -3487,13 +3498,15 @@ async function teachIl(d) {
   if (ci < 0 && ei > 0) ci = ei - 1;
   if (ci < 0) taps.forEach((p, i) => { if (p.box) ci = i; });
   const pre = taps.slice(0, ci < 0 ? taps.length : ci);
-  let best = [], run = [];
+  // the opening comes before any typing: the first run says where, the longest run on that same place how many. Runs on an app icon or
+  // made in the box are not it (digits next to each other on the keyboard look like a run too)
+  const runs = [];
   for (const p of pre) {
-    const q = run[run.length - 1];
-    if (q && p.t - q.t < 1.5 && Math.hypot(p.x - run[0].x, p.y - run[0].y) < 70) run.push(p); else run = [p];
-    if (run.length > best.length) best = run.slice();
+    const run = runs[runs.length - 1], q = run && run[run.length - 1];
+    if (q && p.t - q.t < 1.5 && Math.hypot(p.x - run[0].x, p.y - run[0].y) < 70) run.push(p); else runs.push([p]);
   }
-  const open = best;
+  const good = runs.filter((l) => l.length >= 3 && l.filter((p) => p.box || p.icon).length <= l.length / 2);
+  const open = good.filter((l) => Math.hypot(l[0].x - good[0][0].x, l[0].y - good[0][0].y) < 70).sort((p, q) => q.length - p.length)[0] || runs.slice().sort((p, q) => q.length - p.length)[0] || [];
   if (open.length < 3) throw new Error(`จับการจิ้มเปิดกล่องได้ ${open.length} ครั้ง · เว็บดูไม่ทันว่ากล่องขึ้นมาได้ยังไง · ลองสอนใหม่ เว้นแต่ละขั้นราว 2 วิ`);
   if (ci >= 0 && ci <= taps.indexOf(open[open.length - 1])) ci = -1;
   const ok = ci >= 0 ? taps[ci] : null;
@@ -3506,7 +3519,7 @@ async function teachIl(d) {
     after: waits(after, ok ? ok.t : null),
     at: new Date().toISOString().slice(0, 10)
   };
-  if (open.some((p) => p.icon) && open.filter((p) => p.icon).length > open.length / 2) say("⚠️ จุดเปิดกล่องทับไอคอนแอป · ตอนใช้ เว็บจะไม่จิ้มจุดนี้");
+  if (!good.length) throw new Error("จุดที่จับได้ทับไอคอนแอปหรืออยู่ในกล่องรหัส ใช้เปิดกล่องไม่ได้ · ยังไม่จำ · ลองสอนใหม่ จิ้มตรงที่ว่างใต้ไอคอน");
   return keep(t, `เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ`);
 }
 async function ilauncherAdvanced(d, pass, state, exit) {
@@ -3522,12 +3535,23 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   let nodes = await screen();
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop(), W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854, key = ilKey(pkg, W + "x" + H);
   const ver = await ilVer(d, pkg), ways = ilOrder(d, key, ver);
+  const own = st.load("ilWay", {})[d.serial] === "auto";      // here the page found the place itself: do that again, not what was shown elsewhere
+  if (own) ways.length = 0;
   state.way = ways[0];
+  let wrong = false;      // a spot that is an app on this device
+  /** Did the taps open an app? Then back to iLauncher at once: more taps would only land in that app. Returns its name */
+  const strayed = async () => {
+    const top = ((await topActivity(d)).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+    if (!top || IL.test(top)) return "";
+    say(`จิ้มแล้วเปิดแอป ${top} · หยุดจิ้ม กลับหน้าหลัก`);
+    await d.sh("input keyevent 3"); await sleep(1500); nodes = await screen(); return top;
+  };
   // the spot, count and pace the person showed: only that many taps, so none lands after the box opens (a tap outside the box closes it).
   // Returns "" when the box is there, else why it is not
   const tapWay = async (taught) => {
     const onIcon = nodes.find((n) => n.w > 0 && n.w < W * 0.6 && (n.click || (nodeKey(n) && !/\d{1,2}:\d{2}|20\d\d/.test(nodeKey(n)))) && Math.abs(n.x - taught.x) <= n.w / 2 && Math.abs(n.y - taught.y) <= n.h / 2);
-    if (onIcon) return `จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${nodeKey(onIcon)}" ไม่จิ้มกันเปิดแอปผิด`;
+    const icon = onIcon ? nodeKey(onIcon) : ilIconAt(nodes, taught.x, taught.y, W, H);
+    if (icon) { wrong = true; return `จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${icon}" ไม่จิ้มกันเปิดแอปผิด`; }
     const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
     say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
     for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
@@ -3538,6 +3562,7 @@ async function ilauncherAdvanced(d, pass, state, exit) {
       if (has(nodes)) return "";
       // a single slow tap on the clock opens Date & time: go back to the home screen and try the next count
       if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { say("เปิดหน้า Date & time · กดกลับ"); await d.sh("input keyevent 4"); await sleep(800); }
+      else { const app = await strayed(); if (app) { wrong = true; return `จุดที่สอนไว้ (${taught.x},${taught.y}) เปิดแอป ${app} ในเครื่องนี้`; } }
       await sleep(2500);
     }
     return "แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น";
@@ -3562,31 +3587,39 @@ async function ilauncherAdvanced(d, pass, state, exit) {
       if (!why) break;
       say(why);
     }
-    if (why) throw new Error(`${why} · เครื่องนี้น่าจะเป็น iLauncher อีกแบบ (รุ่น ${ver || "?"}) · กด 👆 สอนวิธีออก 1 ครั้ง เว็บจำแยกให้ ไม่ทับแบบเดิม`);
+    const auto = !ways.length || (why && (wrong || pkg === "com.idata.ilauncher"));
+    if (why && !auto) throw new Error(`${why} · เครื่องนี้น่าจะเป็น iLauncher อีกแบบ (รุ่น ${ver || "?"}) · กด 👆 สอนวิธีออก 1 ครั้ง เว็บจำแยกให้ ไม่ทับแบบเดิม`);
     if (!ways.length && (ilMenu(nodes) || (pkg && pkg !== "com.idata.ilauncher")) && (await menuWay([]))) return "";
     if (has(nodes)) say("หน้าใส่รหัสขึ้นแล้ว");
     else {
+      state.way = undefined; state.viaExit = false;      // what was shown is for another kind: Exit is found by its name
       // IN FD 07 video (2026-12-18): taps on the clock line (240,180 on 480x800) opened the box, but the next taps
       // closed it again (a tap outside the box closes it). So tap an exact count, check, and go one higher; the count
       // that works is kept for next time. Other spots tried that day opened nothing.
       const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
       const clock = txt.find((n) => /\d{1,2}:\d{2}/.test(n.text) && n.y < H * 0.4);
-      const x = Math.round(W / 2), y = Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225);
+      // first the empty place under the icons, where people tap (owner's video), then the clock line. A spot that opens an app is given up at once
+      const spots = [ilBlank(nodes, W, H), { x: Math.round(W / 2), y: Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225) }].filter((p) => p && !ilIconAt(nodes, p.x, p.y, W, H));
       const kept = +(st.load("ilTaps", {})[key] || 0);
       const counts = [...new Set([...(kept ? [kept] : []), ...Array.from({ length: 10 }, (_, i) => i + 3)])];
-      say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · จะแตะที่ ${x},${y} · ลองทีละ ${counts.join(",")} ครั้ง`);
-      for (const n of counts) {
-        await quickTaps(d, x, y, n);
+      say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · ไอคอน: ${ilLabels(nodes, W, H).map((l) => `${(l.text || l.desc).slice(0, 14)} ${l.x},${l.y}`).slice(0, 16).join(" | ") || "อ่านไม่ได้"} · จะแตะที่ ${spots.map((p) => p.x + "," + p.y).join(" แล้ว ")} · ลองทีละ ${counts.join(",")} ครั้ง`);
+      spot: for (const p of spots) for (const n of counts) {
+        await quickTaps(d, p.x, p.y, n);
         await sleep(1000);
         nodes = await screen();
-        if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [key]: n }); break; }
-        if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
+        if (has(nodes)) {
+          say(`แตะที่ว่าง ${p.x},${p.y} ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`);
+          st.save("ilTaps", { ...st.load("ilTaps", {}), [key]: n }); st.save("ilWay", { ...st.load("ilWay", {}), [d.serial]: "auto" });
+          break spot;
+        }
+        if (await strayed()) break;
         await sleep(2500);   // let iLauncher's tap counter start over
       }
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
-      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลอง 3–12 ครั้ง) · กด 👆 สอนวิธีออก แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
+      if (own) { const m = { ...st.load("ilWay", {}) }; delete m[d.serial]; st.save("ilWay", m); }
+      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลองที่ว่างใต้ไอคอนและแถวนาฬิกาแล้ว) · กด 👆 สอนวิธีออก แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
     }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));

@@ -1002,6 +1002,8 @@ ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#w
   ok([1, 3, 5].every((i) => p[i][0] <= 2 && p[i][1] <= 2) && [0, 4].every((i) => p[i][0] >= 4 && p[i][1] >= 9) && p[2][1] > 2 && p[2][1] < 9, "each card goes to its own zone, one without a zone stays near the middle");
   const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
 }
+ok(await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev .wfchg i").length === 2, null, { timeout: 10000 }).then(() => true, () => false), "a charging device shows the moving battery on its card");
+{ const ord = () => page.textContent("#wfOrd"), a = await ord(); await page.click("#wfOrd"); const b = await ord(); await page.click("#wfOrd"); ok(a.includes("ตามชื่อ") && b.includes("ตามโซน") && (await ord()) === a, "cards stand by name, one button switches to the zone map and back"); }
 ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing selected: the bottom bar and the popup stay hidden");
 {
   // search on this page: a line to what was found and to nothing else

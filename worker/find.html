@@ -39,6 +39,7 @@ button:focus-visible,.btn:focus-visible{outline:3px solid var(--cy);outline-offs
   <div class="stage" id="stage"><div class="core none" id="core" role="status"><b id="word"></b><span id="lvl"></span></div></div>
   <div id="trend"></div>
   <div class="hist"><canvas id="hist" aria-hidden="true"></canvas><div><span id="peak">30 วินาทีล่าสุด</span><span id="raw"></span></div></div>
+  <div class="two" id="lost" hidden><button id="pick">↻ เลือกเครื่องใหม่</button><button id="rep">คัดลอกรหัสตรวจ</button></div>
   <div class="two"><button id="ring">🔊 ให้เครื่องร้อง</button><button class="done" id="found">✓ เจอแล้ว</button></div>
 </main>
 <section class="sheet" id="sheet"><div id="sheetIn"><h1>กำลังโหลด ...</h1></div></section>
@@ -46,7 +47,7 @@ button:focus-visible,.btn:focus-visible{outline:3px solid var(--cy);outline-offs
 "use strict";
 {
 const $=(i)=>document.getElementById(i),tok=location.pathname.split("/")[2]||"",mix=(a,b,k)=>a+(b-a)*k,still=matchMedia("(prefers-reduced-motion:reduce)").matches;
-const QUIET=5000;                      // silent this long = not in the area (or the signal went away)
+let QUIET=5000,SPAN=1500;                      // silent this long = not in the area (or the signal went away)
 const LOW=-97,HIGH=-52;                // dBm -> 0..1; a first guess, to be set after trying real devices
 const S={s:null,net:0,over:0,started:0,how:"",err:"",others:new Set()},sam=[];      // S.s: what the server last said · sam: [time, dBm]
 const NATIVE=window.IdataFind,UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),DROID=/Android/.test(UA);
@@ -94,18 +95,35 @@ const heard=(rssi)=>{if(!(rssi<0&&rssi>-127))return;const t=performance.now();sa
 window.__find={adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
 const uid=(u)=>{u=String(u).toLowerCase();return /^[0-9a-f]{32}$/.test(u)?u.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5"):u};
 function onAdv(e){const l=e.uuids||(e.device&&e.device.uuids)||[];if(e.device&&e.device.id&&S.others.size<200)S.others.add(e.device.id);if(S.s&&l.some((u)=>uid(u)===S.s.uuid))heard(e.rssi)}
+/* An iPhone tells the strength of a device once and then keeps silent until it is asked anew. So the listening is ended and
+   begun again all the time; when that brings nothing the pauses get longer, and the device is fetched anew from Bluefy's own list */
+const ST={ev:0,re:0,err:"",dry:0},hooked=new WeakSet(),nap=(ms)=>new Promise((r)=>setTimeout(r,ms));let AB=null,picking=false;
+function hook(d){if(hooked.has(d))return;hooked.add(d);const on=(e)=>{if(d.id===DEV.id){ST.ev++;ST.dry=0;heard(e.rssi)}};if(d.addEventListener)d.addEventListener("advertisementreceived",on);else d.onadvertisementreceived=on}
+async function watch(d){
+  if(AB)AB.abort();if(d.unwatchAdvertisements)try{await d.unwatchAdvertisements()}catch(e){}
+  AB=new AbortController();const w=Promise.resolve(d.watchAdvertisements({signal:AB.signal}));w.catch(()=>{});await Promise.race([w,nap(2500)])}
+async function choose(){
+  picking=true;
+  try{const d=await BT.requestDevice({filters:[{services:[S.s.uuid]}]}),was=DEV;DEV=d;if(!d.watchAdvertisements)throw new Error("no watchAdvertisements");hook(d);
+    if(was&&was!==d&&AB){AB.abort();AB=null}ST.dry=0;await watch(d)}
+  finally{picking=false}}
+async function keep(){
+  while(!S.over){
+    await nap(250);const l=sam[sam.length-1];if(picking||document.hidden||(l&&performance.now()-l[0]<600))continue;
+    try{ST.re++;ST.dry++;
+      if(ST.dry%4===0&&BT.getDevices){const d=(await BT.getDevices()).find((x)=>x.id===DEV.id);if(d&&d.watchAdvertisements&&!picking){hook(d);DEV=d}}
+      if(!picking)await watch(DEV)}catch(e){ST.err=String(e&&e.message||e)}
+    // a new sign of life ends the pause at once
+    const n=ST.ev,till=performance.now()+Math.min(4000,900+ST.dry*400);while(ST.ev===n&&!picking&&performance.now()<till)await nap(100)}
+  if(AB)AB.abort()}
+const report=()=>`${probe()} · ได้ยิน ${ST.ev} · เริ่มใหม่ ${ST.re} · ${ST.err||"ไม่มีข้อผิดพลาด"}\n${String(DEV&&DEV.watchAdvertisements).slice(0,2500)}`;
 async function listen(){
   if(NATIVE){NATIVE.start(S.s.uuid);S.how="app";return}
   // Bluefy (iPhone): bluetooth.watchAdvertisements(options); Chrome with its test switch: bluetooth.requestLEScan(options)
   canWatch();if(!BT)throw new Error("no bluetooth");
   if(BT.addEventListener)BT.addEventListener("advertisementreceived",onAdv);else BT.onadvertisementreceived=onAdv;
   if(!BT.watchAdvertisements&&!BT.requestLEScan){
-    DEV=await BT.requestDevice({filters:[{services:[S.s.uuid]}]});
-    if(!DEV.watchAdvertisements)throw new Error("no watchAdvertisements");
-    const on=(e)=>heard(e.rssi);if(DEV.addEventListener)DEV.addEventListener("advertisementreceived",on);else DEV.onadvertisementreceived=on;
-    await DEV.watchAdvertisements();S.how="device";
-    // it may stop by itself after a while: ask again when it has been silent
-    setInterval(()=>{if(S.over||document.hidden)return;const l=sam[sam.length-1];if(!l||performance.now()-l[0]>3000)try{Promise.resolve(DEV.watchAdvertisements()).catch(()=>{})}catch(e){}},4000);return}
+    await choose();S.how="device";QUIET=8000;SPAN=3000;keep();return}
   const f=BT.watchAdvertisements?"watchAdvertisements":"requestLEScan";let last=null;
   for(const o of [{acceptAllAdvertisements:true,keepRepeatedDevices:true},{filters:[{services:[S.s.uuid]}],keepRepeatedDevices:true}])
     try{await BT[f](o);S.how=f;S.err="";return}catch(e){last=e}
@@ -119,7 +137,7 @@ async function start(){
   requestAnimationFrame(frame);
 }
 /** 0..1 from the last 1.5 s: Bluetooth jumps up and down a lot, the stronger half tells the distance better */
-function level(t){const l=sam.filter((x)=>t-x[0]<1500).map((x)=>x[1]).sort((a,b)=>b-a);if(!l.length)return null;const k=l.slice(0,Math.ceil(l.length/2)),m=k.reduce((a,b)=>a+b,0)/k.length;W.db=m;return Math.max(.08,Math.min(1,(m-LOW)/(HIGH-LOW)))}
+function level(t){const l=sam.filter((x)=>t-x[0]<SPAN).map((x)=>x[1]).sort((a,b)=>b-a);if(!l.length)return null;const k=l.slice(0,Math.ceil(l.length/2)),m=k.reduce((a,b)=>a+b,0)/k.length;W.db=m;return Math.max(.08,Math.min(1,(m-LOW)/(HIGH-LOW)))}
 
 /* ---- the wave: no direction is known, so there is no radar dot; it gets clear, dense, fast and hot when near ---- */
 const GREY=[124,143,168],W={v:0,L:0,aim:0,run:0,last:0,next:0,snd:0,log:[],hit:0,has:0,had:0,db:null,seed:Array.from({length:40},()=>Math.random()*6.28)};
@@ -163,6 +181,7 @@ function frame(now){
   if(now>logAt){logAt=now+500;W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist();
     const v=read(now);$("core").classList.toggle("none",v[0]!=="has");put("word",v[1]);put("lvl",v[2]);put("trend",v[3]);$("trend").style.color=v[4];
     const k=sam.filter((x)=>now-x[0]<1000).length;put("raw",W.has?`${Math.round(W.db)} dBm · ${k}/วิ`:S.others.size?`ได้ยินบลูทูธอื่น ${S.others.size} ตัว`:"")}
+  const gone=S.how!=="device"||W.has;if($("lost").hidden!==gone)$("lost").hidden=gone;
   $("core").style.setProperty("--c",css);
   if(W.has&&now>=W.next){W.next=now+1250*.068**L;W.hit=now;if(W.snd){beep(mix(750,1900,L));try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}}
   const p=Math.max(0,1-(now-W.hit)/140);$("core").style.boxShadow=`0 0 ${mix(6,46,p*L)}px ${mix(0,16,p*L)}px rgba(${rgb.join()},${.25+p*.5})`;if(!still)$("core").style.transform=`scale(${1+p*.05*L})`;
@@ -199,6 +218,8 @@ async function poll(){
   polling=false;setup()}
 function stopAll(){sound(false);try{NATIVE&&NATIVE.stop()}catch(e){}}
 $("ring").onclick=async()=>{const on=!(ringTill>Date.now());$("ring").disabled=true;const r=await post("ring",{on}).catch(()=>null);$("ring").disabled=false;if(r&&r.status===200)ringTill=on?Date.now()+r.j.ring:0;else put("trend","สั่งไม่สำเร็จ ลองอีกครั้ง");ringBtn()};
+$("pick").onclick=()=>choose().catch(()=>{if(!DEV)return;put("trend","ยังไม่ได้เลือกเครื่อง")});
+$("rep").onclick=async()=>{let ok=false;const t=report();try{await navigator.clipboard.writeText(t);ok=true}catch(e){}put("rep",ok?"คัดลอกแล้ว ✓":"คัดลอกไม่ได้");if(!ok)alert(t)};
 let sure=0;
 $("found").onclick=async()=>{      // asked twice: it closes the search for everyone
   if(Date.now()-sure>4000){sure=Date.now();$("found").textContent="กดอีกครั้ง ถ้าเจอจริง";setTimeout(()=>{if(Date.now()-sure>=3900)$("found").textContent="✓ เจอแล้ว"},4000);return}

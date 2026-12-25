@@ -49,8 +49,12 @@ const $=(i)=>document.getElementById(i),tok=location.pathname.split("/")[2]||"",
 const QUIET=5000;                      // silent this long = not in the area (or the signal went away)
 const LOW=-97,HIGH=-52;                // dBm -> 0..1; a first guess, to be set after trying real devices
 const S={s:null,net:0,over:0,started:0,how:"",err:"",others:new Set()},sam=[];      // S.s: what the server last said · sam: [time, dBm]
-const NATIVE=window.IdataFind,BT=navigator.bluetooth,UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),DROID=/Android/.test(UA);
-const canWatch=!!(BT&&(BT.watchAdvertisements||BT.requestLEScan));
+const NATIVE=window.IdataFind,UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),DROID=/Android/.test(UA);
+// asked anew each time: a browser app such as Bluefy may add its Bluetooth part after the page has started
+let BT=null;
+const canWatch=()=>{const l=[navigator.bluetooth,window.bluetooth].filter(Boolean);BT=l.find((b)=>b.watchAdvertisements||b.requestLEScan)||l[0]||null;return !!(BT&&(BT.watchAdvertisements||BT.requestLEScan))};
+/** what this browser offers, in one line to send to us when it does not work */
+const probe=()=>{const m=new Set();for(let o=BT;o&&o!==Object.prototype&&m.size<30;o=Object.getPrototypeOf(o))for(const k of Object.getOwnPropertyNames(o))if(!/^(constructor|_)/.test(k))m.add(k);return "รหัสตรวจ: "+(BT?"มีบลูทูธ · "+([...m].join(", ")||"-"):"ไม่มีบลูทูธ")+" · "+UA.replace(/^.*?AppleWebKit\S*\s*(\([^)]*\))?\s*/,"")};
 const post=(act,body)=>fetch(`/f/${tok}/${act}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body||{})}).then(async(r)=>({status:r.status,j:await r.json().catch(()=>({}))}));
 
 /* ---- sheets: before the walk, and when it is over ---- */
@@ -68,11 +72,14 @@ function setup(){
   if(S.over)return ending();if(!S.s)return sheet("net"+S.net,el("h1",{text:S.net>1?"ต่ออินเทอร์เน็ตไม่ได้":"กำลังโหลด ..."}),el("p",{text:S.net>1?"กำลังลองใหม่ให้เอง":""}));
   if(S.started)return sheet("");
   const h=el("h1",{text:"ตามหา "+who()});
-  if(NATIVE||canWatch)return sheet("go",h,el("p",{text:"เดินไปแถวที่บอก แล้วดูคลื่นในจอ ยิ่งใกล้ยิ่งชัด และเสียงติ๊ดถี่ขึ้น"}),el("button",{class:"big",id:"go",text:"▶ เริ่มเดินหา",onclick:start}),el("p",{class:"mu",text:"ถ้ามือถือถามสิทธิ์บลูทูธ กดอนุญาต"+(IOS?" · ถ้าไม่ขึ้นอะไร ให้เปิดสวิตช์ Enable BLE Advertisements ในตั้งค่าของ Bluefy":"")}));
+  const can=canWatch();if(NATIVE||can)return sheet("go",h,el("p",{text:"เดินไปแถวที่บอก แล้วดูคลื่นในจอ ยิ่งใกล้ยิ่งชัด และเสียงติ๊ดถี่ขึ้น"}),el("button",{class:"big",id:"go",text:"▶ เริ่มเดินหา",onclick:start}),el("p",{class:"mu",text:"ถ้ามือถือถามสิทธิ์บลูทูธ กดอนุญาต"+(IOS?" · ถ้าไม่ขึ้นอะไร ให้เปิดสวิตช์ Enable BLE Advertisements ในตั้งค่าของ Bluefy":"")}));
+  if(IOS&&BT)return sheet("switch",h,el("p",{text:"เปิดใน Bluefy ถูกแล้ว แต่ Bluefy ยังไม่ให้หน้านี้ฟังสัญญาณรอบตัว"}),el("ol",{},
+    el("li",{},el("b",{text:"ในตั้งค่าของ Bluefy เปิด Enable BLE Advertisements"})),
+    el("li",{},el("b",{text:"กลับมาแล้วโหลดหน้านี้ใหม่"}),el("button",{class:"big",text:"โหลดใหม่",onclick:()=>location.reload()}))),el("p",{class:"mu",id:"probe",text:probe()}));
   if(IOS)return sheet("ios",h,el("p",{text:"iPhone ต้องเปิดหน้านี้ในแอป Bluefy (ฟรี) เพราะ Safari อ่านบลูทูธไม่ได้"}),el("ol",{},
     el("li",{},el("b",{text:"ลงแอป Bluefy (ครั้งแรกครั้งเดียว)"}),el("a",{class:"btn",href:"https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055",text:"เปิด App Store"})),
     el("li",{},el("b",{text:"ในตั้งค่าของ Bluefy เปิด Enable BLE Advertisements"})),
-    el("li",{},el("b",{text:"คัดลอกลิงก์นี้ ไปวางในช่องที่อยู่ของ Bluefy"}),link(),copyBtn())),el("p",{class:"mu",text:"ไม่ต้องใส่รหัสผ่านใด ๆ ใน Bluefy"}));
+    el("li",{},el("b",{text:"คัดลอกลิงก์นี้ ไปวางในช่องที่อยู่ของ Bluefy"}),link(),copyBtn())),el("p",{class:"mu",text:"ไม่ต้องใส่รหัสผ่านใด ๆ ใน Bluefy"}),el("p",{class:"mu",id:"probe",text:probe()}));
   if(DROID)return sheet("droid",h,el("p",{text:"Android ต้องเปิดหน้านี้ในแอปเล็กของเรา เพราะ Chrome อ่านบลูทูธไม่ได้"}),el("ol",{},
     el("li",{},el("b",{text:"ลงแอป IDATA ตามหา (ครั้งแรกครั้งเดียว)"}),el("a",{class:"btn",href:"/f/app.apk",text:"⬇ โหลดแอป"}),el("span",{class:"mu",text:"โหลดเสร็จแตะไฟล์ ถ้าถามเรื่องแอปที่ไม่รู้จัก กดอนุญาตให้ Chrome"})),
     el("li",{},el("b",{text:"เปิดหน้านี้ในแอป"}),el("a",{class:"btn big",id:"inapp",href:`intent://f/${tok}#Intent;scheme=idatafind;package=th.flashbpl.idatafind;end`,text:"เปิดในแอป"}))),el("p",{class:"mu",text:"แอปอ่านแค่ความแรงบลูทูธของเครื่องที่ตามหา ไม่เก็บข้อมูลในมือถือ"}));
@@ -87,7 +94,8 @@ function onAdv(e){const l=e.uuids||(e.device&&e.device.uuids)||[];if(e.device&&e
 async function listen(){
   if(NATIVE){NATIVE.start(S.s.uuid);S.how="app";return}
   // Bluefy (iPhone): bluetooth.watchAdvertisements(options); Chrome with its test switch: bluetooth.requestLEScan(options)
-  BT.addEventListener("advertisementreceived",onAdv);
+  canWatch();if(!BT)throw new Error("no bluetooth");
+  if(BT.addEventListener)BT.addEventListener("advertisementreceived",onAdv);else BT.onadvertisementreceived=onAdv;
   const f=BT.watchAdvertisements?"watchAdvertisements":"requestLEScan";let last=null;
   for(const o of [{acceptAllAdvertisements:true,keepRepeatedDevices:true},{filters:[{services:[S.s.uuid]}],keepRepeatedDevices:true}])
     try{await BT[f](o);S.how=f;S.err="";return}catch(e){last=e}

@@ -5,7 +5,7 @@ export const hasWebUsb = () => true;
 export class Device {
   constructor(serial) { this.serial = serial; this.used = Date.now(); this.info = {}; this.closed = false; this.disconnected = new Promise((r) => (this._bye = r)).then(() => { this.closed = true; }); }
   async rest() { if (!this._again || this.closed || this.resting) return false; this.resting = true; window.__rests = (window.__rests || 0) + 1; return true; }
-  async sh(cmd) { this.used = Date.now(); if (this.resting) { window.__wakes = (window.__wakes || 0) + 1; this.resting = false; if (!(window.__direct || {})[this.addr]) { this._bye(); throw new Error("UNPLUGGED"); } } if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via && !/mWakefulness/.test(cmd)) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
+  async sh(cmd) { this.used = Date.now(); if (this.resting) { window.__wakes = (window.__wakes || 0) + 1; this.resting = false; if (!(window.__direct || {})[this.addr]) { this._bye(); throw new Error("UNPLUGGED"); } } if (this.stopped) throw new Error("STOPPED"); if (window.__noAnswer && !this.via && !/mWakefulness/.test(cmd)) return new Promise(() => {}); if (window.__slowWifi && !this.via && /dumpsys wifi/.test(cmd)) return new Promise(() => {}); if (window.__safe && /ro\.sys\.safemode/.test(cmd)) return { out: "1\n", err: "", code: 0 }; return await window.__sh(this.serial, cmd); }
   async stop() { this.stopped = true; window.__stops = (window.__stops || 0) + 1; }
   async shStream(cmd, onLine) {
     const r = await this.sh(cmd);
@@ -60,7 +60,8 @@ export async function stopServer() { window.__stopped = (window.__stopped || 0) 
 export async function portPeers() { return ["10.0.0.77"]; }
 export async function enableWifiPort(dev, port, say, force) { window.__wport = (window.__wport || 0) + 1; if (force) window.__forced = true; if (window.__noIp) return { ip: "", port, restarted: false }; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
 
-export async function wifiAp(dev) { if (window.__ssid && !dev.via) return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: window.__ssid }; return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "Hub" }; }
+export const WIFI_INFO = "(dumpsys wifi </dev/null 2>/dev/null &) | grep -m1 mWifiInfo";
+export async function wifiAp(dev) { if (window.__slowWifi && !dev.via) return new Promise(() => {}); if (window.__ssid && !dev.via) return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: window.__ssid }; return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "Hub" }; }
 
 export async function keepAwake(dev, on) { window.__awake = on ? 1 : 0; return on ? { stay: "0", ws: "null" } : null; }
 

@@ -464,10 +464,12 @@ export async function enableWifiPort(dev, port = 5555, say = () => {}, force = f
   return { ip, port, restarted: true };
 }
 
+/** the device's Wi-Fi link in one line, handed over as soon as it is written: the report goes on for long after it (over 10 s on a 95W, Android 6), and nobody waits for its end */
+export const WIFI_INFO = "(dumpsys wifi </dev/null 2>/dev/null &) | grep -m1 mWifiInfo";
 /** which access point the device is on right now (its BSSID), read from the device itself */
 export async function wifiAp(dev) {
   let out = "";
-  try { out = (await dev.sh("dumpsys wifi | grep -m1 mWifiInfo")).out; } catch (e) { /* ignore */ }
+  try { out = (await dev.sh(WIFI_INFO)).out; } catch (e) { /* ignore */ }
   if (!/BSSID/.test(out)) { try { out = (await dev.sh("cmd wifi status")).out; } catch (e) { /* ignore */ } }
   const b = /BSSID: ?([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})/.exec(out), r = /RSSI: ?(-?\d+)/.exec(out), n = /SSID: ?"?([^",\n]+)"?/.exec(out);
   if (!b || /^02:00:00:00:00:00$/i.test(b[1])) return null;

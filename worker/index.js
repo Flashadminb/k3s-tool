@@ -27,9 +27,11 @@
  *
  * Device history + lost-device alerts: worker/monitor.js (tables mon_*).
  * AI doctor (owner only): worker/doctor.js (tables ai_*).
+ * What the BPL city site shows of the devices: worker/city.js (sends once a minute, keeps nothing).
  */
 import { MON_SCHEMA, monReport, monApi } from "./monitor.js";
 import { tgTick, tgHook } from "./telegram.js";
+import { cityTick } from "./city.js";
 import { aiApi, AI_SCHEMA } from "./doctor.js";
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
@@ -811,8 +813,14 @@ async function publicApi(req, env, url, body) {
 const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/sw.js"]);
 
 export default {
-  // once a minute (wrangler.toml [triggers]): Telegram alerts
-  async scheduled(ev, env) { await ensureSchema(env); await tgTick(env); },
+  // once a minute (wrangler.toml [triggers]): Telegram alerts, then the numbers for the BPL city. Neither can stop the other
+  async scheduled(ev, env) {
+    await ensureSchema(env);
+    const err = await tgTick(env).then(() => null, (e) => e);
+    const c = await cityTick(env).catch(() => "error");
+    if (c && c !== 200) console.log("city: " + c);
+    if (err) throw err;
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname, m = req.method;

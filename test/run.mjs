@@ -171,10 +171,11 @@ stub("logcat", `echo "11-27 10:00:00.000 I/Test: hello"`);
 // 1x1 png
 writeFileSync(join(ROOT, "shot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
 
-const map = (s) => s.replaceAll("/sdcard", SD).replaceAll("/data/local/tmp", TMP);
+// a device with a storage folder of its own (sd-SERIAL) uses that one, the others share
+const map = (s, serial) => s.replaceAll("/sdcard", serial && existsSync(join(ROOT, "sd-" + serial)) ? join(ROOT, "sd-" + serial) : SD).replaceAll("/data/local/tmp", TMP);
 const unmap = (s) => s.replaceAll(SD, "/sdcard").replaceAll(TMP, "/data/local/tmp");
 const shell = (serial, cmd) => {
-  const r = spawnSync("dash", ["-c", map(cmd)], { encoding: "utf8", env: { ...process.env, PATH: BIN + ":" + process.env.PATH, PMSTATE: join(ROOT, "pm-" + serial), SERIAL: serial } });
+  const r = spawnSync("dash", ["-c", map(cmd, serial)], { encoding: "utf8", env: { ...process.env, PATH: BIN + ":" + process.env.PATH, PMSTATE: join(ROOT, "pm-" + serial), SERIAL: serial } });
   return { out: unmap(r.stdout), err: unmap(r.stderr), code: r.status };
 };
 
@@ -1350,7 +1351,7 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   const btn = (t) => page.click(`#wfDetail button:has-text('${t}')`), ask = async () => { await page.waitForSelector("#dlg:not([hidden])"); const t = await page.textContent("#dlgText"); await page.click("#dlgOk"); return t; }, del = async (t) => { await btn(t); return ask(); };
   const help = () => page.textContent("#help"), logT = () => page.textContent("#log"), clear = async (t) => { await page.evaluate(() => { document.getElementById("help").hidden = true; }); for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes(t)) errors.splice(i, 1); };
   // inside, the company's rule refuses every photo; outside they go
-  stub("rm", `case "$(cat "${il}" 2>/dev/null)" in home|box|menu|apps) for a; do case "$a" in */success/*|*/fail/*) echo "rm: $a: Operation not permitted" >&2; no=1;; esac; done;; esac; [ -n "$no" ] && exit 1; [ -f "${join(ROOT, "rm-slow")}" ] && sleep 4; exec /bin/rm "$@"`);
+  stub("rm", `case "$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)" in home|box|menu|apps) for a; do case "$a" in */success/*|*/fail/*) echo "rm: $a: Operation not permitted" >&2; no=1;; esac; done;; esac; [ -n "$no" ] && exit 1; [ -f "${join(ROOT, "rm-slow")}" ] && sleep 4; exec /bin/rm "$@"`);
   // iLauncher is the manager of this device, and it is outside right now (AREA01, 24 Dec): nothing was ever refused on this computer
   writeFileSync(il, "out"); writeFileSync(join(ROOT, "il-do"), ""); let fresh = false;
   const tile = () => page.evaluate(() => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return e ? e.textContent : ""; }), tileIs = (t) => page.waitForFunction((t) => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return (e ? e.textContent : "") === t; }, t, { timeout: 6000 }).then(() => true, () => false);
@@ -1433,7 +1434,33 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "76" }; i.bannedFound = []; });
   // the other iLauncher manages nothing and refuses nothing: no mark. Opening the card asks the device again
   rmSync(join(ROOT, "il-do")); await page.click("#wfDetail .wfx2"); await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); ok(await tileIs("") && await page.waitForFunction(() => !document.querySelector("#wfDetail .wfil") && document.getElementById("wfIl").hidden, null, { timeout: 6000 }).then(() => true, () => false), "an iLauncher that refuses nothing: no mark anywhere");
-  execFileSync("/bin/rm", ["-f", join(BIN, "rm")]); for (const f of [il, il + ".n", il + ".pw"]) rmSync(f, { force: true });
+  // two devices ticked, one has to leave and the other has no iLauncher: the page tells them apart by itself
+  await page.evaluate(() => { const b = document.querySelector("#wfDetail .wfx2"); if (b) b.click(); });
+  const S2 = join(ROOT, "sd-AREASERIAL02"), two2 = () => readdirSync(join(S2, S)).length, fill2 = () => { fill(); for (let i = 0; i < 4; i++) put(join(S2, S, `v${i}.jpg`), 10); }; mkdirSync(join(S2, F), { recursive: true }); fill2();
+  await page.evaluate(() => { window.__direct["10.0.0.33:5555"] = "AREASERIAL02"; const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.AREASERIAL02 = { serial: "AREASERIAL02", model: "K3S", wifiAddr: "10.0.0.33:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r)); });
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("ค้นหาเครื่อง")).click()); await page.waitForTimeout(500); }
+  ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="AREASERIAL02"]:not(.off) .wfbd span.s', { timeout: 20000 }).catch(() => null)), "a second device joins"); await idle();
+  const row = () => page.evaluate(() => { const r = document.getElementById("wfOutRow"); return r.hidden || r.offsetParent === null ? "" : document.getElementById("wfOutN").textContent; }), rowIs = (t) => page.waitForFunction((t) => { const r = document.getElementById("wfOutRow"); return (r.hidden ? "" : document.getElementById("wfOutN").textContent) === t; }, t, { timeout: 6000 }).then(() => true, () => false);
+  await page.evaluate(() => document.querySelector("[data-act=wifiAll]").click());
+  ok(await rowIs(""), "nobody has to leave: the bar at the bottom does not ask");
+  await day(0, "765432"); await page.waitForTimeout(200);
+  // somebody puts the first one back into iLauncher at the device: what the page read before is old now, pressing asks again
+  writeFileSync(join(ROOT, "il-do"), ""); writeFileSync(il, "home"); await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.kiosk = false; delete i.ban; i.ilOwner = false; i.delNo = false; });
+  const asked = async (act) => { await page.click(`#wfDock [data-act=${act}]`); return ask(); };
+  const p1 = await asked("wifiDelSuccess"); await idle();
+  ok(p1.includes("แล้วกลับเข้าให้เอง 1 เครื่อง") && p1.includes("ไม่ต้องออก 1 เครื่อง") && p1.includes("จะทำกับทุกเครื่อง 2 เครื่อง"), "asked before deleting: who has to leave, who does not: " + p1.replace(/\s+/g, " ").slice(0, 230));
+  ok(none(S) && two2() === 0 && at() === "home" && !existsSync(join(ROOT, "il-AREASERIAL02")) && !(await page.isVisible("#help")), "both are empty, the first one is back in iLauncher, the other one was never touched for it");
+  const lg = (await logT()).split("ลบรูป success ...")[0];
+  ok(/RIAL02: ลบ 4 ไฟล์/.test(lg) && /IAL001: ลบ 5 ไฟล์/.test(lg) && /IAL001: กลับเข้า iLauncher แล้ว/.test(lg) && !/RIAL02: [^:]*iLauncher/.test(lg), "the log says the same: each one's own files, and only the first one left and went back");
+  ok(await rowIs("🚪 ต้องออก iLauncher ก่อนลบ 1 เครื่อง · ลบได้เลย 1 เครื่อง"), "the bar now says how many of each: " + await row());
+  ok(await page.evaluate(() => { const n = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'), a = n.getBoundingClientRect(), b = n.querySelector("i").getBoundingClientRect(), c = n.closest(".wfdev").getBoundingClientRect(); return b.width > 20 && b.right <= a.right && b.bottom <= a.bottom + 2 && a.right < c.right && a.bottom < c.bottom; }), "the words of the mark are not cut off on the frame");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-many.png" });
+  // the plain way for all: the other one is deleted, the first one refuses, and the box says exactly that
+  fill2(); await page.selectOption("#wfOutWay", "plain"); const p2 = await asked("wifiDelSuccess"); await idle();
+  ok(p2.includes("1 เครื่องอยู่ใน iLauncher จะลบไม่ได้") && count(S) === "5" && two2() === 0 && at() === "home", "plain for all: said beforehand who will refuse");
+  ok((await help()).includes("ลบเสร็จบางเครื่อง") && (await help()).includes("ลบเสร็จ 1 เครื่อง · ไม่สำเร็จ 1 เครื่อง") && !(await help()).includes("ยังไม่มีไฟล์ไหนถูกลบ"), "and afterwards how many went through: " + (await help()).slice(0, 160)); await clear("ลบเสร็จ 1 เครื่อง");
+  await page.selectOption("#wfOutWay", "each"); await page.evaluate(() => { document.querySelector("[data-act=wifiNone]").click(); window.__wdevs.AREASERIAL02.close(); delete window.__direct["10.0.0.33:5555"]; });
+  execFileSync("/bin/rm", ["-f", join(BIN, "rm")]); for (const f of [join(ROOT, "il-do"), il, il + ".n", il + ".pw"]) rmSync(f, { force: true });
 }
 
 ok(errors.length === 0, "no JS errors " + errors.join(" | "));

@@ -830,8 +830,8 @@ details.fold>summary{cursor:pointer;color:var(--mut);font-size:15px;padding:4px 
 .wfgrid .wfdev .mt,.wfgrid .wfdev .st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .wfgrid[data-z="s"] .wfdev .mt,.wfgrid[data-z="s"] .wfdev .st{display:none}
 .wfgrid .wfdev .wfbd{flex-wrap:nowrap;overflow:hidden;gap:3px;margin-top:2px}.wfgrid .wfdev .wfbd span{padding:0 4px;font-size:10px}
-/* the mark on a device's frame: gives way to the counts (first its text, then itself); the coloured edge stays at every size */
-.wfneed{display:inline-flex;flex-wrap:wrap;column-gap:4px;box-sizing:border-box;flex:0 1 auto;min-width:23px;height:17px;overflow:hidden;margin-left:auto;font-style:normal;font-size:10px;font-weight:700;line-height:15px;border-radius:7px;padding:0 4px;border:1px solid #ffb84a;color:#ffd58a;background:rgba(255,170,50,.16)}.wfneed i{font-style:normal;white-space:nowrap}.wfneed.out{border-color:#4fd6a0;color:#9df0cc;background:rgba(60,210,150,.14)}.wfgrid .wfdev .wfbd span{flex:none}.wfgrid[data-z="s"] .wfneed{display:none}
+/* the mark on a device's frame, before the line under its name; the coloured edge stays at every size */
+.wfneed{display:inline-block;box-sizing:border-box;height:16px;margin-right:6px;vertical-align:top;font-style:normal;font-size:10.5px;font-weight:700;line-height:14px;border-radius:7px;padding:0 5px;border:1px solid #ffb84a;color:#ffd58a;background:rgba(255,170,50,.16)}.wfneed i{font-style:normal;margin-left:3px}.wfneed.out{border-color:#4fd6a0;color:#9df0cc;background:rgba(60,210,150,.14)}.wfgrid .wfdev .wfbd span{flex:none}
 .wfgrid .wfdev:has(.wfneed):before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#ffb84a}.wfgrid .wfdev:has(.wfneed.out):before{background:#4fd6a0}
 .wfx #wfIl{font-size:12px;border-radius:12px;padding:3px 11px;border:1px solid #ffb84a;color:#ffd58a;background:rgba(255,170,50,.13)}
 .wfgrid .wfdev .pg{position:absolute;left:8px;right:8px;bottom:3px}
@@ -859,9 +859,9 @@ body.no-live [data-act=live],body.no-ai [data-act=doctor]{display:none!important
 .fl.lock{stroke:#ffcf5a}.fl.idle{opacity:.18}.fl.selc{opacity:.8}
 @media(max-width:1000px){.wfmid,.wfnet{display:none}.wfpop{top:70px}}
 .wfx.hasdock .wfstage{height:calc(100vh - 335px)}.wfsel{width:auto!important;max-width:220px;min-width:0!important;flex:none;font-size:13px}
-.wfdock{padding:8px 14px;gap:10px}
+.wfdock{padding:8px 14px;gap:10px}.wfoutrow{flex:1 0 100%;display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:#ffd28a}.wfoutrow[hidden]{display:none}.wfoutrow label{display:flex;align-items:center;gap:8px;color:var(--tx,#e8f4ff);max-width:100%}.wfoutrow .wfsel{max-width:100%;flex:0 1 auto;font-size:14px;padding:7px 10px;border-color:#c98a2b}
 /* cards lower than 76 px: closer lines, so the counts are not cut off at the bottom */
-.wfgrid.tight .wfdev{padding:3px 9px}.wfgrid.tight .wfdev .nm{line-height:20px}.wfgrid.tight .wfdev .mt,.wfgrid.tight .wfdev .st{line-height:15px}.wfgrid.tight .wfdev .wfbd{line-height:14px}.wfgrid.tight .wfdev .wfic{top:3px}.wfgrid.tight .wfneed{height:16px;line-height:14px}
+.wfgrid.tight .wfdev{padding:3px 9px}.wfgrid.tight .wfdev .nm{line-height:20px}.wfgrid.tight .wfdev .mt,.wfgrid.tight .wfdev .st{line-height:15px}.wfgrid.tight .wfdev .wfbd{line-height:14px}.wfgrid.tight .wfdev .wfic{top:3px}.wfgrid.tight .wfneed{height:15px;line-height:13px}
 .wfx #wfCodeB{font-size:12px;border-radius:12px;padding:3px 11px;color:#b9d2ea}.wfx #wfCodeB.need{border-color:#ffb84a;color:#ffd58a;background:rgba(255,170,50,.13)}
 .wfcode{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:#c3d6ee}.wfcode b{flex:1;letter-spacing:.12em;color:#fff}.wfx .wfg .wfcode button{width:auto;min-height:30px;padding:4px 11px}.wfx .wfg button.wide{grid-column:1/-1}
 /* the empty space on both sides of the wireless page: ranking on the left, three balls on the right. A narrower screen has them below the cards */
@@ -1535,6 +1535,7 @@ body.mode-wifi #wifiApp{display:grid;grid-template-columns:minmax(0,1fr);align-c
     </div>
     <div class="wfpop" id="wfDetail" hidden></div>
     <div class="wfdock" id="wfDock">
+      <div class="wfoutrow" id="wfOutRow" hidden><b id="wfOutN"></b><label>ตอนลบ <select class="wfsel" id="wfOutWay"><option value="each">ออก iLauncher ให้ เฉพาะเครื่องที่ต้องออก แล้วกลับเข้าให้เอง</option><option value="plain">ลบแบบธรรมดาทุกเครื่อง (เครื่องที่ต้องออกจะลบไม่ได้)</option></select></label></div>
       <span class="wpill ok" id="wfScope">-</span>
       <div class="wfstat"><small>รูปที่ส่งแล้ว (success)</small><b id="wfCS">-</b></div>
       <div class="wfstat"><small>ถังขยะ</small><b id="wfCT">-</b></div>

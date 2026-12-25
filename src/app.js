@@ -66,6 +66,7 @@ const HELP = {
   GOOGLE: ["ใส่บัญชี Google ไม่สำเร็จ", ["ดูหน้าจอเครื่อง: ถ้าค้างที่หน้าล็อกอิน ทำต่อเองที่เครื่องได้เลย", "เช็กว่าเครื่องต่อ Wi-Fi อยู่ และอีเมล/รหัสถูก", "ถ้าบัญชีเปิดยืนยัน 2 ขั้นตอน: กดยืนยันที่มือถือ hub แล้วลองใหม่", "เครื่องที่ไม่มีบริการ Google จะเปิดหน้าล็อกอินไม่ได้"]],
   UNLOCK_DENIED: ["เครื่องไม่ยอมให้ปลดล็อก", ["แอปที่ล็อกยังปิดอยู่ เว็บเก็บรายชื่อไว้ให้แล้ว กดปลดล็อกอีกครั้งได้", "ถ้ายังไม่ได้ เสียบสาย USB แล้วกดปลดล็อก", "ยังไม่ได้อีก กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (มีข้อความที่เครื่องตอบอยู่ในนั้น)"]],
   DEL_DENIED: ["เครื่องไม่ยอมให้ลบไฟล์ · ยังไม่มีไฟล์ไหนถูกลบ", ["ไฟล์ไม่ได้เด้งกลับมา เครื่องปฏิเสธคำสั่งลบตั้งแต่ไฟล์แรก เว็บจึงหยุดให้ ไม่ต้องกดซ้ำ", "ถ้าเครื่องใช้ iLauncher: หน้าไร้สาย กดที่เครื่อง › ช่อง ลบไฟล์ เลือก \"ออก iLauncher ก่อนลบ\" แล้วกดลบใหม่ (เว็บออก ลบ แล้วกลับเข้าให้เอง)", "กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (เว็บจดสาเหตุจากเครื่องไว้แล้ว)"]],
+  DEL_SOME: ["ลบเสร็จบางเครื่อง · บางเครื่องยังไม่สำเร็จ", ["เครื่องที่ลบเสร็จแล้วไม่ต้องทำซ้ำ ดูชื่อเครื่องที่เหลือที่บรรทัดรายละเอียดด้านล่าง", "เครื่องที่ไม่ยอมให้ลบ: เลือก \"ออก iLauncher ให้\" ที่แถบล่างของหน้าไร้สาย แล้วลบอีกครั้ง", "ออก iLauncher ไม่ได้ หรือยังไม่กลับเข้า: กดที่เครื่องนั้น แล้วทำต่อที่ช่อง iLauncher ในการ์ด"]],
   UNKNOWN: ["เกิดข้อผิดพลาด", ["ถ่ายภาพหน้าจอส่วน Log ด้านล่างส่งให้ผู้ดูแล", "ลองถอดสายแล้วเชื่อมต่อใหม่"]]
 };
 
@@ -246,6 +247,7 @@ function showHelp(code, detail, info) {
 function codeOf(e) {
   const m = String((e && e.message) || e);
   if (HELP[m]) return m;
+  if (/^ลบเสร็จ \d+ เครื่อง · ไม่สำเร็จ/.test(m)) return "DEL_SOME";
   if (/auth|unauthor/i.test(m)) return "AUTH";
   if (/disconnect|closed|transfer|NetworkError|NotFoundError/i.test(m)) return "UNPLUGGED";
   return "UNKNOWN";
@@ -1712,6 +1714,8 @@ async function cleanupOut(d, kinds, code) {
   } catch (e) { bad = e; }
   if (wfResume.has(d.serial)) throw bad;      // the link broke while deleting: wifiResume goes on, and takes it back in
   await ilReturn(d, bad, before);
+  // others may go on for minutes: this one says now that nothing was deleted, not "opening ..." until all are done
+  if (bad && !out && !d.closed && !(d.status && d.status.done)) setStatus(d, { title: "ยังไม่ได้ลบ", unit: "ออก iLauncher ไม่ได้", err: true, done: true });
   if (bad) throw out || /UNPLUGGED|STOPPED/.test(bad.message) ? bad : new Error("ออก iLauncher ไม่ได้ จึงยังไม่ได้ลบ · " + bad.message);
   return freed;
 }
@@ -1742,20 +1746,29 @@ const DELS = {
   all: ["ลบทั้งหมด", ["success", "fail", "trash"], "ลบรูป success, รูป fail และไฟล์ขยะ .trashed- ทั้งหมด\nลบถาวร กู้คืนไม่ได้\n\n⚠️ คำเตือน: รูปใน fail อาจยังไม่ถูกอัปโหลด ถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน"],
   fail: ["ลบรูป fail", ["fail"], "⚠️ รูปใน fail อาจยังไม่ถูกอัปโหลด ลบแล้วกู้คืนไม่ได้\nตรวจกับหัวหน้าแล้วหรือยัง?\n\nถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน"],
 };
-/** out === true: leave iLauncher first and go back in afterwards (a button hands over its click event, which is not that) */
-const delRun = (k, out) => run(DELS[k][0] + (out === true ? " (ออก iLauncher ก่อน)" : ""), () => cleanupAction(DELS[k][1], DELS[k][2], out === true));
+/** out === true: leave iLauncher first and go back in afterwards (a button hands over its click event, which is not that).
+ *  Several ticked devices: "each" = only the ones that have to leave do, "plain" = none of them */
+const delRun = (k, out) => run(DELS[k][0] + (out === true ? " (ออก iLauncher ก่อน)" : ""), () => cleanupAction(DELS[k][1], DELS[k][2], out === true || out === "each" || out === "plain" ? out : false));
 async function cleanupAction(kinds, text, out) {
-  const ts = targets();
+  const ts = targets(), many = out === "each" || out === "plain", nm = (l) => l.slice(0, 12).map((d) => st.nameOf(d.serial) || label(d)).join(", ") + (l.length > 12 ? ` และอีก ${l.length - 12}` : "");
+  // where each one stands right now, not what was read a while ago: somebody may have left or gone back in at the device
+  if (many) { busyMsg("กำลังเช็กว่าเครื่องไหนต้องออก iLauncher ก่อน ..."); await Promise.all(ts.map((d) => Promise.race([ilState(d).then((s) => ilKeep(d, s)).catch(() => {}), sleep(8000)]))); }
+  const need = many ? ts.filter(delMust) : [], outs = new Set(out === true ? ts : out === "each" ? need : []);
+  if (many && need.length) text += out === "each"
+    ? `\n\n🚪 ออก iLauncher ก่อนลบ แล้วกลับเข้าให้เอง ${need.length} เครื่อง:\n${nm(need)}\n✓ ลบได้เลย ไม่ต้องออก ${ts.length - need.length} เครื่อง\nระหว่างลบอย่าเพิ่งหยิบเครื่องที่ต้องออกไปใช้`
+    : `\n\n⚠️ ${need.length} เครื่องอยู่ใน iLauncher จะลบไม่ได้:\n${nm(need)}\nถ้าจะลบด้วย กดยกเลิก แล้วเลือก "ออก iLauncher ให้" ที่แถบล่าง`;
   const who = ts.length > 1 ? `\n\nจะทำกับทุกเครื่อง ${ts.length} เครื่อง พร้อมกัน` : `\n\nเครื่อง: ${label(ts[0])}`;
-  if (!(await confirmBox(text + (out ? "\n\n🚪 ทำให้ทีเดียว: ออก iLauncher → ลบ → กลับเข้า iLauncher\nระหว่างลบอย่าเพิ่งหยิบเครื่องไปใช้" : "") + who))) return false;
+  if (!(await confirmBox(text + (out === true ? "\n\n🚪 ทำให้ทีเดียว: ออก iLauncher → ลบ → กลับเข้า iLauncher\nระหว่างลบอย่าเพิ่งหยิบเครื่องไปใช้" : "") + who))) return false;
   if (!(await auth.guard("delete", kinds.join(" + ") + " · " + ts.map(label).join(", ")))) return false;
-  const code = out ? await ilAsk() : null;
-  if (out && !code) return false;
+  const code = outs.size ? await ilAsk() : null;
+  if (outs.size && !code) return false;
   progStart();
   // every device works at the same time; one failing does not stop the others
-  const res = await Promise.allSettled(ts.map((d) => (out ? cleanupOut(d, kinds, code) : cleanupTracked(d, kinds))));
-  if (out) ilAsked(code, code.worked);
+  const res = await Promise.allSettled(ts.map((d) => (outs.has(d) ? cleanupOut(d, kinds, code) : cleanupTracked(d, kinds))));
+  if (code) ilAsked(code, code.worked);
   const bad = res.map((r, i) => (r.status === "rejected" ? `${label(ts[i])}: ${r.reason && r.reason.message}` : "")).filter(Boolean);
+  // some went through: the box must not say that nothing was deleted
+  if (bad.length && bad.length < ts.length) throw new Error(`ลบเสร็จ ${ts.length - bad.length} เครื่อง · ไม่สำเร็จ ${bad.length} เครื่อง · ` + bad.join(" / ").replace(/DEL_DENIED/g, "เครื่องไม่ยอมให้ลบ (น่าจะต้องออก iLauncher ก่อน)"));
   if (bad.length && res.every((r) => r.status !== "rejected" || (r.reason && r.reason.message === "DEL_DENIED"))) {
     log("ลบไม่ได้: " + ts.filter((_, i) => res[i].status === "rejected").map(label).join(", ")); throw new Error("DEL_DENIED");
   }
@@ -3198,7 +3211,11 @@ const ilWas = (serial, pkg) => { const m = st.load("ilWas", {}); if (pkg && m[se
  *  company's "no file transfer" rule while it is in use, and that refuses every delete. It stays the manager outside too, so such a device is known
  *  either way: "in" = has to leave first, "out" = outside right now, deletes as it is, "" = deletes as it is anyway */
 const ilNeed = ({ info: i }) => (i.kiosk ? (i.ban || i.delNo || (i.ilOwner && i.ban === undefined) ? "in" : "") : i.ilOwner && !i.ban ? "out" : "");
-const IL_TILE = { in: ["🚪", "ต้องออก", "ต้องออก iLauncher ก่อนลบ · กดที่เครื่อง แล้วลบด้วยแบบ ออก iLauncher ก่อนลบ"], out: ["✓", "ออกอยู่", "ตอนนี้ออก iLauncher อยู่ · ลบได้เลย เสร็จแล้วกด ↩ กลับเข้า"] };
+const IL_TILE = { in: ["🚪", "ต้องออก", "ต้องออก iLauncher ก่อนลบ · ตอนลบ เว็บพาออกแล้วกลับเข้าให้เองได้"], out: ["✓", "ออกอยู่", "ตอนนี้ออก iLauncher อยู่ · ลบได้เลย เสร็จแล้วกด ↩ กลับเข้า"] };
+/** does deleting go by way of leaving iLauncher? What was chosen on its card, else: when it refuses inside */
+const delOut = (d) => !!d.info.kiosk && (wifi.delWay.has(d.serial) ? wifi.delWay.get(d.serial) === "out" : ilNeed(d) === "in");
+/** the same for many ticked devices at once: one that refuses inside always counts, also when "plain" was tried on its card */
+const delMust = (d) => ilNeed(d) === "in" || delOut(d);
 /** what the button with the count puts into the search box */
 const IL_FIND = "ต้องออก iLauncher";
 /** Where the device stands with iLauncher, reading only: the home app, the file restriction, who manages it, what is in front */
@@ -4982,13 +4999,15 @@ const WF_ICON = {
 // what a device is doing, from the name of its running job: del (delete) · unlock · work (anything else) · "" idle
 const wfKind = (d) => (!d.busy ? "" : /ลบ|ล้าง/.test(d.busy) ? "del" : /ปลดล็อก/.test(d.busy) ? "unlock" : /ล็อก/.test(d.busy) ? "lock" : "work");
 // S success · T trash · F fail · P photos (only for a device with no success/fail files)
+/** "has to leave iLauncher first": first in the line under the name, where it always fits; what follows it is cut off instead */
+const wfNeed = (d) => { const t = IL_TILE[ilNeed(d)]; return t ? el("em", { class: "wfneed " + ilNeed(d), title: t[2] }, t[0], el("i", { text: t[1] })) : null; };
 function wfBadges(d) {
-  const s = d.info.storage, t = IL_TILE[ilNeed(d)], need = t ? el("em", { class: "wfneed " + ilNeed(d), title: t[2] }, t[0], el("i", { text: t[1] })) : null;
-  if (!s || s.counting || !s.success) return el("div", { class: "wfbd" }, el("span", { class: "z", text: "นับไฟล์ ..." }), need);
+  const s = d.info.storage;
+  if (!s || s.counting || !s.success) return el("div", { class: "wfbd" }, el("span", { class: "z", text: "นับไฟล์ ..." }));
   const n = (k) => (s[k] ? s[k][0].toLocaleString() : "0"), mk = (c, t, k, title) => el("span", { class: c, title }, el("b", { text: t }), document.createTextNode(n(k)));
   const out = [mk("s", "S", "success", "รูปที่ส่งแล้ว (success)"), mk("t", "T", "trash", "ถังขยะ"), mk("f" + (s.fail && s.fail[0] ? " on" : ""), "F", "fail", "ยังไม่ส่ง (fail)")];
   if (s.photo && !s.success[0] && !s.fail[0]) out.push(mk("p", "P", "photo", "รูปในเครื่อง (DCIM/Pictures)"));
-  return el("div", { class: "wfbd" }, ...out, need);
+  return el("div", { class: "wfbd" }, ...out);
 }
 const onPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 /** open the bridge program (idata-bridge://, set up by its installer) in a hidden frame, so the page itself never moves away */
@@ -5057,7 +5076,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -5077,7 +5096,7 @@ function wifiDraw(force) {
     return el("div", { class: "wfdev" + (wifi.sel.has(d.serial) ? " sel" : "") + (wifi.pop === d.serial ? " pop" : "") + (k ? " " + k : ""), "data-serial": d.serial, title: wfAddr(d) + (wifi.selMode ? " · กดเพื่อเลือก/เอาออก" : " · กดเพื่อดูรายละเอียด"),
       onclick: () => wfTileClick(d.serial) },
       el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null, zOf(d) ? el("em", { class: "wfzn", text: "ซ." + zOf(d).n, title: zoneName(zOf(d)) + " · " + pOf(d).ap }) : null),
-      el("div", { class: "mt", title: pOf(d).ap || "", text: [zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", b && b.level !== "" ? "🔋" + b.level + "%" : "", d.info.model, d.serial.slice(-6)].filter(Boolean).join(" · ") }),
+      el("div", { class: "mt", title: pOf(d).ap || "" }, wfNeed(d), [zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", b && b.level !== "" ? "🔋" + b.level + "%" : "", d.info.model, d.serial.slice(-6)].filter(Boolean).join(" · ")),
       line ? el("div", { class: "st", text: line }) : null,
       wfBadges(d),
       k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null,
@@ -5129,6 +5148,7 @@ function wifiDraw(force) {
   if (pd) pop.replaceChildren(wfCard(pd));
   // bottom bar: file numbers of the selection (the bar is only shown while something is selected)
   $("wfScope").textContent = ds.length ? "เลือก " + ds.length + " เครื่อง" : "";
+  const dOut = ds.filter(delMust).length; $("wfOutRow").hidden = !dOut; $("wfOutN").textContent = `🚪 ต้องออก iLauncher ก่อนลบ ${dOut} เครื่อง · ลบได้เลย ${ds.length - dOut} เครื่อง`;
   if (ds.some((d) => !d.info.storage)) ["wfCS", "wfCT", "wfCF"].forEach((k) => ($(k).textContent = "กำลังนับ..."));
   else if (ds.length) {
     const counting = ds.some((d) => d.info.storage.counting);
@@ -5281,7 +5301,7 @@ function wfCard(d) {
   const grp = (t, n, now, ...kids) => el("div", { class: "wfg" }, el("h4", {}, el("span", { text: t }), now ? el("em", { text: now }) : null), el("div", { class: "g n" + n }, ...kids));
   const hasIl = i.kiosk || (i.il || []).length > 0, need = ilNeed(d), code = ilToday();
   // a device that refuses deleting inside iLauncher starts with "leave first"; what was chosen by hand stays. Outside already: nothing to leave
-  const wayOut = () => i.kiosk && (wifi.delWay.has(d.serial) ? wifi.delWay.get(d.serial) === "out" : need === "in"), del = (k) => only(() => actions[k](!!wayOut()));
+  const wayOut = () => delOut(d), del = (k) => only(() => actions[k](!!wayOut()));
   return el("div", { class: "wfcard" },
     el("h3", {}, el("span", { text: st.nameOf(d.serial) || i.model || "เครื่อง" }), el("span", { class: "wfb", text: "📶" }),
       need ? el("span", { class: "wfil " + need, text: need === "in" ? "🚪 ต้องออก iLauncher ก่อนลบ" : "✓ ออก iLauncher อยู่ · ลบได้", title: need === "in" ? "ตอนอยู่ใน iLauncher เครื่องนี้ไม่ยอมให้ลบไฟล์ · เลือก ออก iLauncher ก่อนลบ ในช่อง ลบไฟล์ แล้วกดลบได้เลย" : "เสร็จแล้วกด ↩ กลับเข้า" }) : null,
@@ -5608,7 +5628,7 @@ const actions = {
   wifiMain: () => { goMode("set"); const go = (n) => { const b = $("monPc"); if (b) { $("monSetup").scrollIntoView({ block: "start" }); b.focus(); } else if (n) setTimeout(() => go(n - 1), 300); }; go(10); },
   logSave: async () => { download("\ufeff" + await logFile(), `idata-log-${stamp()}.txt`, "text/plain"); log("บันทึกไฟล์ Log แล้ว · อยู่ในโฟลเดอร์ดาวน์โหลด ส่งให้ Claude ได้เลย"); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
-  wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
+  wifiDelTrash: () => wifiOnTicked(() => actions.trash($("wfOutWay").value)),
   wifiPwrBlock: () => wifiOnTicked(() => actions.pwrBlock()),
   wifiPwrAllow: () => wifiOnTicked(() => actions.pwrAllow()),
   wifiFlash: () => {
@@ -5617,8 +5637,8 @@ const actions = {
   },
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },
   wifiRefresh: () => { cloudAt = 0; wifi.tried.clear(); wifi.fails.clear(); wifi.why.clear(); wifiLoad(true); },
-  wifiDelAll: () => wifiOnTicked(() => actions.all()),
-  wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
+  wifiDelAll: () => wifiOnTicked(() => actions.all($("wfOutWay").value)),
+  wifiDelSuccess: () => wifiOnTicked(() => actions.success($("wfOutWay").value)),
   wifiWhere: () => wifiLocate(wifi.sel.size ? [...wifi.sel] : wifiDevs().map((d) => d.serial)),
   // lock from the Wi-Fi page: the owner picks how Settings is handled (pause it, or switch it off completely) and accepts that
   // a device left switched off must be unlocked with the cable (or over Wi-Fi if it still answers)

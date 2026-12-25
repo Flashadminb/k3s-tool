@@ -17,6 +17,7 @@ import * as ilpw from "./ilpw.js";
 import * as applan from "./applan.js";
 import { WHY_CMD, readWhy, whyText } from "./dropwhy.js";
 import { BOOT_CMD, readBoot, bootText } from "./bootwhy.js";
+import { WALL_JAR } from "./walljar.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -47,7 +48,7 @@ const HELP = {
   INSTALL: ["ติดตั้ง APK ไม่ได้", ["พื้นที่เครื่องอาจเต็ม: กด ลบขยะ และ ลบรูป success ก่อน", "ถ้าขึ้น INSTALL_FAILED_UPDATE_INCOMPATIBLE: ไฟล์มาจากคนละที่กับแอปเดิม ต้องถอนแอปเดิมก่อน (แท็บ แอป)", "ถ้าขึ้น INSTALL_FAILED_VERSION_DOWNGRADE: ไฟล์เก่ากว่าแอปที่มีอยู่", "ถ้าขึ้น USER_RESTRICTED หรือ blocked: ระบบบริษัทบล็อกการติดตั้ง ให้แจ้งไอที Flash"]],
   UNINSTALL: ["ถอนแอปไม่ได้", ["ถ้าขึ้น DEVICE_POLICY_MANAGER หรือ blocked: แอปนี้ระบบบริษัทล็อกไว้ ห้ามหาทางเลี่ยง ให้แจ้งไอที Flash", "ลองโหลดรายชื่อแอปใหม่ แล้วกดอีกครั้ง"]],
   RESET: ["สั่งรีเซ็ตผ่านโปรแกรมไม่ได้", ["ทำมือที่เครื่อง: Settings > System > Reset options > Erase all data (factory reset) (ลบข้อมูลทั้งหมด)", "บางรุ่นเมนูชื่อไม่เหมือนกัน ลองพิมพ์ reset ในช่อง Search ของ Settings", "ถ้าไม่มีเมนูนี้ ระบบบริษัทอาจล็อกไว้ ให้แจ้งไอที"]],
-  WALLPAPER: ["เปิดหน้าตั้งวอลเปเปอร์ให้อัตโนมัติไม่ได้", ["รูปถูกส่งเข้าเครื่องแล้วที่โฟลเดอร์ Download", "ทำมือ: เปิดแอป Gallery หรือ Files > เปิดรูป > เมนู 3 จุด > Set as wallpaper (ตั้งเป็นวอลเปเปอร์)", "เลือกได้ว่าจะตั้งหน้าจอหลัก หรือหน้าจอล็อก"]],
+  WALLPAPER: ["บางเครื่องตั้งภาพหน้าจอไม่ได้", ["ขึ้นว่า บริษัทไม่ให้เปลี่ยนภาพ: ถาม Flash IT", "เครื่องหลุดกลางทาง: เสียบสายใหม่แล้วตั้งอีกครั้ง", "เครื่องรุ่นเก่าที่เปิดหน้าตั้งวอลเปเปอร์ไม่ได้: รูปอยู่ในเครื่องแล้ว เปิดแอป Gallery หรือ Files > เปิดรูป > เมนู 3 จุด > Set as wallpaper (ตั้งเป็นวอลเปเปอร์)"]],
   NO_FLASH: ["ไม่เจอแอป Flash ในเครื่อง", ["เช็กว่าเครื่องนี้ติดตั้ง Flash Kit แล้ว", "ดูชื่อแอปในแท็บ แอป แล้วแจ้งผู้ดูแลเว็บให้เพิ่มชื่อ"]],
   NO_FS: ["เบราว์เซอร์นี้บันทึกลงโฟลเดอร์ไม่ได้", ["ใช้ Google Chrome หรือ Microsoft Edge เวอร์ชันล่าสุดบนคอม Windows", "ตอนหน้าต่างเลือกโฟลเดอร์เด้งขึ้น ให้เลือกโฟลเดอร์ แล้วกด อนุญาต/ดูไฟล์ และ บันทึกการเปลี่ยนแปลง"]],
   SETTINGS: ["ตั้งค่าบางข้อไม่สำเร็จ", ["ข้อที่ไม่สำเร็จอาจถูกระบบบริษัทล็อกไว้ ห้ามหาทางเลี่ยง ให้แจ้งไอที Flash", "ข้ออื่นที่สำเร็จแล้วใช้งานได้ตามปกติ"]],
@@ -58,7 +59,8 @@ const HELP = {
   TYPE: ["ส่งข้อความไม่ได้", ["พิมพ์ได้เฉพาะภาษาอังกฤษ ตัวเลข และสัญลักษณ์บนคีย์บอร์ด (ภาษาไทยส่งไม่ได้)", "ที่เครื่องต้องเปิดช่องใส่รหัสค้างไว้ก่อน แล้วค่อยกดส่ง", "ดูหน้าจอเครื่องผ่าน เครื่อง > ดู/คุมหน้าจอสด ได้"]],
   SCREEN: ["จับภาพ/อัดหน้าจอไม่ได้", ["ปลดล็อกหน้าจอเครื่องแล้วลองใหม่", "บางแอปห้ามจับภาพหน้าจอ (จะได้ภาพดำ)", "ถ้ายังไม่ได้ ระบบบริษัทอาจล็อกการจับหน้าจอ ให้แจ้งไอที"]],
   WALL_TAP: ["เครื่องนี้ต้องกดยืนยันที่เครื่อง 1 ครั้ง (ครั้งแรกของรุ่นนี้)", ["หน้าตั้งวอลเปเปอร์ของรุ่นนี้เว็บยังไม่รู้จัก: แตะที่เครื่องตามปกติ เว็บจะดูแล้วจำไว้ ครั้งหน้ากดเองทุกเครื่องรุ่นนี้","ที่หน้าจอเครื่อง จะขึ้นหน้าตั้งวอลเปเปอร์พร้อมรูปที่เลือก (ถ้าเครื่องล็อกอยู่ ให้ปลดล็อกก่อน)", "กด ตั้งวอลเปเปอร์ (Set wallpaper)", "เลือก หน้าจอหลักและหน้าจอล็อก (Home and lock screens)", "ถ้าไม่อยากจับเครื่อง: แท็บ เครื่อง > ดู/คุมหน้าจอสด แล้วคลิกจากคอมแทนได้", "ถ้าเครื่องถามว่าจะเปิดด้วยแอปไหน ให้เลือก วอลเปเปอร์ หรือ Wallpaper"]],
-  WALL_AIR: ["บางเครื่องตั้งภาพหน้าจอผ่าน Wi-Fi ไม่ได้", ["ขึ้นว่า ยังไม่รู้จักหน้าตั้งภาพของรุ่นนี้: เสียบสายเครื่องรุ่นนั้น 1 เครื่อง แล้วกด ส่งรูปหน้าจอ (หน้าเสียบสาย > แท็บ เครื่อง) แตะที่เครื่องตามปกติ 1 ครั้ง เว็บจำให้ทั้งรุ่นทุกคอม แล้วกลับมาตั้งผ่าน Wi-Fi ได้", "ขึ้นว่า อยู่ใน iLauncher: กดที่เครื่อง > 🚪 ออก แล้วตั้งใหม่ เสร็จแล้วกด ↩ กลับเข้า", "เครื่องติดรหัสล็อกจอ: ปลดล็อกที่เครื่องก่อน แล้วตั้งใหม่"]],
+  WALL_AIR: ["บางเครื่องตั้งภาพหน้าจอผ่าน Wi-Fi ไม่ได้", ["ขึ้นว่า ยังไม่รู้จักหน้าตั้งภาพของรุ่นนี้: เสียบสายเครื่องรุ่นนั้น 1 เครื่อง แล้วกด ตั้งภาพหน้าจอ (หน้าเสียบสาย > แท็บ เครื่อง) แตะที่เครื่องตามปกติ 1 ครั้ง เว็บจำให้ทั้งรุ่นทุกคอม แล้วกลับมาตั้งผ่าน Wi-Fi ได้", "ขึ้นว่า อยู่ใน iLauncher: กดที่เครื่อง > 🚪 ออก แล้วตั้งใหม่ เสร็จแล้วกด ↩ กลับเข้า", "เครื่องติดรหัสล็อกจอ: ปลดล็อกที่เครื่องก่อน แล้วตั้งใหม่"]],
+  WALL_PIC: ["เปิดรูปนี้ไม่ได้", ["ใช้ไฟล์ JPG หรือ PNG (รูปจาก iPhone ที่ลงท้าย .heic ต้องแปลงเป็น JPG ก่อน)"]],
   FLASH_DL: ["โหลด Flash Kit อัตโนมัติไม่สำเร็จ", ["ตรวจว่าคอมต่อเน็ตอยู่ และลิงก์ใน ตั้งค่า > Flash Kit ถูกต้อง", "ถ้าเว็บให้เลือกไฟล์: คลิกไฟล์ Flash Kit .apk ที่ใหม่สุดในโฟลเดอร์ Downloads แล้วกด Open", "ทางสำรอง: กดปุ่ม Flash Kit มุมขวาบนเพื่อโหลดเอง แล้วใช้ เครื่อง > ติดตั้ง / อัปเดต APK"]],
   DEV_BUSY: ["เครื่องนี้กำลังทำงานอื่นอยู่", ["รอให้งานเดิมเสร็จก่อน (ดูแถบด้านล่างจอ)", "ระหว่างนี้สั่งงานเครื่องอื่นได้ตามปกติ: คลิกดาวเครื่องอื่นก่อน แล้วค่อยกดปุ่ม", "ถ้าเลือกกลุ่มไว้ และมีเครื่องในกลุ่มที่ยังทำงานอยู่ ให้รอ หรือเอาเครื่องนั้นออกจากกลุ่มก่อน"]],
   HOME_FIXED: ["เปิดหน้าหลักของเครื่องคืนให้แล้ว", ["เครื่องนี้ขึ้นแต่ภาพพื้นหลัง เพราะแอปหน้าหลักถูกปิดไว้ตอนล็อกออกงาน (เว็บรุ่นก่อน)", "เว็บเปิดคืนให้เองแล้ว และกดปุ่ม Home ให้ ถ้ายังไม่ขึ้นไอคอน ให้กด ⌂ ที่เครื่อง", "ถ้าเครื่องถามว่าจะใช้แอปไหนเป็นหน้าหลัก ให้เลือกตัวเดิม แล้วกด Always (ทุกครั้ง)", "เครื่องยังล็อกออกงานส่วนอื่นอยู่ตามเดิม"]],
@@ -6240,18 +6242,59 @@ async function openWall(d, file, up) {
   if (/Error|unable|not found|Exception/i.test(r.out + r.err)) r = await d.sh(`am start -a android.intent.action.ATTACH_DATA -d ${uri} -t ${mime} --grant-read-uri-permission`);
   return /Error|unable|not found|Exception/i.test(r.out + r.err) ? "เปิดหน้าตั้งวอลเปเปอร์ไม่ได้" : "";
 }
+/* ---------- Setting it without touching the screen (owner, 2026-12-25: "it still has to be set by hand"). Android 10 and later let the shell user hand a
+ * picture straight to the wallpaper service (tools/wall/Wall.java): no screen opens, whatever the model, also inside iLauncher or with the screen off.
+ * The service itself refuses when the company forbids it. Older versions (95W, Android 6) go on with the screen and the taps above ---------- */
+const wallSize = async (d) => { const z = [...(await d.sh("wm size 2>/dev/null")).out.matchAll(/(\d+)x(\d+)/g)].pop(); return z ? [+z[1], +z[2]] : [480, 854]; };
+/** The picture cut (from the middle) and scaled to exactly one screen size, so it fills the screen; a phone photo of 5-10 MB becomes about 0.1 */
+function wallCut(bmp) {
+  const made = new Map();
+  return ([W, H]) => {
+    const key = W + "x" + H;
+    if (!made.has(key)) made.set(key, (async () => {
+      const c = document.createElement("canvas"), g = c.getContext("2d"), k = Math.max(W / bmp.width, H / bmp.height), w = bmp.width * k, h = bmp.height * k;
+      c.width = W; c.height = H; g.imageSmoothingQuality = "high"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
+      return new File([await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92))], "wall.jpg", { type: "image/jpeg" });
+    })());
+    return made.get(key);
+  };
+}
+/** Android 7 and later number every wallpaper that is set: another number = it changed. "" = this device does not say */
+const wallId = async (d) => (await d.sh("dumpsys wallpaper 2>/dev/null | grep -E 'User [0-9]+: id='")).out.replace(/\s+/g, " ").trim();
+const WALL_NO = "บริษัทไม่ให้เปลี่ยนภาพเครื่องนี้ (ถาม Flash IT)";
+/** -> true = set, false = this Android has no such way (then: the screen and taps) · throws with the reason */
+async function wallQuiet(d, pic) {
+  const jar = "/data/local/tmp/idata-wall.jar", jpg = "/data/local/tmp/idata-wall.jpg";
+  setStatus(d, { title: "ตั้งภาพหน้าจอ", big: "…" });
+  await d.push(Uint8Array.from(atob(WALL_JAR), (c) => c.charCodeAt(0)), jar);
+  await d.push(pic, jpg, (p) => setStatus(d, { title: "ส่งรูป", big: Math.round(p * 100) + "%", ring: p * 100 }));
+  const r = await d.sh(`CLASSPATH=${jar} app_process / Wall ${jpg} 2>&1; rm -f ${jar} ${jpg}`), say = (r.out.match(/^(SET|LATE|DENIED|ERR.*)\s*$/m) || [])[1] || "";
+  if (say === "SET") { log(`${label(d)}: ตั้งภาพหน้าจอแล้ว (หน้าจอหลัก + หน้าจอล็อก)`); return true; }
+  if (say === "DENIED") throw new Error(WALL_NO);
+  if (say === "LATE") throw new Error("ส่งรูปให้เครื่องแล้ว แต่เครื่องยังไม่ยืนยันว่าเปลี่ยน ดูที่จอเครื่อง");
+  log(`${label(d)}: ตั้งภาพแบบเงียบไม่ได้ · ${(say || r.out || "ไม่ตอบ").trim().slice(0, 200)} · ใช้แบบเปิดหน้าตั้งภาพแทน`);
+  return false;
+}
+/** the picture a person chose, or null when the browser cannot open it */
+const wallOpen = (file) => createImageBitmap(file).catch(() => null);
 async function setWallpaper(file) {
-  await run("ส่งรูปหน้าจอ", async () => {
-    const ts = await pickDevices("ส่งรูปหน้าจอ " + file.name);
+  await run("ตั้งภาพหน้าจอ", async () => {
+    const ts = await pickDevices("ตั้งภาพหน้าจอ " + file.name);
     if (!ts.length) return false;
-    if (!(await kioskOk(ts, "การเปิดหน้าตั้งวอลเปเปอร์"))) return false;
-    const fails = [], done = [], manual = [];
-    for (const d of ts) {
-      const bad = await openWall(d, file, (p) => busyMsg(`ส่งรูป ${Math.round(p * 100)}% · ${label(d)}`));
+    const bmp = await wallOpen(file); if (!bmp) throw new Error("WALL_PIC");
+    const cut = wallCut(bmp), fails = [], hand = [], manual = [];
+    await Promise.all(ts.map(async (d) => {
+      try { if (await wallQuiet(d, await cut(await wallSize(d)))) setStatus(d, { title: "ตั้งภาพแล้ว", big: "✓", ring: 100, done: true }); else hand.push(d); }
+      catch (e) { if (/STOPPED/.test(e.message)) throw e; fails.push(label(d) + ": " + (codeOf(e) === "UNPLUGGED" ? "เครื่องหลุดก่อนตั้งเสร็จ" : e.message)); setStatus(d, { title: "ตั้งภาพไม่ได้", err: true, done: true }); }
+    }));
+    // Android 9 and older: Android's own wallpaper screen, tapped through by the page
+    if (hand.length && !(await kioskOk(hand, "การเปิดหน้าตั้งวอลเปเปอร์"))) hand.length = 0;
+    for (const d of hand) {
+      const bad = await openWall(d, await cut(await wallSize(d)), (p) => busyMsg(`ส่งรูป ${Math.round(p * 100)}% · ${label(d)}`));
       if (bad) { fails.push(label(d) + ": " + bad); continue; }
       // the page reads the screen and taps "Set wallpaper" → "Home and lock screens" itself
       setStatus(d, { title: "ตั้งวอลเปเปอร์", big: "…" });
-      if (await autoWallpaper(d)) { done.push(d); setStatus(d, { title: "ตั้งวอลเปเปอร์แล้ว", big: "✓", ring: 100, done: true }); log(`${label(d)}: ตั้งวอลเปเปอร์ หน้าจอหลัก + หน้าจอล็อก แล้ว`); }
+      if (await autoWallpaper(d)) { setStatus(d, { title: "ตั้งวอลเปเปอร์แล้ว", big: "✓", ring: 100, done: true }); log(`${label(d)}: ตั้งวอลเปเปอร์ หน้าจอหลัก + หน้าจอล็อก แล้ว`); }
       else { manual.push(d); setStatus(d, { title: "กดตั้งที่เครื่อง · เว็บกำลังจำ", big: "👆" }); }
     }
     if (fails.length) throw new Error(fails.join("\n"));
@@ -6266,23 +6309,15 @@ async function setWallpaper(file) {
   }, "WALLPAPER");
 }
 
-/* ---------- The same over Wi-Fi (owner, 2026-12-25): choose a picture, the ticked devices get it. Nobody stands at the device, so it is woken
- * first, asked afterwards whether its wallpaper really changed, and never left on a screen the page does not know ---------- */
-/** A phone photo is 5-10 MB: over the hub's Wi-Fi it goes as a JPEG no larger than a device's screen needs */
-async function wallPic(file) {
-  const b = await createImageBitmap(file), k = Math.min(1, 1080 / Math.min(b.width, b.height)), c = document.createElement("canvas"), g = c.getContext("2d");
-  c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
-  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
-  return new File([await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9))], "wall.jpg", { type: "image/jpeg" });
-}
-/** Android 7 and later number every wallpaper that is set: another number = it changed. "" = this device does not say */
-const wallId = async (d) => (await d.sh("dumpsys wallpaper 2>/dev/null | grep -E 'User [0-9]+: id='")).out.replace(/\s+/g, " ").trim();
-async function wallAir(d, pic) {
-  setStatus(d, { title: "ตั้งภาพหน้าจอ", big: "0%", ring: 0 });
+/* ---------- The same over Wi-Fi: choose a picture, the ticked devices get it. An older Android needs the wallpaper screen: nobody stands at the
+ * device, so it is woken first, asked afterwards whether its wallpaper really changed, and never left on a screen the page does not know ---------- */
+async function wallAir(d, cut) {
+  const pic = await cut(await wallSize(d));
+  if (await wallQuiet(d, pic)) return;
   // the company's own rules come first: they are told, never worked around. Not "no_wallpaper": Android 11 and later list that for
   // work profiles on every device, also where nothing is forbidden
   const rules = (await d.sh("dumpsys user 2>/dev/null | grep -E 'no_set_wallpaper|no_usb_file_transfer'")).out;
-  if (/no_set_wallpaper/.test(rules)) throw new Error("บริษัทไม่ให้เปลี่ยนภาพเครื่องนี้ (ถาม Flash IT)");
+  if (/no_set_wallpaper/.test(rules)) throw new Error(WALL_NO);
   if (/no_usb_file_transfer/.test(rules)) throw new Error("อยู่ใน iLauncher ที่ไม่ให้ส่งไฟล์ ต้องกด 🚪 ออก ก่อน");
   const before = await wallId(d);
   await d.sh("input keyevent 224; wm dismiss-keyguard 2>/dev/null; true");
@@ -6298,6 +6333,7 @@ async function wallAir(d, pic) {
     shown = false;
     // the screen closing is not proof (somebody may have pressed Back): the number has to change, saving takes a moment
     if (before) for (let i = 0; (await wallId(d)) === before; i++) { if (i === 5) throw new Error("กดตั้งแล้ว แต่ภาพยังไม่เปลี่ยน ลองใหม่อีกครั้ง"); await sleep(1000); }
+    log(`${label(d)}: ตั้งภาพหน้าจอแล้ว`);
   } finally {
     if (shown && !d.closed) {      // also after Stop: whoever holds the device gets the screen back
       const was = d.stopped; d.stopped = false;
@@ -6312,16 +6348,18 @@ function wifiWall(serials) {
   inp.value = "";
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
-    let pic; try { pic = await wallPic(f); } catch (e) { return wfSay("เปิดรูปนี้ไม่ได้ · ใช้ไฟล์ JPG หรือ PNG", true); }
-    wifiOnTicked(() => run("ตั้งภาพหน้าจอ", (job) => wifiWallDo(job, pic), "WALL_AIR"), picked);
+    const bmp = await wallOpen(f); if (!bmp) return wfSay("เปิดรูปนี้ไม่ได้ · ใช้ไฟล์ JPG หรือ PNG", true);
+    wifiOnTicked(() => run("ตั้งภาพหน้าจอ", (job) => wifiWallDo(job, wallCut(bmp)), "WALL_AIR"), picked);
   };
   inp.click();
 }
-async function wifiWallDo(job, pic) {
-  const ts = targets(), url = URL.createObjectURL(pic);      // read before any await: wifiOnTicked puts the selection back right away
+async function wifiWallDo(job, cut) {
+  const ts = targets(), old = ts.some((d) => parseInt(d.info.android, 10) < 10);      // read before any await: wifiOnTicked puts the selection back right away
+  // shown the way it will look: cut to the first device's screen (one that does not answer in time does not hold up the question)
+  const url = URL.createObjectURL(await cut(await Promise.race([wallSize(ts[0]).catch(() => [480, 854]), sleep(3000).then(() => [480, 854])])));
   const yes = await oneDialog(() => {
     $("dlgList").replaceChildren(el("img", { src: url, class: "wallpv", alt: "รูปที่จะตั้ง" }));
-    return confirmNow(`ตั้งรูปนี้เป็นภาพหน้าจอ ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])} ผ่าน Wi-Fi?\n(หน้าจอหลัก + หน้าจอล็อก)\n\nจอเครื่องจะขึ้นหน้าตั้งภาพราว 10-20 วินาที แล้วกลับไปหน้าเดิม · ระหว่างนั้นอย่าเพิ่งแตะเครื่อง`).finally(() => $("dlgList").replaceChildren());
+    return confirmNow(`ตั้งรูปนี้เป็นภาพหน้าจอ ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])} ผ่าน Wi-Fi?\n(หน้าจอหลัก + หน้าจอล็อก)` + (old ? "\n\nเครื่อง Android 9 ลงไป จอจะขึ้นหน้าตั้งภาพราว 10-20 วินาที แล้วกลับหน้าเดิม · ระหว่างนั้นอย่าเพิ่งแตะเครื่อง" : "")).finally(() => $("dlgList").replaceChildren());
   });
   URL.revokeObjectURL(url);
   if (!yes) return false;
@@ -6329,7 +6367,7 @@ async function wifiWallDo(job, pic) {
   ts.slice(4).forEach((d) => setStatus(d, { title: "รอคิวตั้งภาพ", big: "…" }));
   const lane = async () => {
     for (let d; !job.stopped && (d = next.shift()); ) {
-      try { await wallAir(d, pic); done.push(d); setStatus(d, { title: "ตั้งภาพแล้ว", big: "✓", ring: 100, done: true }); log(`${label(d)}: ตั้งภาพหน้าจอแล้ว`); }
+      try { await wallAir(d, cut); done.push(d); setStatus(d, { title: "ตั้งภาพแล้ว", big: "✓", ring: 100, done: true }); }
       catch (e) {
         if (job.stopped) return;
         const why = d.closed || codeOf(e) === "UNPLUGGED" ? "เครื่องหลุดก่อนตั้งเสร็จ" : e.message;

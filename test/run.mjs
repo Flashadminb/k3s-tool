@@ -87,6 +87,10 @@ for (const c of ["monkey", "settings"]) stub(c, `echo "$0 $*" >> "${join(ROOT, "
 // wallpaper screens: TESTSERIAL001 shows "Set wallpaper" then "Home and lock screens"; TESTSERIAL002 an unknown one
 stub("am", `echo "$0 $*" >> "${join(ROOT, "calls.log")}"; case "$*" in *com.android.app.ilauncher/.Entry*) [ -f "${join(ROOT, "il-noback")}" ] || echo open > "${join(ROOT, "il-")}$SERIAL";; *CROP_AND_SET_WALLPAPER*) case "$SERIAL" in TESTSERIAL001|WIFISERIAL001) echo set;; *) echo custom;; esac > "${join(ROOT, "w-")}$SERIAL";; esac; true`);
 stub("wm", `echo "Physical size: 720x1440"`);
+// the helper that sets a wallpaper without a screen: answers what the file wq-SERIAL says, without one like Android 9 and older (no permission)
+stub("app_process", `F="${join(ROOT, "wq-")}$SERIAL"; [ -f "$F" ] || { echo "ERR java.lang.SecurityException: must have permission android.permission.SET_WALLPAPER"; exit 0; }
+[ -f "$CLASSPATH" ] && [ "$(head -c 3 "$3" | od -An -tx1 | tr -d ' ')" = ffd8ff ] || { echo "ERR no files"; exit 0; }
+echo "WARNING: linker: something"; cat "$F"; [ "$(cat "$F")" = SET ] && echo "$SERIAL" >> "${join(ROOT, "wall-quiet")}"; true`);
 // a person tapping "Apply now" on TESTSERIAL002's unknown wallpaper screen, as the touch screen reports it
 stub("getevent", `[ "$1" = -lp ] && [ -p "${join(ROOT, "touch")}" ] && { printf 'add device 1: %s\n  ABS_MT_POSITION_X     : value 0, min 0, max 719\n  ABS_MT_POSITION_Y     : value 0, min 0, max 1439\n' "${join(ROOT, "touch")}"; exit 0; }
 case "$1" in -lp) printf '  ABS_MT_POSITION_X     : value 0, min 0, max 719\n  ABS_MT_POSITION_Y     : value 0, min 0, max 1439\n';;
@@ -703,7 +707,7 @@ ok((await page.textContent("#dockScope")).includes("รวม 2"), "dock shows t
 
 console.log("wallpaper to the group, then APK with the picker");
 await page.click("button[data-tab=device]");
-writeFileSync(join(ROOT, "w.jpg"), Buffer.alloc(2048, 7));
+await page.screenshot({ path: join(ROOT, "w.jpg"), type: "jpeg" });
 await page.setInputFiles("#wallFile", join(ROOT, "w.jpg")); await page.waitForFunction(() => document.getElementById("busy").hidden, null, { timeout: 90000 });
 const wc = readFileSync(join(ROOT, "calls.log"), "utf8").split("CROP_AND_SET_WALLPAPER").length - 1;
 ok(wc === 2, "group: wallpaper screen opened on both devices without asking: " + wc);
@@ -716,7 +720,21 @@ await page.evaluate(() => { document.getElementById("help").hidden = true; });
 await page.setInputFiles("#wallFile", join(ROOT, "w.jpg")); await page.waitForFunction(() => document.getElementById("busy").hidden, null, { timeout: 90000 });
 ok(readFileSync(join(ROOT, "calls.log"), "utf8").includes("input tap 350 1250") && readFileSync(join(ROOT, "wall-done"), "utf8").split("\n").includes("TESTSERIAL002"), "second time the learnt model is set by itself");
 ok(!(await page.isVisible("#help.info")), "no tap needed any more");
-await page.click("#dcGroup button");
+{
+  // Android 10 and later: straight to the wallpaper service, no screen and no question
+  // without a group the page asks which devices: the one in front is ticked
+  const send = async (f) => { await page.setInputFiles("#wallFile", f); await accept(); await idle(); };
+  const n = () => readFileSync(join(ROOT, "calls.log"), "utf8").split("CROP_AND_SET_WALLPAPER").length, n0 = n(), quiet = () => { try { return readFileSync(join(ROOT, "wall-quiet"), "utf8").trim().split("\n").sort().join(); } catch (e) { return ""; } };
+  const clear = async () => { await page.evaluate(() => { document.getElementById("help").hidden = true; }); for (let i = errors.length - 1; i >= 0; i--) if (/WALL_PIC|บริษัทไม่ให้/.test(errors[i])) errors.splice(i, 1); };
+  writeFileSync(join(ROOT, "wq-TESTSERIAL001"), "SET"); await page.click("#dcGroup button"); await send(join(ROOT, "w.jpg"));
+  ok(quiet() === "TESTSERIAL001" && n() === n0 && !(await page.isVisible("#help")), "cable, Android 10 and later: set at once, no wallpaper screen is opened (" + quiet() + ")");
+  ok(!existsSync(join(TMP, "idata-wall.jar")) && !existsSync(join(TMP, "idata-wall.jpg")), "nothing is left on the device");
+  writeFileSync(join(ROOT, "wq-TESTSERIAL001"), "DENIED"); await send(join(ROOT, "w.jpg"));
+  ok((await page.textContent("#help")).includes("บริษัทไม่ให้เปลี่ยนภาพ") && n() === n0, "forbidden by the company: told, and not tried another way"); await clear();
+  writeFileSync(join(ROOT, "bad.jpg"), "not a picture"); await send(join(ROOT, "bad.jpg"));
+  ok((await page.textContent("#help")).includes("ใช้ไฟล์ JPG หรือ PNG"), "a file that is no picture: says which files work"); await clear();
+  rmSync(join(ROOT, "wq-TESTSERIAL001"));
+}
 ok(!(await page.textContent("#status")).includes("กลุ่ม"), "group cleared");
 writeFileSync(join(ROOT, "a.apk"), Buffer.alloc(1024, 1));
 await page.setInputFiles("#apkFile", join(ROOT, "a.apk"));
@@ -1102,14 +1120,14 @@ ok(true, "'where are they' reads the access point of the connected devices");
   const give = async (press, buffer = pic) => { const w = page.waitForEvent("filechooser"); await press(); await (await w).setFiles({ name: "IMG_0001.png", mimeType: "image/png", buffer }); };
   const dock = () => page.click("#wfDock button[data-act=wifiWall]"), msg = () => page.textContent("#wfMsg"), says = (t) => page.waitForFunction((t) => document.getElementById("wfMsg").textContent.includes(t), t, { timeout: 45000 }).then(() => true, () => false);
   const sets = () => { try { return readFileSync(join(ROOT, "wall-done"), "utf8").split("\n").filter((l) => /^WIFI/.test(l)).join(); } catch (e) { return ""; } }, opened = () => readFileSync(join(ROOT, "calls.log"), "utf8").split("CROP_AND_SET_WALLPAPER").length;
-  const clear = () => { for (let i = errors.length - 1; i >= 0; i--) if (/ยังไม่รู้จักหน้าตั้งภาพ|ยังไม่เปลี่ยน|ไม่ให้ส่งไฟล์/.test(errors[i])) errors.splice(i, 1); };
+  const clear = () => { for (let i = errors.length - 1; i >= 0; i--) if (/ยังไม่รู้จักหน้าตั้งภาพ|ยังไม่เปลี่ยน|ไม่ให้ส่งไฟล์|บริษัทไม่ให้/.test(errors[i])) errors.splice(i, 1); };
   await page.waitForFunction(() => document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL002"]:not(.off)'), null, { timeout: 30000 });
   await page.evaluate(() => document.querySelector("button[data-act=wifiWall]").click());
   ok((await msg()).includes("เลือก"), "wallpaper with nothing ticked: asks to pick a device first");
   await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
   await give(dock, Buffer.from("not a picture")); ok(await says("เปิดรูปนี้ไม่ได้") && await page.isHidden("#dlg"), "a file that is no picture is refused before anything is sent");
   const n0 = opened(); await give(dock); await page.waitForSelector("#dlg:not([hidden])");
-  ok(await page.$eval("#dlgList .wallpv", (i) => i.decode().then(() => i.naturalWidth + "x" + i.naturalHeight)) === "1080x1920" && (await page.textContent("#dlgText")).includes("ผ่าน Wi-Fi"), "shows the picture before it is sent, made smaller for the Wi-Fi");
+  ok(await page.$eval("#dlgList .wallpv", (i) => i.decode().then(() => i.naturalWidth + "x" + i.naturalHeight)) === "720x1440" && (await page.textContent("#dlgText")).includes("ผ่าน Wi-Fi"), "shows the picture the way it will look, cut to the device's screen");
   if (process.env.SHOT) {      // sharp, for the owner
     const cdp = await page.context().newCDPSession(page), snap = async (sel, f) => { const b = await page.locator(sel).boundingBox(); writeFileSync(process.env.SHOT + f, Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...b, scale: 2 } })).data, "base64")); };
     await snap(".dlgbox", "-wall.png"); await page.evaluate(() => { document.getElementById("dlg").style.visibility = "hidden"; }); await snap("#wfDock", "-walldock.png"); await page.evaluate(() => { document.getElementById("dlg").style.visibility = ""; });
@@ -1131,6 +1149,11 @@ ok(true, "'where are they' reads the access point of the connected devices");
   writeFileSync(join(ROOT, "il-WIFISERIAL001"), "home"); const n1 = opened();
   await page.click("#wfSelMode"); await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]'); await give(() => page.click('#wfDetail button:has-text("ตั้งภาพหน้าจอ")')); await accept();
   ok(await says("ต้องกด 🚪 ออก ก่อน") && opened() === n1, "company rule against files: told, not worked around"); await idle(); rmSync(join(ROOT, "il-WIFISERIAL001"));
+  // Android 10 and later: straight to the wallpaper service, also inside that iLauncher, and nothing opens on the device
+  writeFileSync(join(ROOT, "il-WIFISERIAL001"), "home"); writeFileSync(join(ROOT, "wq-WIFISERIAL001"), "SET"); const card = () => give(() => page.click('#wfDetail button:has-text("ตั้งภาพหน้าจอ")')), n2 = opened();
+  await card(); await accept(); ok(await says("ตั้งภาพหน้าจอแล้ว 1/1 เครื่อง ✓") && opened() === n2 && readFileSync(join(ROOT, "wall-quiet"), "utf8").includes("WIFISERIAL001"), "wireless, Android 10 and later: set without a screen"); await idle();
+  writeFileSync(join(ROOT, "wq-WIFISERIAL001"), "DENIED"); await card(); await accept(); ok(await says("บริษัทไม่ให้เปลี่ยนภาพ") && opened() === n2, "forbidden by the company: told, not tried another way"); await idle();
+  rmSync(join(ROOT, "wq-WIFISERIAL001")); rmSync(join(ROOT, "il-WIFISERIAL001"));
   await page.evaluate(() => { document.getElementById("help").hidden = true; }); await page.click("#wfDetail .wfx2"); await page.click("#wfSelMode"); clear();
 }
 {

@@ -259,6 +259,31 @@ try {
       ok(l2.filter((x) => x.cam).length === 1 && l2.find((x) => x.cam).cam === "back,front", "which cameras were opened is written in the same line"); }
     await post("/api/live/allow", { id: nid, on: false }, owner); ok((await st(nokC)).status === 403, "taken back: refused at once");
   }
+  // find mode: the owner's computer starts a search, a phone without login walks with its token (worker/find.js)
+  {
+    const start = (serial, c = owner) => post("/api/find/start", { serial, name: "ทดสอบ " + serial }, c), beat = (id, b, c = owner) => post("/api/find/beat", { id, link: true, ...b }, c), F = (tok, act, b = {}, h) => post(`/f/${tok}/${act}`, b, null, h);
+    ok((await start("K3S0001", nokC)).status === 403 && (await start("K3S0001", null)).status === 401 && (await req("/api/find", { cookie: nokC })).status === 403, "find: only the owner starts a search");
+    const a = (await start("K3S0001")).j, b = (await start("K3S0002")).j, page = await req("/f/" + a.token);
+    ok(/^[\w-]{22}$/.test(a.token) && a.uuid !== b.uuid && a.token !== b.token && a.end > Date.now() + 55 * 60e3, "two searches at once, each with its own code");
+    ok(page.status === 200 && page.text.includes("เดินหาเครื่อง") && !page.text.includes("K3S0001") && !page.text.includes(a.uuid) && !page.setCookie, "the phone's page opens without login and says nothing by itself");
+    ok((await F(a.token, "s")).j.st === "start", "the phone sees that the device is being told");
+    const area = { t: "AP 15 - AP 16", n: "แถวล่าง", go: "AP 15 - 16", at: Date.now(), dots: [["15", 347, 421, 1], ["<b>", "x", 1e9, 0]], secret: "x" };
+    await beat(a.id, { st: "send", area });
+    const s1 = (await F(a.token, "s", { lv: 4 })).j, s2 = (await F(b.token, "s")).j;
+    ok(s1.open && s1.st === "send" && s1.uuid === a.uuid && s1.area.t === "AP 15 - AP 16" && s1.link && s1.pc && s2.uuid === b.uuid && s2.area === null, "each phone gets its own device: name, area, signal code");
+    ok(!JSON.stringify(s1).includes("K3S0001".toLowerCase()) && !("serial" in s1) && !("id" in s1) && !("secret" in s1.area) && s1.area.dots[1][1] === 0 && s1.area.dots[1][2] === 2000, "no serial, no inner id, and the area holds only what belongs there");
+    ok((await beat(a.id, { st: "send" })).j.look.lv === 4 && (await beat(b.id, { st: "start" })).j.look === null, "the computer sees that a phone is listening and how strong it is");
+    ok((await F(a.token, "ring", { on: true })).j.ring === 30000 && (await beat(a.id, {})).j.ring && (await F(b.token, "ring", { on: true })).status === 200 && !(await beat(a.id, {})).j.ring && (await beat(b.id, {})).j.ring && (await F(b.token, "s")).j.ring > 25000, "a phone can make its device ring; one rings at a time");
+    await F(b.token, "ring", { on: false }); ok(!(await beat(b.id, {})).j.ring, "and stop it");
+    await beat(b.id, { st: "fail", why: "เปิดบลูทูธไม่ได้", link: false }); const s3 = (await F(b.token, "s")).j; ok(s3.st === "fail" && s3.why === "เปิดบลูทูธไม่ได้" && !s3.link, "a device that cannot send is not called 'out of range'");
+    ok((await F(a.token, "found")).status === 200 && (await F(a.token, "s")).j.found > 0 && !(await F(a.token, "s")).j.uuid && (await beat(a.id, { st: "send" })).j.found > 0 && (await F(b.token, "s")).j.open, "found: closed on every screen, the other search goes on");
+    ok((await F(a.token, "ring", { on: true })).status === 410, "a closed search takes no more orders");
+    const c2 = (await start("K3S0002")).j; ok(!(await F(b.token, "s")).j.open && (await F(c2.token, "s")).j.open, "a new search for the same device closes the older one");
+    ok((await post("/api/find/stop", { id: c2.id }, owner)).status === 200 && !(await F(c2.token, "s")).j.open && !(await F(c2.token, "s")).j.found, "stopped by the owner");
+    ok((await F("x".repeat(22), "s")).status === 404 && (await F("short", "s")).status === 404 && (await req("/f/" + c2.token + "/s")).status === 404 && (await req("/api/settings")).status === 401 && (await F(c2.token, "s", {}, { origin: "https://evil.example" })).status === 403, "a wrong token opens nothing, and a token opens nothing else");
+    ok((await req("/f/app.apk")).status === 404 && (await req("/find/idata-find.apk")).status === 302, "no app file built here: said plainly");
+    let m429; for (let i = 0; i < 62; i++) m429 = await F("y".repeat(22), "s"); const d = (await start("K3S0003")).j; ok(m429.status === 429, "guessing tokens is stopped"); await post("/api/find/stop", { id: d.id }, owner);
+  }
   // live follow: normally 3 minutes; while someone watches the device it is told 15 s
   const rep0 = (await post("/api/t/report", { key: tk1, items: [{ ev: "beat", bat: 80 }] })).j;
   await post("/api/tracker/live", { serial: "K3S0001" }, nokC);

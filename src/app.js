@@ -2,6 +2,7 @@ import * as adb from "./adb.js";
 import { powerMenu } from "./pwr.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
+import * as find from "./find.js";
 import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet } from "./live.js";
 import { initDoctor, startDoctor, mayAi, drawAiSet } from "./doctor.js";
 import * as wall from "./wall.js";
@@ -5254,6 +5255,7 @@ function wfCard(d) {
     grp("ดูแลเครื่อง", 3, "",
       el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([d.serial]) }),
       monBtn(d.serial),
+      find.mayFind() ? el("button", { text: find.finding(d.serial) ? "📶 กำลังหาอยู่" : "📶 เดินหา", title: "ให้เครื่องส่งสัญญาณบลูทูธ แล้วเดินหาด้วยมือถือ (ทดลอง)", onclick: () => find.openFind(d) }) : null,
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
       el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
@@ -6325,7 +6327,7 @@ function applyRole(me) {
   }
   if (me.role === "admin") renderUsers();
 }
-const EV_TEXT = { login_ok: "เข้าสู่ระบบ", login_fail: "ใส่รหัสผิด (เข้าสู่ระบบ)", login_blocked: "พยายามเข้าขณะถูกระงับ", logout: "ออกจากระบบ", locked: "🔒 บัญชีถูกระงับ", unlocked: "🔓 ปลดล็อก", verify_ok: "ยืนยันตัวตน", verify_fail: "ใส่รหัสผิด (ยืนยันคำสั่ง)", action: "สั่งคำสั่งสำคัญ", pw_changed: "เปลี่ยนรหัสผ่านเอง", pw_reset: "เจ้าของตั้งรหัสใหม่", revoked: "ถูกออกจากทุกเครื่อง", disabled: "ปิดการใช้งาน", enabled: "เปิดการใช้งาน", deleted: "ลบบัญชี", user_created: "สร้างบัญชี", user_updated: "แก้ข้อมูลโดยเจ้าของ", profile: "แก้ข้อมูลส่วนตัว", invite_created: "สร้างคำเชิญ", invite_revoked: "ยกเลิกคำเชิญ", invite_used: "สมัครด้วยคำเชิญ", recover_fail: "กู้บัญชีด้วยรหัสผิด" };
+const EV_TEXT = { login_ok: "เข้าสู่ระบบ", find_start: "📶 เดินหาเครื่อง", login_fail: "ใส่รหัสผิด (เข้าสู่ระบบ)", login_blocked: "พยายามเข้าขณะถูกระงับ", logout: "ออกจากระบบ", locked: "🔒 บัญชีถูกระงับ", unlocked: "🔓 ปลดล็อก", verify_ok: "ยืนยันตัวตน", verify_fail: "ใส่รหัสผิด (ยืนยันคำสั่ง)", action: "สั่งคำสั่งสำคัญ", pw_changed: "เปลี่ยนรหัสผ่านเอง", pw_reset: "เจ้าของตั้งรหัสใหม่", revoked: "ถูกออกจากทุกเครื่อง", disabled: "ปิดการใช้งาน", enabled: "เปิดการใช้งาน", deleted: "ลบบัญชี", user_created: "สร้างบัญชี", user_updated: "แก้ข้อมูลโดยเจ้าของ", profile: "แก้ข้อมูลส่วนตัว", invite_created: "สร้างคำเชิญ", invite_revoked: "ยกเลิกคำเชิญ", invite_used: "สมัครด้วยคำเชิญ", recover_fail: "กู้บัญชีด้วยรหัสผิด" };
 const dt = (t) => (t ? new Date(t).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-");
 const evLine = (e) => el("div", { class: "evrow", text: `${dt(e.at)} · ${e.username || "?"} · ${EV_TEXT[e.type] || e.type}${e.detail ? " · " + e.detail : ""}${e.by_user ? " · โดย " + e.by_user : ""}${e.ip ? " · " + e.ip : ""}` });
 async function renderUsers() {
@@ -6465,10 +6467,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   authorMark();
   initLive({ el, auth, st, log, q, download, signal: signalDevice, screen: readScreen, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
     restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
+  find.initFind({ el, auth, st, log, confirmBox, trkAp, mapLoad: trkMapLoad, wifiAp: adb.wifiAp, dev: (s) => devices.get(s), changed: () => { if (wifi.pop) wifiDraw(true); },
+    say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))) });
   initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));
   applyRole(await auth.initAuth());
   keyMigration();
+  find.resumeFinds();
   document.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => actions[b.dataset.act]()));
   trkInit();
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));

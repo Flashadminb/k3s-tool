@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const mock = fileURLToPath(new URL("./mock-adb.js", import.meta.url));
 const r = await build({
   stdin: { contents: 'import "./test/preview-sim.js"; import "./src/app.js";', resolveDir: ".", loader: "js" },
-  bundle: true, format: "iife", minify: true, write: false, target: "chrome100",
+  bundle: true, loader: { ".dex": "binary" }, format: "iife", minify: true, write: false, target: "chrome100",
   plugins: [{ name: "mock", setup(b) { b.onResolve({ filter: /^\.\/adb\.js$/ }, () => ({ path: mock })); } }]
 });
 mkdirSync("dist", { recursive: true });

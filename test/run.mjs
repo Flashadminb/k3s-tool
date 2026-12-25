@@ -38,7 +38,11 @@ case "$1" in
  wallpaper) [ -f "${join(ROOT, "wall-stuck")}" ] && n=1 || n=$(grep -c "^$SERIAL" "${join(ROOT, "wall-done")}" 2>/dev/null); printf 'System wallpaper state:\n User 0: id=%s\n' "\${n:-0}";;
  user) echo "        mDefaultRestrictions:"; echo "            no_wallpaper"; [ -n "$IL" ] && [ "$IL" != out ] && [ "$IL" != open ] && echo "    no_usb_file_transfer";;
  battery) printf '  AC powered: false\\n  USB powered: true\\n  status: 2\\n  health: 2\\n  level: %s\\n  temperature: 312\\n' "$(cat "${join(ROOT, "bat-")}$SERIAL" 2>/dev/null || echo 76)";;
- package) if [ "$2" = com.oem.home ]; then echo "        android.intent.category.HOME"; elif [ "$2" = com.android.settings ]; then printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n        abc com.android.settings/.Settings filter\\n        abd com.android.settings/.Settings$WifiSettingsActivity filter\\n        abe com.android.settings/.network.NetworkProviderSettings filter\\n        abf com.android.settings/.FallbackHome filter\\n        abg com.android.settings/.SubSettings filter\\n        abh com.android.settings/.Settings$AppInfoActivity filter\\n\\nReceiver Resolver Table:\\n        abi com.android.settings/.SomeReceiver filter\\n'; elif [ "$2" = com.android.app.ilauncher ]; then echo "    versionName=$(cat "${join(ROOT, "il-ver")}" 2>/dev/null || echo 1.2.5)"; else echo "    versionName=1.2.$RANDOM"; fi;;
+ package) if [ "$2 $3" = "-f r" ]; then [ "$SERIAL" = TESTSERIAL003 ] || exit 0
+    t() { printf '        1a2b %s filter 3c4d\\n          Action: "android.intent.action.MAIN"\\n          Category: "android.intent.category.%s"\\n' "$1" "$2"; }
+    printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n'; for x in com.flashexpress.kit jp.naver.line.android com.idata.iscan com.android.settings com.android.chrome com.oem.bloat com.oem.desk; do t $x/.Main LAUNCHER; done
+    t com.oem.desk/.Desk HOME; t com.oem.quiet/.Hidden DEFAULT; printf '\\nReceiver Resolver Table:\\n'; t com.oem.quiet/.Rcv LAUNCHER
+  elif [ "$2" = com.oem.home ]; then echo "        android.intent.category.HOME"; elif [ "$2" = com.android.settings ]; then printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n        abc com.android.settings/.Settings filter\\n        abd com.android.settings/.Settings$WifiSettingsActivity filter\\n        abe com.android.settings/.network.NetworkProviderSettings filter\\n        abf com.android.settings/.FallbackHome filter\\n        abg com.android.settings/.SubSettings filter\\n        abh com.android.settings/.Settings$AppInfoActivity filter\\n\\nReceiver Resolver Table:\\n        abi com.android.settings/.SomeReceiver filter\\n'; elif [ "$2" = com.android.app.ilauncher ]; then echo "    versionName=$(cat "${join(ROOT, "il-ver")}" 2>/dev/null || echo 1.2.5)"; else echo "    versionName=1.2.$RANDOM"; fi;;
  connectivity) P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null); [ -z "$ps" ] && exit 0; [ "$ps" = done ] && echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&VALIDATED}" || echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&CAPTIVE_PORTAL}";;
  activity) [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in dial) echo "  mResumedActivity: ActivityRecord{4 u0 com.google.android.dialer/.Main t4}"; exit 0;; app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 com.android.app.ilauncher/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
  account) [ "$(cat "${join(ROOT, "g-")}$SERIAL" 2>/dev/null)" = done ] && echo "  Account {name=hub@example.com, type=com.google}";;
@@ -47,7 +51,19 @@ case "$1" in
  power) [ -f "${join(ROOT, "awake-")}$SERIAL" ] && echo "  mWakefulness=Awake" || echo "  mWakefulness=Asleep";;
 esac`);
 stub("svc", `echo "svc $*" >> "${join(ROOT, "calls.log")}"`);
+// Android 6 as in AOSP 6.0.1: the cable may not switch apps off or on, only hide them; hidden ones are listed with -u only
 stub("pm", `S="$PMSTATE"; touch "$S"
+if [ "$SERIAL" = TESTSERIAL003 ]; then touch "$S.hid"; p=$(eval echo \\$$#)
+  case "$1" in
+   disable-user|enable) echo "Error: java.lang.SecurityException: Permission Denial: attempt to change component state from pid=1, uid=2000, package uid=10001" >&2; exit 1;;
+   hide|unhide) [ -f "$S.no" ] && { echo "Error: java.lang.SecurityException: Neither user 2000 nor current process has android.permission.MANAGE_USERS." >&2; exit 1; }
+     [ "$1" = hide ] && [ ! -f "$S.list" ] && cp "${join(TMP, "idata-tools-locked.txt")}" "$S.list"
+     grep -vx "$p" "$S.hid" > "$S.hid.n"; mv "$S.hid.n" "$S.hid"; [ "$1" = hide ] && { echo "$p" >> "$S.hid"; echo "Package $p new hidden state: true"; } || echo "Package $p new hidden state: false"; exit 0;;
+   list) all="com.flashexpress.kit com.zhiliaoapp.musically jp.naver.line.android com.idata.iscan"; sys="com.android.settings com.android.chrome com.oem.bloat com.oem.desk com.oem.quiet"
+     case "$*" in *" -d"*) exit 0;; *"-3"*) l="$all";; *"-s"*) l="$sys";; *) l="$all $sys";; esac
+     for x in $l; do case "$*" in *"-u"*) ;; *) grep -qx "$x" "$S.hid" && continue;; esac; echo "package:$x"; done; exit 0;;
+  esac
+fi
 case "$1" in
  list) all="com.flashexpress.kit com.zhiliaoapp.musically com.mdm.agent jp.naver.line.android com.idata.iscan"; sys="com.android.settings com.android.chrome com.oem.bloat"; [ -s "${join(ROOT, "il-")}$SERIAL" ] && sys="$sys com.android.app.ilauncher"
    case "$*" in *" -d"*) [ -f "$S.dis" ] && sed 's/^/package:/' "$S.dis"; exit 0;; *"-3"*) l="$all";; *"-s -u"*) l="$sys";; *"-s"*) l="$sys";; *) l="$all $sys";; esac
@@ -919,6 +935,23 @@ ok(!(await page.isVisible("#help:not(.info)")), "no error on Android 6 delete");
 await page.click("button[data-tab=apps]");
 await page.waitForFunction(() => document.getElementById("appCount").textContent.includes("ทั้งหมด"), null, { timeout: 30000 }); await idle();
 ok(!(await page.textContent("#lockCount")).includes("จะปิด 0 แอป"), "Android 6 lock plan has apps without cmd: " + await page.textContent("#lockCount"));
+{ const S = join(ROOT, "pm-TESTSERIAL003"), hid = () => readFileSync(S + ".hid", "utf8").trim().split("\n").filter(Boolean).sort().join(" "), logs = () => page.textContent("#log");
+  const plan = await page.textContent("#lockList");
+  ok(plan.includes("com.oem.bloat") && !plan.includes("com.oem.quiet") && !plan.includes("TikTok"), "Android 6: the plan has the apps that really have an icon, also ones nobody knows by name");
+  // the device refuses: never a green "locked" with 0 apps (95W, 2026-12-25)
+  writeFileSync(S + ".hid", "com.oem.quiet\n");      // hidden by the company before
+  writeFileSync(S + ".no", ""); await page.check('input[name=lockSet][value=disable]'); await click("lockApply"); await accept();
+  ok(await page.waitForFunction(() => /ล็อกไม่ได้/.test(document.querySelector('#devices .satw[data-serial="TESTSERIAL003"]').textContent), null, { timeout: 20000 }).then(() => true, () => false), "Android 6, refused: the circle says it is not locked");
+  await idle(); ok(/⚠️[^⚠]*ปิด 0 แอป \(ปิดไม่ได้: [^⚠]*MANAGE_USERS/.test(await logs()) && hid() === "com.oem.quiet", "and the log has the device's own words"); rmSync(S + ".no");
+  await click("lockApply"); await accept(); await idle();
+  ok(hid() === "com.android.chrome com.oem.bloat com.oem.quiet jp.naver.line.android", "Android 6 lock: hidden instead of switched off; Flash Kit, scanner, home screen and Settings stay (" + hid() + ")");
+  ok(/ล็อกอยู่ \(3 แอปถูกปิด/.test(await page.textContent("#lockState")) && (await page.textContent("#lockList")).includes("com.oem.bloat") && !(await page.textContent("#hiddenList")).includes("com.oem.bloat"), "locked: the state says so, and the hidden apps are still in the lock list, not among the removed ones");
+  ok(["com.android.chrome", "com.oem.bloat", "jp.naver.line.android"].every((x) => readFileSync(S + ".list", "utf8").includes(x)), "the list was on the device before the first app was hidden");
+  // from another computer: the list on the device is enough
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes("locked:")) localStorage.removeItem(k); });
+  await click("lockRelease"); await idle();
+  ok(hid() === "com.oem.quiet" && /ใช้งานปกติ/.test(await page.textContent("#lockState")) && /ไม่ได้มาจากเว็บนี้ จึงไม่แตะ: com\.oem\.quiet/.test(await logs()), "Android 6 unlock: our apps back, the one the company hid stays hidden (" + hid() + ")"); writeFileSync(S + ".hid", "");
+  await page.check('input[name=lockSet][value=off]'); }
 
 console.log("factory reset confirm words");
 await page.click("button[data-tab=device]");
@@ -1257,6 +1290,9 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   await addAgain(() => { window.__safe = 1; }); { const t0 = Date.now(), y = await says("Safe mode", 15000); ok(y, "adding: a device in safe mode is to be restarted first (" + (Date.now() - t0) + " ms)" + (y ? "" : " " + await page.textContent("#wfAdd") + (await page.textContent("#wfLog")).slice(0, 900))); }
   await addAgain(() => { window.__safe = 0; window.__noAnswer = 1; }); ok(await says("เครื่องไม่ตอบทางสาย", 14000), "adding: no answer over the cable ends after 10 s and says what to do");
   await addAgain(() => { window.__noAnswer = 0; }); ok(await says("ผ่านแล้ว ✓", 12000), "and it goes on once the device answers");
+  // a 95W: everything is answered at once, only the long Wi-Fi report never comes. That is no dead cable: added without it, and the log says what was left out
+  await addAgain(() => { window.__slowWifi = 1; }); ok(await says("กำลังเช็ก Wi-Fi", 3000) && await says("ผ่านแล้ว ✓", 14000) && /อ่านชื่อ Wi-Fi ช้าเกิน 6 วิ · ข้ามไปก่อน/.test(await page.textContent("#log")), "adding: a device slow with its Wi-Fi report (95W) is added all the same");
+  await page.evaluate(() => { window.__slowWifi = 0; });
   ok(await page.waitForFunction(() => document.querySelectorAll("#wfAdd .wfam").length >= 3, null, { timeout: 5000 }).then(() => true, () => false), "two devices on the cable: each keeps its own line");
   // a device this browser knows but that was never allowed, plugged in while adding: asked here, in the box, without "choose device"
   const card = () => page.textContent("#wfAdd"), asks0 = await page.evaluate(() => { window.__opens = 0; window.__authDelay = 3000; window.__direct["10.0.0.9:5555"] = "FAKECABLE1"; window.__known = ["FAKECABLE1"]; navigator.usb.dispatchEvent(new Event("connect")); return 1; });

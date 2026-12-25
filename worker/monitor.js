@@ -27,7 +27,8 @@ export const MON_SCHEMA = [
 export const DAY_ROWS = 50000;      // rows this feature may write per day (UTC day, like the quota)
 export const DEV_EVENTS = 150;      // events kept per device per day (a device jumping between two APs all day)
 const SNAP_DAYS = 30, MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
-const JOBS = ["install", "del", "lock", "unlock", "work"], JOB_MS = 30 * MIN;   // a page closed half way never says "done"
+const JOBS = ["install", "del", "lock", "unlock", "work"];
+export const JOB_MS = 30 * MIN;   // a page closed half way never says "done"
 const OTHER_MS = 150e3;             // a second bridge is refused while the first one reported this recently
 const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/, IPF = /^\d{1,3}(\.\d{1,3}){3}:\d{4,5}$/;
 

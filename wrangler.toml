@@ -9,6 +9,7 @@ workers_dev = true
 keep_vars = true
 
 # once a minute: Telegram alerts (worker/telegram.js; does nothing until the TG_TOKEN secret and a group are set)
+# and the numbers for the BPL city site (worker/city.js; does nothing until the CITY_URL and CITY_KEY secrets are set)
 [triggers]
 crons = ["* * * * *"]
 

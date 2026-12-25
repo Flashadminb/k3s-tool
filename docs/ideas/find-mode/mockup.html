@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ม็อกอัป โหมดตามหาเครื่อง</title>
+<meta name="claude:search" content="ม็อกอัปแบบกดเล่นได้ของโหมดตามหาเครื่อง PDA ในเว็บ IDATA TOOLS ให้เครื่องร้องดัง ดูจุดบนแผนที่ AP เดินหาด้วยบลูทูธเป็นคลื่นที่ยิ่งใกล้ยิ่งชัดพร้อมเสียงติ๊ด จดว่าเจอที่ไหน และดักรอเครื่องที่หลุด พื้นเข้ม เส้นสีฟ้า ข้อมูลเป็นตัวอย่าง">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--cy:#22e6ff;--mg:#ff2bd6;--lime:#b6ff3b;--ye:#ffd24a;--bad:#ff7a6b;--wl:rgba(34,230,255,.28);--mu:#9db4d0;--in:rgba(6,14,28,.92)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#050b1a radial-gradient(1000px 600px at 40% 0,rgba(34,230,255,.09),transparent 65%) no-repeat;color:#e8f4ff;font:16px/1.6 Anuphan,"Noto Sans Thai Looped","Noto Sans Thai","Leelawadee UI",sans-serif;overflow-x:clip}
+.page{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:22px;line-height:1.35;margin:0;color:#7ee6e0}h2{font-size:22px;line-height:1.35;margin:0}h3{font-size:17px;line-height:1.4;margin:0 0 8px}p{margin:0}
+.mu{color:var(--mu);font-size:14px}
+button{min-height:46px;border:1px solid var(--wl);background:rgba(34,230,255,.07);color:#e8f4ff;border-radius:12px;padding:9px 14px;font:inherit;font-weight:600;font-size:15px;line-height:1.4;cursor:pointer}
+button:hover{border-color:var(--cy)}button:focus-visible,input:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--cy);background:rgba(34,230,255,.2);color:#fff}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 16px;border:1px solid var(--wl);border-radius:16px;padding:5px}
+nav button{border:0;background:none;padding:8px 6px}nav button[aria-pressed=true]{background:linear-gradient(135deg,#0ea5a4,#2563eb)}
+.win{border:1px solid var(--cy);border-radius:22px;background:rgba(5,12,26,.97);box-shadow:0 0 36px rgba(34,230,255,.18);padding:18px 20px}
+.head{position:relative;padding-right:58px;min-height:46px;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.pill{border:1px solid;border-radius:12px;padding:2px 11px;font-size:14px;font-weight:600}
+.lime{color:var(--lime)}.ye{color:var(--ye)}.bad{color:var(--bad)}.x{position:absolute;right:0;top:0;width:46px;padding:0}.nb{white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}.col{display:grid;gap:14px;align-content:start}
+.box{border:1px solid var(--wl);border-radius:16px;padding:14px 16px;background:var(--in)}
+.where{font-size:24px;font-weight:700;line-height:1.35}.where b{color:var(--ye)}
+.map{border:1px solid var(--wl);border-radius:16px;background:#030812;overflow:hidden;position:relative}.map svg{display:block;width:100%;height:auto}.map button{display:block;width:100%;border-width:1px 0 0;border-radius:0}
+.sig{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;margin-top:10px}.sig i{height:10px;border-radius:6px;background:#101a30;overflow:hidden}.sig u{display:block;height:100%;background:linear-gradient(90deg,#0ea5a4,var(--cy))}.sig .top u{background:var(--ye)}
+.big{width:100%;min-height:64px;font-size:20px;font-weight:700;border:0;color:#fff;background:linear-gradient(135deg,#0ea5a4,#2563eb)}
+.big.stop{background:#3a2a05;border:2px solid var(--ye);color:var(--ye)}.big.done{background:#1c3203;border:2px solid var(--lime);color:var(--lime)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px}.kv span{color:var(--mu)}.kv b{text-align:right;font-weight:600}
+.pda{display:flex;gap:16px;align-items:center}.ph{flex:none;width:92px;height:158px;border-radius:14px;border:3px solid #34435c;background:#10151f;padding:12px 6px}.sc{height:100%;border-radius:5px;background:#1b2537;color:#cfe0f3;font-size:13px;line-height:1.35;padding:7px 5px;text-align:center;display:grid;place-content:center;gap:4px}
+.ring .sc{background:#ffd24a;color:#111;animation:fl .7s steps(2) infinite}.ring .ph{animation:sh .18s linear infinite}@keyframes fl{0%{background:#fff;color:#111}100%{background:#ffd24a;color:#111}}@keyframes sh{0%{transform:translateX(-2px)}100%{transform:translateX(2px)}}
+.wave{fill:none;stroke:var(--ye);stroke-width:3;opacity:0}.ringing .wave{animation:wv 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}.ringing .wave:nth-of-type(2n){animation-delay:.9s}@keyframes wv{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.5)}}
+.warn{border-color:rgba(255,210,74,.5);background:rgba(255,210,74,.08);color:#ffe6a3}
+label.ck{display:flex;gap:12px;align-items:center;min-height:46px;cursor:pointer}label.ck input{width:24px;height:24px;accent-color:#0ea5a4;flex:none}
+input[type=text]{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--wl);background:#08142a;color:#e8f4ff;padding:9px 14px;font:inherit}
+.tg{background:#17212b;border-radius:16px;padding:14px 16px;border:1px solid #2b3b4d}.tg b{color:#6ab3f3}
+.bar{display:grid;grid-template-columns:7.5em 1fr 4.5em;gap:10px;align-items:center;padding:5px 0}.bar i{height:16px;border-radius:6px;background:#101a30;overflow:hidden}.bar u{display:block;height:100%;background:var(--cy)}.bar span:last-child{text-align:right}
+input[type=range]{width:100%;height:46px;accent-color:var(--cy)}
+.foot{margin-top:14px}
+.bt{display:grid;grid-template-columns:410px minmax(0,1fr);gap:26px;align-items:start;max-width:860px;margin:0 auto}.demo{display:grid;gap:14px}.demo ul{margin:0;padding-left:20px}.demo li{margin:5px 0}.demo li b{color:#fff}#auto{width:100%}.ends{display:flex;justify-content:space-between;margin:-8px 0 10px}
+.fone{position:relative;height:800px;border:1px solid var(--cy);border-radius:34px;overflow:hidden;background:#030812;display:flex;flex-direction:column;padding:18px 16px 16px;gap:12px;box-shadow:0 0 40px rgba(34,230,255,.2)}
+#wave{position:absolute;inset:0;width:100%;height:100%}.fone>*:not(#wave){position:relative}
+.ftop>div{background:rgba(3,8,18,.86);border-radius:14px;padding:4px 12px;margin-left:-2px}.ftop{display:flex;justify-content:space-between;gap:10px;align-items:center}.ftop b{display:block;font-size:19px;line-height:1.3}.ftop span{font-size:14px}.ftop button{flex:none;background:#071425}.ftop button[aria-pressed=true]{background:#1c3203;border-color:var(--lime);color:var(--lime)}
+.area{display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:center;background:rgba(3,8,18,.82);border:1px solid var(--wl);border-radius:16px;padding:9px 12px}.area span{display:block;color:var(--mu);font-size:14px;line-height:1.4}.area b{display:block;font-size:22px;line-height:1.35;color:var(--ye);white-space:nowrap}.area svg{display:block;width:100%}
+.stage{flex:1;display:grid;place-items:center;min-height:250px}.core{width:172px;height:172px;border-radius:50%;background:#030812;border:4px solid var(--c,#22e6ff);display:grid;place-content:center;text-align:center;gap:2px}.core b{font-size:27px;white-space:pre-line;line-height:1.25;color:var(--c)}.core span{font-size:15px;color:#cfe0f3}.core.none{border-style:dashed}.core.none b{color:#fff}
+.trend{align-self:center;border-radius:14px;padding:6px 18px;font-weight:700;font-size:18px;background:rgba(3,8,18,.85);border:1px solid;min-width:240px;text-align:center}
+.hist{background:rgba(3,8,18,.82);border:1px solid var(--wl);border-radius:14px;padding:8px 12px}.hist canvas{display:block;width:100%;height:42px}.hist span{font-size:14px;color:var(--mu)}
+.fbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fbtn button{min-height:54px;background:#071425}.fbtn .done{background:#1c3203;border:2px solid var(--lime);color:var(--lime)}
+@media(max-width:820px){.bt{grid-template-columns:minmax(0,1fr);max-width:460px;gap:10px}.demo{display:contents}.demo .ctl{position:sticky;bottom:6px;z-index:3;background:#071425;border-color:var(--cy);padding:6px 12px;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:center}.ctl label{grid-column:1/-1;font-size:14px;line-height:1.4}.ctl .ends{display:none}#auto{width:auto}.fone{height:calc(100svh - 104px);min-height:520px;max-height:780px;border-radius:26px;padding:12px 12px 12px;gap:9px}.stage{min-height:190px}.core{width:156px;height:156px}.hist canvas{height:28px}.fbtn button{min-height:48px}.two{grid-template-columns:minmax(0,1fr);gap:14px}.where{font-size:21px}#p-on .col,#p-off .col{display:contents}#p-on .col>*,#p-off .col>*{order:5}#p-on .where,#p-off .where{order:1}#p-on .map,#p-off .map{order:2}#ring,#trap{order:3!important}#pda,#tgm,#sim{order:4!important}}
+@media(max-width:600px){.page{padding:14px 10px 30px}.win{padding:14px 12px;border-radius:18px}nav button{font-size:14px;line-height:1.3}.box{padding:12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.ringing .wave{opacity:.7}}
+@media(max-width:380px){.area{grid-template-columns:1fr 112px;gap:8px}.area b{font-size:20px}}
+@media(max-width:820px) and (max-height:700px){.stage{min-height:138px}.core{width:128px;height:128px}.core b{font-size:22px}.core span{font-size:14px}.area{padding:5px 12px}.trend{padding:3px 18px;font-size:16px}.hist{padding:5px 12px}.hist canvas{height:20px}.fbtn button{min-height:44px}}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>ม็อกอัป โหมดตามหาเครื่อง</h1>
+<p class="mu">กดเล่นได้ทุกปุ่ม · ชื่อเครื่องและตัวเลขเป็นตัวอย่าง ยังไม่ได้ต่อกับเครื่องจริง</p>
+<nav aria-label="หน้าในม็อกอัป" id="nav"></nav>
+
+<section class="win" id="p-on">
+  <div class="head"><h2>🔎 ตามหา ทดสอบ 01</h2><span class="mu">K3S</span><span class="pill lime">● ต่ออยู่</span><button class="x" aria-label="ปิดหน้าต่าง" data-go="off">✕</button></div>
+  <div class="two">
+    <div class="col">
+      <p class="where">น่าจะอยู่ระหว่าง <b>AP 15</b> กับ <b>AP 16</b><br><span class="mu">แถวล่าง ค่อนมาทาง AP 15 · ได้แค่บริเวณ ไม่ถึงชั้นวาง</span></p>
+      <div class="map" id="mapOn"></div>
+      <div class="box"><h3>เครื่องได้ยิน AP ไหนแรงสุด</h3><div class="sig" id="sig"></div>
+        <div class="chips" style="margin-top:12px;align-items:center"><button id="again">🔄 วัดใหม่</button><span class="mu" id="age">วัดเมื่อ 8 วินาทีก่อน</span></div></div>
+    </div>
+    <div class="col">
+      <button class="big" id="ring">🔊 ให้เครื่องร้อง</button>
+      <div class="box pda" id="pda"><div class="ph"><div class="sc" id="sc">จอดับอยู่</div></div><div><h3 id="rt">ยังไม่ร้อง</h3><p class="mu" id="rs">กดแล้วเครื่องจะร้องดังสุด สั่น และจอกะพริบ วนไปจนกว่าจะเจอ</p></div></div>
+      <div class="box"><h3>เสียงแบบไหน</h3><div class="chips" id="snd"></div><p class="mu" style="margin-top:8px">หยุดเองใน 5 นาที แม้ปิดคอม แล้วคืนระดับเสียงเดิมให้</p></div>
+      <div class="box kv"><span>แบตเหลือ</span><b>34%</b><span>หาได้ถึงราว</span><b class="ye">18:40 น.</b><span>จอเปิดล่าสุด</span><b>25 นาทีก่อน</b></div>
+      <button data-go="bt">📶 เดินหาด้วยบลูทูธ</button>
+      <div class="chips"><button style="flex:1">📷 เปิดกล้อง</button><button style="flex:1">🖥 จอสด</button></div>
+      <button class="big done" data-go="found">✓ เจอแล้ว</button>
+    </div>
+  </div>
+</section>
+
+<section class="win" id="p-off" hidden>
+  <div class="head"><h2>🔎 ตามหา ทดสอบ 02</h2><span class="mu">K3S</span><span class="pill ye">ไว้ทำทีหลัง</span><span class="pill bad" id="op">● หลุดตั้งแต่ 13:12 น.</span><button class="x" aria-label="ปิดหน้าต่าง" data-go="on">✕</button></div>
+  <div class="two">
+    <div class="col">
+      <p class="where" id="ow"></p>
+      <div class="map" id="mapOff"></div>
+      <div class="box kv"><span>หายไป</span><b>1 ชม. 20 นาที</b><span id="ob">แบตตอนหลุด</span><b id="obv">41%</b><span>ถ้ายังเปิดอยู่ แบตหมดราว</span><b class="ye">19:30 น.</b><span>ก่อนหลุดเดินผ่าน</span><b>AP 13 → AP 17 → AP 18</b></div>
+    </div>
+    <div class="col">
+      <button class="big" id="trap">🪤 ดักรอเครื่องนี้</button>
+      <div class="box"><h3>พอเครื่องกลับมาต่อ Wi-Fi ให้ทำอะไร</h3>
+        <label class="ck"><input type="checkbox" id="c1" checked> ร้องดังทันที</label>
+        <label class="ck"><input type="checkbox" id="c2" checked> บอกในกลุ่ม Telegram ว่าอยู่ตรงไหน</label>
+        <label class="ck"><input type="checkbox" id="c3"> ร้องเฉพาะ 08:00-22:00 น.</label>
+        <p class="mu">คอมหลักเป็นคนดัก ปิดหน้านี้ไปทำงานอื่นได้</p></div>
+      <div class="box warn">ถ้าเครื่องถูกปิดเปิดใหม่ โหมดไร้สายจะปิดเอง ดักไม่ได้จนกว่าจะเสียบสาย 1 ครั้ง</div>
+      <div id="sim" class="box" hidden><h3>ลองดูว่าเกิดอะไรขึ้น</h3><button id="back" style="width:100%">▶ จำลองว่าเครื่องกลับมา</button></div>
+      <div id="tgm" class="tg" hidden><b>IDATA BOT</b><br>🔔 ทดสอบ 02 กลับมาแล้ว 14:32 น.<br>📍 น่าจะอยู่ใกล้ AP 13<br>🔊 กำลังร้องอยู่ หยุดเอง 14:37 น.<br>🔋 38% · หายไป 1 ชม. 20 นาที</div>
+      <button class="big done" data-go="found">✓ เจอแล้ว</button>
+    </div>
+  </div>
+</section>
+
+<section class="win" id="p-found" hidden>
+  <div class="head"><h2>✓ เจอ <span id="fn">ทดสอบ 01</span> แล้ว</h2><span class="pill lime">ใช้เวลาหา 6 นาที</span><button class="x" aria-label="ปิดหน้าต่าง" data-go="on">✕</button></div>
+  <div class="two">
+    <div class="col">
+      <div class="box"><h3>เจอที่ไหน</h3><div class="chips" id="spot"></div><input type="text" id="note" placeholder="รายละเอียดเพิ่ม ไม่ใส่ก็ได้" aria-label="รายละเอียดเพิ่ม" style="margin-top:12px"><p class="mu" style="margin-top:8px">จดแค่ที่และเวลา ไม่จดชื่อคนถือเครื่อง</p></div>
+      <button class="big done" id="save">บันทึก และหยุดเสียง</button>
+    </div>
+    <div class="col"><div class="box"><h3>30 วันนี้ เครื่องหายบ่อยตรงไหน</h3><div id="top"></div><p class="mu" style="margin-top:8px">เลขตัวอย่าง · ของจริงจะเริ่มนับจากครั้งแรกที่กดเจอแล้ว</p></div></div>
+  </div>
+</section>
+
+<section id="p-bt" hidden>
+  <div class="bt">
+    <div class="fone" id="fone">
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <div class="ftop"><div><b>ตามหา ทดสอบ 01</b><span class="lime" id="send"></span></div><button id="snd2" aria-pressed="false">🔇 เปิดเสียง</button></div>
+      <div class="area"><div><span id="near">เครื่องอยู่บริเวณ</span><b>AP 15 - AP 16</b><span>แถวล่างของฮับ</span></div>
+        <svg viewBox="190 322 465 198" role="img" aria-label="แผนที่ย่อ จุดที่คาดว่าอยู่ระหว่าง AP 15 กับ AP 16"><defs><radialGradient id="ga"><stop offset="0" stop-color="#ffd24a" stop-opacity=".85"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient></defs><circle cx="408" cy="421" r="98" fill="url(#ga)"/><g font-size="42" font-weight="700" text-anchor="middle"><circle cx="232" cy="421" r="32" fill="#0c2036"/><text x="232" y="436" fill="#9db4d0">14</text><circle cx="347" cy="421" r="38" fill="#ffd24a"/><text x="347" y="436" fill="#1b1306">15</text><circle cx="485" cy="421" r="38" fill="#ffd24a"/><text x="485" y="436" fill="#1b1306">16</text><circle cx="612" cy="421" r="32" fill="#0c2036"/><text x="612" y="436" fill="#9db4d0">17</text></g></svg></div>
+      <div class="stage" id="stage"><div class="core" id="core" role="status"><b id="word"></b><span id="lvl"></span></div></div>
+      <div class="trend" id="trend"></div>
+      <div class="hist"><canvas id="hist" aria-hidden="true"></canvas><span id="peak"></span></div>
+      <div class="fbtn"><button data-go="on">🔊 ให้เครื่องร้อง</button><button class="done" data-go="found">✓ เจอแล้ว</button></div>
+    </div>
+    <div class="demo">
+      <div class="box ctl"><label for="dist"><b>ลองเดินดู</b> <span class="mu" id="dm"></span></label><input type="range" id="dist" min="0" max="25" step="0.1" value="0"><div class="ends mu"><span>ไกล</span><span>ใกล้</span></div><button id="auto" aria-pressed="true">⏸ หยุด</button></div>
+      <div class="box"><h3>ลองกรณีอื่น</h3><div class="chips"><button data-case="out">จับสัญญาณไม่ได้</button><button data-case="dead">เครื่องหลุด Wi-Fi</button></div></div>
+      <div class="box"><h3>อ่านหน้าจอยังไง</h3><ul><li><b>ยังไม่อยู่ในบริเวณ</b> มือถือจับสัญญาณไม่ได้ ไม่มีคลื่น ไม่มีเสียง</li><li><b>คลื่นจาง ขาด ๆ</b> ยังไกล</li><li><b>คลื่นคม ถี่ สีร้อน</b> ใกล้แล้ว</li><li><b>เสียงติ๊ด</b> ยิ่งใกล้ยิ่งรัวและแหลม</li><li><b>ใกล้ขึ้น / ไกลออก</b> ใช้แทนทิศทาง ถ้าไกลออกให้หันกลับ</li><li><b>แท่งด้านล่าง</b> ย้อนดูว่าเมื่อกี้ตรงไหนแรงสุด</li></ul></div>
+      <div class="box"><h3>ใช้ได้ทั้ง Android และ iPhone</h3><p style="margin:0">หน้าจอเดียวกัน ต่างกันแค่ตัวเปิด<br><b>Android</b> แอปของเรา โหลดจากเว็บ<br><b>iPhone</b> เปิดในแอป Bluefy <span class="mu">ต้องลองกับเครื่องจริงก่อน</span></p></div>
+      <div class="box mu">ไม่มีจุดเรดาร์และไม่บอกเป็นเมตร เพราะบลูทูธบอกได้แค่แรงหรือเบา</div>
+    </div>
+  </div>
+</section>
+<p class="mu foot" id="foot"></p>
+</div>
+<script>
+{
+const $=(i)=>document.getElementById(i),all=(s)=>[...document.querySelectorAll(s)];
+// AP positions: the same plan the site already shows (src/applan.js)
+const AP={1:[124,327],2:[132,220],3:[136,88],4:[179,33],5:[316,33],6:[430,33],7:[555,33],8:[708,33],9:[853,33],10:[257,162],11:[403,161],12:[573,161],13:[743,151],14:[222,420],15:[347,421],16:[485,421],17:[622,421],18:[766,421],19:[930,95],20:[929,198],21:[933,294],22:[931,419]};
+const small=()=>innerWidth<600,full={};
+function map(id,x,y,r,on,path,zoom){
+  const z=small()&&!full[id],vb=z?zoom:"50 -12 925 520";
+  $(id).innerHTML=`<svg viewBox="${vb}" role="img" aria-label="แผนที่ AP จุดที่คาดว่าเครื่องอยู่"><defs><radialGradient id="g${id}"><stop offset="0" stop-color="#ffd24a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient></defs>
+  <rect x="60" y="-2" width="905" height="500" rx="18" fill="#071020" stroke="#22e6ff" stroke-opacity=".25" stroke-width="2"/>
+  ${path?`<polyline points="${path.map((n)=>AP[n].join()).join(" ")}" fill="none" stroke="#ff7a6b" stroke-width="4" stroke-dasharray="4 12" stroke-linecap="round"/>`:""}
+  <g class="rg" id="w${id}"><circle cx="${x}" cy="${y}" r="${r}" fill="url(#g${id})"/><circle class="wave" cx="${x}" cy="${y}" r="${r}"/><circle class="wave" cx="${x}" cy="${y}" r="${r}"/></g>
+  ${Object.entries(AP).map(([n,[a,b]])=>{const h=on.includes(+n);return `<circle cx="${a}" cy="${b}" r="${h?23:19}" fill="${h?"#ffd24a":"#0c2036"}" stroke="${h?"#ffd24a":"#3f7f9c"}" stroke-width="2"/><text x="${a}" y="${b+7}" text-anchor="middle" font-size="20" font-weight="700" fill="${h?"#1b1306":"#b9d6ea"}">${n}</text>`}).join("")}
+  <g transform="translate(${x-13} ${y-24})"><rect width="26" height="46" rx="6" fill="#050b1a" stroke="${path?"#ff7a6b":"#fff"}" stroke-width="3"/><rect x="5" y="7" width="16" height="25" rx="2" fill="${path?"#ff7a6b":"#fff"}"/></g></svg>${small()?`<button data-full="${id}">${z?"ดูทั้งฮับ":"ซูมเข้า"}</button>`:""}`;
+}
+const st={ring:0,t:0,trap:0,back:0,snd:0};
+function maps(){map("mapOn",400,372,95,[15,16],null,"190 110 400 380");st.back?map("mapOff",728,212,95,[13],null,"540 90 420 380"):map("mapOff",800,372,95,[18],[13,17,18],"540 90 420 380");rings()}
+function rings(){$("wmapOn").classList.toggle("ringing",!!st.ring);$("wmapOff").classList.toggle("ringing",!!st.back)}
+$("sig").innerHTML=[["AP 15",92,"แรงมาก"],["AP 16",76,"แรง"],["AP 11",38,"อ่อน"],["AP 10",30,"อ่อน"]].map(([n,w,t],i)=>`<b>${n}</b><i class="${i<2?"top":""}"><u style="width:${w}%"></u></i><span class="mu">${t}</span>`).join("");
+const pages=[["on","ตามหา","ไร้สาย › การ์ดเครื่อง › ตามหา"],["bt","เดินหา","ปุ่ม เดินหาด้วยบลูทูธ ในหน้าตามหา · จอนี้อยู่ในมือถือคนเดินหา"],["found","เจอแล้ว","กดปุ่ม เจอแล้ว"],["off","หลุดแล้ว","Tracker › ประวัติเครื่อง › ตามหา หรือกดจากแถบแดงบนสุด"]];
+$("nav").innerHTML=pages.map(([k,t])=>`<button data-go="${k}">${t}</button>`).join("");
+function go(k){const p=pages.find((x)=>x[0]===k)||pages[0];for(const x of pages)$("p-"+x[0]).hidden=x!==p;all("#nav button").forEach((b)=>b.setAttribute("aria-pressed",b.dataset.go===p[0]));$("foot").textContent=p[2]?"เข้าหน้านี้จาก: "+p[2]+(p[0]==="bt"?"":" · เป็นหน้าต่างซ้อน ไม่เพิ่มเมนูใหม่"):"";if(p[0]!=="on")ring(0);btOn(p[0]==="bt");if(location.hash!=="#"+p[0])history.replaceState(null,"","#"+p[0])}
+// a real sound, so it can be heard before it is chosen
+let ac=null,tick=null,clock=null;
+function beep(f1,f2,d,type){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.linearRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(.12,t);g.gain.setValueAtTime(.12,t+d-.03);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const SND=[["ไซเรน",900,()=>beep(700,1500,.8,"square")],["ติ๊ด ๆ แหลม",420,()=>beep(2900,2900,.2,"square")],["เสียงพูดไทย",3600,()=>{try{const u=new SpeechSynthesisUtterance("เครื่องทดสอบ หนึ่ง อยู่ตรงนี้ ช่วยส่งคืนแอดมินด้วย");u.lang="th-TH";speechSynthesis.speak(u)}catch(e){}}]];
+const quiet=()=>{clearInterval(tick);try{speechSynthesis.cancel()}catch(e){}};
+function play(){quiet();if(!st.ring)return;SND[st.snd][2]();tick=setInterval(SND[st.snd][2],SND[st.snd][1])}
+function ring(on){st.ring=on;st.t=0;clearInterval(clock);
+  $("ring").className="big"+(on?" stop":"");$("ring").textContent=on?"⏹ หยุดร้อง":"🔊 ให้เครื่องร้อง";$("pda").classList.toggle("ring",!!on);
+  $("sc").innerHTML=on?"<b>ฮับกำลังตามหา</b><span class=nb>ส่งคืน</span><span class=nb>แอดมิน</span>":"จอดับอยู่";$("rs").textContent=on?"คนที่เจอกดปุ่มลดเสียงที่ตัวเครื่อง ก็เงียบได้เลย":"กดแล้วเครื่องจะร้องดังสุด สั่น และจอกะพริบ วนไปจนกว่าจะเจอ";
+  const say=()=>{$("rt").textContent=on?`กำลังร้อง ${Math.floor(st.t/60)}:${String(st.t%60).padStart(2,"0")}`:"ยังไม่ร้อง";$("rt").className=on?"ye":""};say();if(on)clock=setInterval(()=>{if(++st.t>=300)ring(0);else say()},1000);
+  if($("wmapOn"))rings();play()}
+$("snd").innerHTML=SND.map((s,i)=>`<button data-s="${i}" aria-pressed="${!i}">${s[0]}</button>`).join("");
+$("spot").innerHTML=["ใกล้ AP 15","ใต้พาเลท / ในกรง","ในรถ","โต๊ะแอดมิน","ห้องพัก / ห้องน้ำ","ที่อื่น"].map((t,i)=>`<button data-p aria-pressed="${!i}">${t}</button>`).join("");
+$("top").innerHTML=[["ใกล้ AP 18",7],["ใต้พาเลท",5],["ในรถ",4],["ใกล้ AP 13",2]].map(([n,v])=>`<div class="bar"><span>${n}</span><i><u style="width:${v/7*100}%"></u></i><span>${v} ครั้ง</span></div>`).join("");
+function trap(on,back=0){st.trap=on;st.back=back;$("trap").className="big"+(on?" stop":"");$("trap").textContent=back?"⏹ หยุดร้อง":on?"🪤 กำลังดักรอ · กดเพื่อเลิก":"🪤 ดักรอเครื่องนี้";$("sim").hidden=!on||!!back;$("tgm").hidden=!back||!$("c2").checked;
+  $("op").textContent=back?"● กลับมาแล้ว 14:32 น.":"● หลุดตั้งแต่ 13:12 น.";$("op").className="pill "+(back?"lime":"bad");$("ob").textContent=back?"แบตตอนนี้":"แบตตอนหลุด";$("obv").textContent=back?"38%":"41%";
+  $("ow").innerHTML=back?'น่าจะอยู่ใกล้ <b>AP 13</b><br><span class="mu">แถวกลาง ขวาสุด · เครื่องกำลังร้องอยู่</span>':'เห็นครั้งสุดท้ายใกล้ <b>AP 18</b><br><span class="mu">13:12 น. · แถวล่าง ค่อนไปทางขวา · ตอนนี้อาจไม่อยู่ตรงนี้แล้ว</span>';maps()}
+// ---- walking with Bluetooth: no direction, so no radar dot. The wave itself gets clear, dense, fast and hot when near
+const FAR=25,GREY=[124,143,168];      // no signal: grey, no wave, no sound
+const W={on:0,auto:1,d:25,has:0,had:0,dead:0,v:0,t0:0,L:0,run:0,last:0,next:0,snd:0,log:[],hit:0,seed:Array.from({length:40},()=>Math.random()*6.28)};
+const mix=(a,b,k)=>a+(b-a)*k,still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const HEAT=[[0,95,127,156],[.3,34,230,255],[.62,255,210,74],[1,255,86,56]];
+const heat=(l)=>{let i=1;while(i<HEAT.length-1&&l>HEAT[i][0])i++;const a=HEAT[i-1],b=HEAT[i],k=Math.max(0,Math.min(1,(l-a[0])/(b[0]-a[0])));return [1,2,3].map((n)=>Math.round(mix(a[n],b[n],k)))};
+const loud=(d)=>Math.max(0,Math.min(1,(27-20*Math.log10(Math.max(d,.5)))/33));      // metres of the demo -> 0..1
+const PATH=[[0,25],[3.5,25],[6,15],[9,8],[10,8],[13,13],[14,13],[19,4],[22,1.6],[25,.5],[29,.5],[32,25]];      // starts out of range, one wrong turn on the way
+const walk=(t)=>{t%=32;let i=1;while(PATH[i][0]<t)i++;const a=PATH[i-1],b=PATH[i];return mix(a[1],b[1],(t-a[0])/(b[0]-a[0]))};
+const WORD=[[.34,"ยังไกล"],[.6,"ใกล้เข้ามา"],[.85,"ใกล้มาก"],[2,"อยู่ตรงนี้!"]];
+function fit(c){const k=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return [g,w,h]}
+function drawWave(now,L,rgb){
+  const [g,w,h]=fit($("wave")),st=$("stage"),cx=w/2,cy=st.offsetTop+st.offsetHeight/2,R0=$("core").offsetWidth/2,far=Math.hypot(w/2,Math.max(cy,h-cy)),reach=mix(.55,1.05,L),gap=mix(46,23,L),c=rgb.join();
+  const bg=g.createRadialGradient(cx,cy,R0*.6,cx,cy,far);bg.addColorStop(0,`rgba(${c},${mix(.1,.5,L*L)*W.v})`);bg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=bg;g.fillRect(0,0,w,h);
+  g.lineCap="round";const N=132,mess=(1-L)**1.5;
+  for(let k=0;;k++){const r=R0+8+W.run%gap+k*gap;if(r>far)break;const fade=Math.max(0,1-(r-R0)/((far-R0)*reach));if(!fade)continue;
+    const id=(k-Math.floor(W.run/gap)+4000)%40,a=W.seed[id],b=W.seed[(id+13)%40];g.beginPath();let pen=0;
+    for(let i=0;i<=N;i++){const q=i%N/N*6.2832,hole=Math.sin(q*5+a+now*.0013)+Math.sin(q*11+b*2-now*.0021)*.8+Math.sin(q*23+a*3)*.5;
+      if(hole<mix(-2.4,.75,mess)){pen=0;continue}
+      const rr=r+mess*(Math.sin(q*7+b+now*.004)*7+Math.sin(q*19+a-now*.007)*5)+(1-mess)*Math.sin(q*6+now*.0016+k*.5)*3*L,x=cx+Math.cos(q)*rr,y=cy+Math.sin(q)*rr;pen?g.lineTo(x,y):g.moveTo(x,y);pen=1}
+    const al=fade**.8*mix(.38,1,L)*W.v;if(L>.3){g.strokeStyle=`rgba(${c},${al*.2*L})`;g.lineWidth=mix(4,17,L);g.stroke()}g.strokeStyle=`rgba(${c},${al})`;g.lineWidth=mix(1.3,5.5,L)*mix(.6,1,fade);g.stroke()}
+}
+function drawHist(now){const [g,w,h]=fit($("hist")),n=60,bw=w/n;let best=-1,bv=0;W.log.forEach((v,i)=>{if(v>=bv){bv=v;best=i}});
+  for(let i=0;i<n;i++){const v=W.log[W.log.length-n+i];if(v===undefined)continue;const k=W.log.length-n+i===best,y=Math.max(3,v*(h-4));g.fillStyle=k?"#fff":`rgb(${heat(v).join()})`;g.fillRect(i*bw+1,h-y,bw-2,y)}
+  const ago=Math.round((W.log.length-1-best)/2);$("peak").textContent=bv<.06?"30 วินาทีล่าสุด":ago<2?"ตอนนี้แรงสุดในรอบ 30 วินาที":`แรงสุดเมื่อ ${ago} วินาทีก่อน (แท่งขาว)`}
+let logAt=0;
+function frame(now){if(!W.on)return;const dt=Math.min(60,now-(W.last||now));W.last=now;
+  if(W.auto){W.d=walk((now-W.t0)/1000);$("dist").value=FAR-W.d}
+  const aim=Math.max(0,Math.min(1,loud(W.d)+Math.sin(now*.003)*.012+Math.sin(now*.0071)*.012));W.L+=(aim-W.L)*Math.min(1,dt/220);if(W.dead){W.has=0;W.had=0}else if(!W.has&&W.L>.07){W.has=1;W.had=now}else if(W.has&&W.L<.045)W.has=0;if(W.has)W.had=now;W.v+=((W.has?1:0)-W.v)*Math.min(1,dt/260);
+  const L=W.L,rgb=W.has?heat(L):GREY,css=`rgb(${rgb.join()})`;
+  if(!still)W.run+=dt*mix(.022,.15,L);
+  drawWave(now,L,rgb);
+  if(now>logAt){logAt=now+500;W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist(now);
+    const n=W.log.length,up=n>4?W.log[n-1]-W.log[n-4]:0,t=$("trend"),v=W.dead?["ไปดูจุดล่าสุด AP 15 - 16","#ffd24a"]:!W.has?(W.had&&now-W.had<15000?["สัญญาณหาย เดินกลับทางเดิม","#ff7a6b"]:["เดินไปแถว AP 15 - 16 ก่อน","#ffd24a"]):L>.85?["มองหาแถวนี้ได้เลย","#b6ff3b"]:up>.025?["▲ ใกล้ขึ้น เดินต่อ","#b6ff3b"]:up<-.025?["▼ ไกลออก หันกลับ","#ff7a6b"]:["เท่าเดิม ลองเดินดู","#9db4d0"];t.textContent=v[0];t.style.color=v[1];
+    $("core").classList.toggle("none",!W.has);$("send").textContent=W.dead?"● เครื่องหลุด Wi-Fi":"● เครื่องส่งสัญญาณอยู่";$("near").textContent=W.dead?"เห็นล่าสุดที่":"เครื่องอยู่บริเวณ";$("send").style.color=W.dead?"#ff7a6b":"";
+    $("word").textContent=W.dead?"เครื่องไม่ได้\nส่งสัญญาณ":W.has?WORD.find((x)=>L<x[0])[1]:"ยังไม่อยู่\nในบริเวณ";$("lvl").textContent=W.dead?"สั่งไม่ได้แล้ว":!W.has?"จับสัญญาณไม่ได้":`แรง ${Math.max(1,Math.round(L*10))} จาก 10`;$("dm").textContent=`ในม็อกอัปนี้ห่าง ${W.d.toFixed(W.d<3?1:0)} เมตร`}
+  $("core").style.setProperty("--c",css);
+  if(W.has&&now>=W.next){W.next=now+1250*.068**L;W.hit=now;if(W.snd){beep(mix(750,1900,L),mix(750,1900,L),.055,"square");try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}}
+  const p=Math.max(0,1-(now-W.hit)/140);$("core").style.boxShadow=`0 0 ${mix(6,46,p*L)}px ${mix(0,16,p*L)}px rgba(${rgb.join()},${.25+p*.5})`;if(!still)$("core").style.transform=`scale(${1+p*.05*L})`;
+  requestAnimationFrame(frame)}
+function btOn(on){if(on&&!W.on){W.on=1;W.last=0;logAt=0;if(W.auto)W.t0=performance.now();requestAnimationFrame(frame)}else if(!on){W.on=0}}
+function auto(on){W.auto=on;if(on){W.dead=0;W.t0=performance.now()}$("auto").setAttribute("aria-pressed",!!on);$("auto").textContent=on?"⏸ หยุด":"▶ เดินให้ดูเอง"}
+document.addEventListener("click",(e)=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.go){const o=b.closest("#p-off");if(b.dataset.go==="found"){$("fn").textContent=o?"ทดสอบ 02":"ทดสอบ 01";document.querySelector("#spot button").textContent=o?"ใกล้ AP 13":"ใกล้ AP 15"}go(b.dataset.go)}else if(b.dataset.full){full[b.dataset.full]=!full[b.dataset.full];maps()}
+  else if(b.id==="ring"){try{ac=ac||new AudioContext();ac.resume()}catch(x){}ring(st.ring?0:1)}
+  else if(b.dataset.s){st.snd=+b.dataset.s;all("#snd button").forEach((x)=>x.setAttribute("aria-pressed",x===b));play()}
+  else if("p" in b.dataset)all("#spot button").forEach((x)=>x.setAttribute("aria-pressed",x===b));
+  else if(b.id==="again"){$("age").textContent="กำลังวัด ...";setTimeout(()=>$("age").textContent="วัดเมื่อสักครู่",1500)}
+  else if(b.id==="auto")auto(W.auto?0:1);else if(b.dataset.case){auto(0);W.d=FAR;$("dist").value=0;W.had=0;W.dead=b.dataset.case==="dead";logAt=0;if(innerWidth<=820)$("fone").scrollIntoView({behavior:still?"auto":"smooth"})}
+  else if(b.id==="snd2"){try{ac=ac||new AudioContext();ac.resume()}catch(x){}W.snd=!W.snd;b.setAttribute("aria-pressed",W.snd);b.textContent=W.snd?"🔊 เสียงเปิด":"🔇 เปิดเสียง"}
+  else if(b.id==="trap")trap(st.trap?0:1);else if(b.id==="back")trap(1,1)
+  else if(b.id==="save"){b.textContent="บันทึกแล้ว ✓";setTimeout(()=>b.textContent="บันทึก และหยุดเสียง",1800)}});
+$("dist").addEventListener("input",()=>{auto(0);W.dead=0;W.d=FAR-$("dist").value});addEventListener("resize",maps);addEventListener("hashchange",()=>go(location.hash.slice(1)));
+trap(0);go(location.hash.slice(1)||"bt");
+}
+</script>
+</body>
+</html>

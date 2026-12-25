@@ -54,6 +54,24 @@ jobs:
           name: tracker-apk
           path: apk-out
           retention-days: 3
+      # IDATA ตามหา (finder-app/): the walking screen of find mode on Android, served without login as /f/app.apk.
+      # Same signing key; if it fails to build, the tracker and the site still go out.
+      - name: build finder
+        id: finder
+        continue-on-error: true
+        env:
+          TRACKER_KS_PASS: ${{ secrets.TRACKER_KS_PASS }}
+          TRACKER_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -f "$RUNNER_TEMP/tracker.jks" ]; then export TRACKER_KEYSTORE="$RUNNER_TEMP/tracker.jks"; fi
+          cd finder-app && gradle --no-daemon -q assembleRelease
+          mkdir -p ../apk-find && cp build/outputs/apk/release/*.apk ../apk-find/idata-find.apk
+      - if: steps.finder.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: find-apk
+          path: apk-find
+          retention-days: 3
 
   cloudflare:
     needs: [target, apk]
@@ -74,6 +92,11 @@ jobs:
         with:
           name: tracker-apk
           path: site/tracker
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: find-apk
+          path: site/find
       - run: node scripts/cf-deploy.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#030812">
+<title>เดินหาเครื่อง</title>
+<style>
+:root{color-scheme:dark;--cy:#22e6ff;--lime:#b6ff3b;--ye:#ffd24a;--bad:#ff7a6b;--wl:rgba(34,230,255,.28);--mu:#9db4d0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#030812;color:#eaf4ff;font:16px/1.5 Anuphan,Prompt,"Noto Sans Thai",Thonburi,system-ui,sans-serif;overscroll-behavior:none}
+button,.btn{font:inherit;font-weight:700;color:#eaf4ff;background:#071425;border:1px solid var(--wl);border-radius:14px;padding:10px 14px;min-height:50px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--cy);outline-offset:2px}button:disabled{opacity:.5}
+#walk{position:relative;height:100vh;height:100svh;max-width:560px;margin:0 auto;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom))}
+#wave{position:absolute;inset:0;width:100%;height:100%}#walk>*:not(#wave){position:relative}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center}.top>div{background:rgba(3,8,18,.86);border-radius:14px;padding:4px 12px;min-width:0}.top b{display:block;font-size:19px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top span{font-size:14px;color:var(--lime);display:block;line-height:1.35}
+.top button{flex:none}.top button[aria-pressed=true]{background:#1c3203;border-color:var(--lime);color:var(--lime)}
+.area{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:rgba(3,8,18,.85);border:1px solid var(--wl);border-radius:16px;padding:9px 12px}.area span{display:block;color:var(--mu);font-size:14px;line-height:1.4}.area b{display:block;font-size:22px;line-height:1.35;color:var(--ye)}.area svg{display:block;width:140px;height:76px}
+.stage{flex:1;display:grid;place-items:center;min-height:150px}
+.core{width:min(172px,24vh);height:min(172px,24vh);min-width:132px;min-height:132px;border-radius:50%;background:#030812;border:4px solid var(--c,#7c8fa8);display:grid;place-content:center;text-align:center;gap:2px}
+.core b{font-size:clamp(21px,3.7vh,27px);white-space:pre-line;line-height:1.25;color:var(--c)}.core span{font-size:15px;color:#cfe0f3}.core.none{border-style:dashed}.core.none b{color:#fff}
+#trend{align-self:center;border-radius:14px;padding:6px 18px;font-weight:700;font-size:18px;background:rgba(3,8,18,.88);border:1px solid;min-width:240px;max-width:100%;text-align:center}
+.hist{background:rgba(3,8,18,.85);border:1px solid var(--wl);border-radius:14px;padding:7px 12px}.hist canvas{display:block;width:100%;height:34px}.hist span{font-size:14px;color:var(--mu)}.hist div{display:flex;justify-content:space-between;gap:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .done{background:#1c3203;border:2px solid var(--lime);color:var(--lime)}.two button.on{background:#3a2a05;border:2px solid var(--ye);color:var(--ye)}
+.sheet{position:fixed;inset:0;background:#030812;overflow:auto;z-index:5}.sheet>div{max-width:480px;min-height:100%;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) 20px 26px;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.sheet h1{font-size:25px;line-height:1.35;margin:0}.sheet p{margin:0;color:#cfe0f3}.sheet .mu{color:var(--mu);font-size:15px}.sheet ol{margin:0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:n}
+.sheet li{counter-increment:n;border:1px solid var(--wl);border-radius:16px;background:#071425;padding:12px 14px;display:grid;gap:9px}.sheet li>b::before{content:counter(n) ". ";color:var(--cy)}
+.big{min-height:60px;font-size:19px;background:#0b3a48;border:2px solid var(--cy)}.sheet input{font:inherit;font-size:14px;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--wl);background:#030812;color:#cfe0f3}
+.warn{border:1px solid var(--ye);color:#ffe7a6;border-radius:14px;padding:10px 14px;background:#1d1604}
+@media(max-height:640px){#walk{gap:7px}.hist canvas{height:20px}.stage{min-height:136px}.area{padding:5px 12px}#trend{font-size:16px;padding:3px 16px}}
+</style>
+</head>
+<body>
+<main id="walk" aria-hidden="true">
+  <canvas id="wave" aria-hidden="true"></canvas>
+  <div class="top"><div><b id="name">กำลังโหลด ...</b><span id="send"></span></div><button id="snd" aria-pressed="false">🔇 เปิดเสียง</button></div>
+  <div class="area" id="area"><div><span id="near">เครื่องอยู่บริเวณ</span><b id="at">กำลังวัด ...</b><span id="note"></span></div><svg id="mini" role="img" aria-label="แผนที่ย่อ จุดสีเหลืองคือ AP ที่เครื่องอยู่ใกล้" hidden></svg></div>
+  <div class="stage" id="stage"><div class="core none" id="core" role="status"><b id="word"></b><span id="lvl"></span></div></div>
+  <div id="trend"></div>
+  <div class="hist"><canvas id="hist" aria-hidden="true"></canvas><div><span id="peak">30 วินาทีล่าสุด</span><span id="raw"></span></div></div>
+  <div class="two"><button id="ring">🔊 ให้เครื่องร้อง</button><button class="done" id="found">✓ เจอแล้ว</button></div>
+</main>
+<section class="sheet" id="sheet"><div id="sheetIn"><h1>กำลังโหลด ...</h1></div></section>
+<script>
+"use strict";
+{
+const $=(i)=>document.getElementById(i),tok=location.pathname.split("/")[2]||"",mix=(a,b,k)=>a+(b-a)*k,still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const QUIET=5000;                      // silent this long = not in the area (or the signal went away)
+const LOW=-97,HIGH=-52;                // dBm -> 0..1; a first guess, to be set after trying real devices
+const S={s:null,net:0,over:0,started:0,how:"",err:"",others:new Set()},sam=[];      // S.s: what the server last said · sam: [time, dBm]
+const NATIVE=window.IdataFind,BT=navigator.bluetooth,UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),DROID=/Android/.test(UA);
+const canWatch=!!(BT&&(BT.watchAdvertisements||BT.requestLEScan));
+const post=(act,body)=>fetch(`/f/${tok}/${act}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body||{})}).then(async(r)=>({status:r.status,j:await r.json().catch(()=>({}))}));
+
+/* ---- sheets: before the walk, and when it is over ---- */
+function el(tag,p,...kids){const e=document.createElement(tag);for(const k in p||{})k==="text"?e.textContent=p[k]:k.startsWith("on")?e.addEventListener(k.slice(2),p[k]):e.setAttribute(k,p[k]);e.append(...kids.flat().filter((x)=>x!=null));return e}
+let shown="";
+function sheet(key,...kids){if(key===shown)return;shown=key;$("sheet").hidden=!key;$("walk").setAttribute("aria-hidden",key?"true":"false");$("walk").inert=!!key;if(key)$("sheetIn").replaceChildren(...kids)}
+const who=()=>S.s&&S.s.name?S.s.name:"เครื่อง";
+const copyBtn=()=>el("button",{text:"คัดลอกลิงก์",onclick:async(e)=>{const b=e.currentTarget;let ok=false;try{await navigator.clipboard.writeText(location.href);ok=true}catch(x){const i=$("lnk");i.focus();i.select();try{ok=document.execCommand("copy")}catch(y){}}b.textContent=ok?"คัดลอกแล้ว ✓":"กดค้างที่ลิงก์แล้วคัดลอก"}});
+const link=()=>el("input",{id:"lnk",readonly:"",value:location.href,"aria-label":"ลิงก์ของการค้นหานี้",onfocus:(e)=>e.target.select()});
+function ending(){
+  if(S.over==="found")sheet("found",el("h1",{text:`✓ เจอ ${who()} แล้ว`}),el("p",{text:"ปิดการค้นหาให้ทุกจอแล้ว เครื่องกำลังหยุดส่งสัญญาณ"}));
+  else sheet("over",el("h1",{text:"การค้นหานี้จบแล้ว"}),el("p",{text:"หมดเวลา หรือมีคนปิดไปแล้ว ถ้ายังหาไม่เจอ กดตามหาใหม่ที่คอม แล้วสแกน QR อันใหม่"}));
+}
+function setup(){
+  if(S.over)return ending();if(!S.s)return sheet("net"+S.net,el("h1",{text:S.net>1?"ต่ออินเทอร์เน็ตไม่ได้":"กำลังโหลด ..."}),el("p",{text:S.net>1?"กำลังลองใหม่ให้เอง":""}));
+  if(S.started)return sheet("");
+  const h=el("h1",{text:"ตามหา "+who()});
+  if(NATIVE||canWatch)return sheet("go",h,el("p",{text:"เดินไปแถวที่บอก แล้วดูคลื่นในจอ ยิ่งใกล้ยิ่งชัด และเสียงติ๊ดถี่ขึ้น"}),el("button",{class:"big",id:"go",text:"▶ เริ่มเดินหา",onclick:start}),el("p",{class:"mu",text:"ถ้ามือถือถามสิทธิ์บลูทูธ กดอนุญาต"+(IOS?" · ถ้าไม่ขึ้นอะไร ให้เปิดสวิตช์ Enable BLE Advertisements ในตั้งค่าของ Bluefy":"")}));
+  if(IOS)return sheet("ios",h,el("p",{text:"iPhone ต้องเปิดหน้านี้ในแอป Bluefy (ฟรี) เพราะ Safari อ่านบลูทูธไม่ได้"}),el("ol",{},
+    el("li",{},el("b",{text:"ลงแอป Bluefy (ครั้งแรกครั้งเดียว)"}),el("a",{class:"btn",href:"https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055",text:"เปิด App Store"})),
+    el("li",{},el("b",{text:"ในตั้งค่าของ Bluefy เปิด Enable BLE Advertisements"})),
+    el("li",{},el("b",{text:"คัดลอกลิงก์นี้ ไปวางในช่องที่อยู่ของ Bluefy"}),link(),copyBtn())),el("p",{class:"mu",text:"ไม่ต้องใส่รหัสผ่านใด ๆ ใน Bluefy"}));
+  if(DROID)return sheet("droid",h,el("p",{text:"Android ต้องเปิดหน้านี้ในแอปเล็กของเรา เพราะ Chrome อ่านบลูทูธไม่ได้"}),el("ol",{},
+    el("li",{},el("b",{text:"ลงแอป IDATA ตามหา (ครั้งแรกครั้งเดียว)"}),el("a",{class:"btn",href:"/f/app.apk",text:"⬇ โหลดแอป"}),el("span",{class:"mu",text:"โหลดเสร็จแตะไฟล์ ถ้าถามเรื่องแอปที่ไม่รู้จัก กดอนุญาตให้ Chrome"})),
+    el("li",{},el("b",{text:"เปิดหน้านี้ในแอป"}),el("a",{class:"btn big",id:"inapp",href:`intent://f/${tok}#Intent;scheme=idatafind;package=th.flashbpl.idatafind;end`,text:"เปิดในแอป"}))),el("p",{class:"mu",text:"แอปอ่านแค่ความแรงบลูทูธของเครื่องที่ตามหา ไม่เก็บข้อมูลในมือถือ"}));
+  sheet("pc",h,el("p",{text:"หน้านี้ใช้บนมือถือ สแกน QR จากหน้าคอม หรือส่งลิงก์นี้ไปที่มือถือ"}),link(),copyBtn());
+}
+
+/* ---- the signal ---- */
+const heard=(rssi)=>{if(!(rssi<0&&rssi>-127))return;const t=performance.now();sam.push([t,rssi]);while(sam.length&&t-sam[0][0]>12000)sam.shift()};
+window.__find={adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
+const uid=(u)=>{u=String(u).toLowerCase();return /^[0-9a-f]{32}$/.test(u)?u.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5"):u};
+function onAdv(e){const l=e.uuids||(e.device&&e.device.uuids)||[];if(e.device&&e.device.id&&S.others.size<200)S.others.add(e.device.id);if(S.s&&l.some((u)=>uid(u)===S.s.uuid))heard(e.rssi)}
+async function listen(){
+  if(NATIVE){NATIVE.start(S.s.uuid);S.how="app";return}
+  // Bluefy (iPhone): bluetooth.watchAdvertisements(options); Chrome with its test switch: bluetooth.requestLEScan(options)
+  BT.addEventListener("advertisementreceived",onAdv);
+  const f=BT.watchAdvertisements?"watchAdvertisements":"requestLEScan";let last=null;
+  for(const o of [{acceptAllAdvertisements:true,keepRepeatedDevices:true},{filters:[{services:[S.s.uuid]}],keepRepeatedDevices:true}])
+    try{await BT[f](o);S.how=f;S.err="";return}catch(e){last=e}
+  throw last;
+}
+async function start(){
+  const b=$("go");if(b)b.disabled=true;sound(true);
+  try{await listen();S.started=performance.now()}
+  catch(e){S.err="";if(b){b.disabled=false;b.textContent="▶ ลองอีกครั้ง"}let w=$("why");if(!w){w=el("p",{class:"warn",id:"why",role:"alert"});$("sheetIn").append(w)}w.textContent=(IOS?"ฟังบลูทูธไม่ได้ เปิดบลูทูธ แล้วเปิดสวิตช์ Enable BLE Advertisements ในตั้งค่าของ Bluefy ก่อน":"ฟังบลูทูธไม่ได้ ดูว่าเปิดบลูทูธและอนุญาตแล้ว")+" ("+(e&&(e.message||e.name)||e)+")";return}
+  setup();try{navigator.wakeLock&&navigator.wakeLock.request("screen").catch(()=>{})}catch(e){}
+  requestAnimationFrame(frame);
+}
+/** 0..1 from the last 1.5 s: Bluetooth jumps up and down a lot, the stronger half tells the distance better */
+function level(t){const l=sam.filter((x)=>t-x[0]<1500).map((x)=>x[1]).sort((a,b)=>b-a);if(!l.length)return null;const k=l.slice(0,Math.ceil(l.length/2)),m=k.reduce((a,b)=>a+b,0)/k.length;W.db=m;return Math.max(.08,Math.min(1,(m-LOW)/(HIGH-LOW)))}
+
+/* ---- the wave: no direction is known, so there is no radar dot; it gets clear, dense, fast and hot when near ---- */
+const GREY=[124,143,168],W={v:0,L:0,aim:0,run:0,last:0,next:0,snd:0,log:[],hit:0,has:0,had:0,db:null,seed:Array.from({length:40},()=>Math.random()*6.28)};
+const HEAT=[[0,95,127,156],[.3,34,230,255],[.62,255,210,74],[1,255,86,56]],WORD=[[.34,"ยังไกล"],[.6,"ใกล้เข้ามา"],[.85,"ใกล้มาก"],[2,"อยู่ตรงนี้!"]];
+const heat=(l)=>{let i=1;while(i<HEAT.length-1&&l>HEAT[i][0])i++;const a=HEAT[i-1],b=HEAT[i],k=Math.max(0,Math.min(1,(l-a[0])/(b[0]-a[0])));return [1,2,3].map((n)=>Math.round(mix(a[n],b[n],k)))};
+function fit(c){const k=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return [g,w,h]}
+function drawWave(now,L,rgb){
+  const [g,w,h]=fit($("wave")),st=$("stage"),cx=w/2,cy=st.offsetTop+st.offsetHeight/2,R0=$("core").offsetWidth/2,far=Math.hypot(w/2,Math.max(cy,h-cy)),reach=mix(.55,1.05,L),gap=mix(46,23,L),c=rgb.join();
+  const bg=g.createRadialGradient(cx,cy,R0*.6,cx,cy,far);bg.addColorStop(0,`rgba(${c},${mix(.1,.5,L*L)*W.v})`);bg.addColorStop(1,`rgba(${c},0)`);g.fillStyle=bg;g.fillRect(0,0,w,h);
+  if(W.v<.01)return;g.lineCap="round";const N=132,mess=(1-L)**1.5;
+  for(let k=0;;k++){const r=R0+8+W.run%gap+k*gap;if(r>far)break;const fade=Math.max(0,1-(r-R0)/((far-R0)*reach));if(!fade)continue;
+    const id=((k-Math.floor(W.run/gap))%40+40)%40,a=W.seed[id],b=W.seed[(id+13)%40];g.beginPath();let pen=0;
+    for(let i=0;i<=N;i++){const q=i%N/N*6.2832,hole=Math.sin(q*5+a+now*.0013)+Math.sin(q*11+b*2-now*.0021)*.8+Math.sin(q*23+a*3)*.5;
+      if(hole<mix(-2.4,.75,mess)){pen=0;continue}
+      const rr=r+mess*(Math.sin(q*7+b+now*.004)*7+Math.sin(q*19+a-now*.007)*5)+(1-mess)*Math.sin(q*6+now*.0016+k*.5)*3*L,x=cx+Math.cos(q)*rr,y=cy+Math.sin(q)*rr;pen?g.lineTo(x,y):g.moveTo(x,y);pen=1}
+    const al=fade**.8*mix(.38,1,L)*W.v;if(L>.3){g.strokeStyle=`rgba(${c},${al*.2*L})`;g.lineWidth=mix(4,17,L);g.stroke()}g.strokeStyle=`rgba(${c},${al})`;g.lineWidth=mix(1.3,5.5,L)*mix(.6,1,fade);g.stroke()}
+}
+function drawHist(){const [g,w,h]=fit($("hist")),n=60,bw=w/n;let best=-1,bv=0;W.log.forEach((v,i)=>{if(v>=bv){bv=v;best=i}});
+  for(let i=0;i<n;i++){const j=W.log.length-n+i,v=W.log[j];if(v===undefined)continue;const y=Math.max(3,v*(h-4));g.fillStyle=j===best&&bv?"#fff":`rgb(${heat(v).join()})`;g.fillRect(i*bw+1,h-y,bw-2,y)}
+  const ago=Math.round((W.log.length-1-best)/2);$("peak").textContent=bv<.06?"30 วินาทีล่าสุด":ago<2?"ตอนนี้แรงสุดในรอบ 30 วินาที":`แรงสุดเมื่อ ${ago} วินาทีก่อน (แท่งขาว)`}
+const avg=(l)=>l.reduce((a,b)=>a+b,0)/(l.length||1);
+const ERR={off:["บลูทูธ\nปิดอยู่","เปิดบลูทูธมือถือก่อน"],perm:["ยังไม่ได้\nอนุญาต","อนุญาตบลูทูธให้แอปก่อน"],loc:["ตำแหน่ง\nปิดอยู่","เปิดตำแหน่ง (Location) ของมือถือก่อน"],none:["มือถือนี้\nใช้ไม่ได้","ไม่มีบลูทูธแบบที่ต้องใช้"]};
+/** what the screen says now: [state, word, line under it, hint, hint colour] */
+function read(now){
+  const s=S.s||{},go=s.area?s.area.go||s.area.t:"",L=W.L,n=W.log.length;
+  if(S.err&&!W.has){const e=ERR[S.err]||["ฟังไม่ได้",S.err];return ["err",e[0],"มือถือยังไม่ได้ฟัง",e[1],"#ffd24a"]}
+  if(W.has){const up=n>7?avg(W.log.slice(-3))-avg(W.log.slice(-7,-3)):0;return ["has",WORD.find((x)=>L<x[0])[1],`แรง ${Math.max(1,Math.round(L*10))} จาก 10`,...(L>.85?["มองหาแถวนี้ได้เลย","#b6ff3b"]:up>.05?["▲ ใกล้ขึ้น เดินต่อ","#b6ff3b"]:up<-.05?["▼ ไกลออก หันกลับ","#ff7a6b"]:["เท่าเดิม ลองเดินดู","#9db4d0"])]}
+  if(s.st==="start")return ["wait","รอสักครู่","กำลังสั่งเครื่องให้ส่งสัญญาณ",go?`เดินไปแถว ${go} ก่อน`:"รอเครื่องตอบ","#ffd24a"];
+  if(s.st!=="send")return ["dead","เครื่องไม่ได้\nส่งสัญญาณ","เดินหาด้วยคลื่นไม่ได้",go?`ไปดูแถว ${go}`:"ไปดูจุดล่าสุด","#ffd24a"];
+  if(W.had&&now-W.had<20000)return ["none","ยังไม่อยู่\nในบริเวณ","จับสัญญาณไม่ได้","สัญญาณหาย เดินกลับทางเดิม","#ff7a6b"];
+  return ["none","ยังไม่อยู่\nในบริเวณ","จับสัญญาณไม่ได้",go?`เดินไปแถว ${go} ก่อน`:"ลองเดินไปจุดอื่น","#ffd24a"];
+}
+const put=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t};
+let logAt=0;
+function frame(now){
+  if(S.over)return;const dt=Math.min(60,now-(W.last||now));W.last=now;
+  const l=level(now),lastAt=sam.length?sam[sam.length-1][0]:-1e9;W.has=now-lastAt<QUIET?1:0;if(W.has)W.had=lastAt;if(l!==null)W.aim=l;else if(!W.has)W.aim=0;
+  W.L+=(W.aim-W.L)*Math.min(1,dt/350);W.v+=((W.has?1:0)-W.v)*Math.min(1,dt/260);
+  const L=W.L,rgb=W.has?heat(L):GREY,css=`rgb(${rgb.join()})`;if(!still)W.run+=dt*mix(.022,.15,L);
+  drawWave(now,L,rgb);
+  if(now>logAt){logAt=now+500;W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist();
+    const v=read(now);$("core").classList.toggle("none",v[0]!=="has");put("word",v[1]);put("lvl",v[2]);put("trend",v[3]);$("trend").style.color=v[4];
+    const k=sam.filter((x)=>now-x[0]<1000).length;put("raw",W.has?`${Math.round(W.db)} dBm · ${k}/วิ`:S.others.size?`ได้ยินบลูทูธอื่น ${S.others.size} ตัว`:"")}
+  $("core").style.setProperty("--c",css);
+  if(W.has&&now>=W.next){W.next=now+1250*.068**L;W.hit=now;if(W.snd){beep(mix(750,1900,L));try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}}
+  const p=Math.max(0,1-(now-W.hit)/140);$("core").style.boxShadow=`0 0 ${mix(6,46,p*L)}px ${mix(0,16,p*L)}px rgba(${rgb.join()},${.25+p*.5})`;if(!still)$("core").style.transform=`scale(${1+p*.05*L})`;
+  requestAnimationFrame(frame)}
+
+/* ---- sound ---- */
+let ac=null;
+function beep(f){if(!ac)return;window.__beeps=(window.__beeps||0)+1;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type="square";o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.setValueAtTime(.12,t+.025);g.gain.linearRampToValueAtTime(0,t+.055);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.06)}
+function sound(on){if(on)try{if(navigator.audioSession)navigator.audioSession.type="playback";ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}W.snd=on?1:0;$("snd").setAttribute("aria-pressed",!!on);$("snd").textContent=on?"🔊 เสียงเปิด":"🔇 เปิดเสียง"}
+$("snd").onclick=()=>sound(!W.snd);
+
+/* ---- the server: what the lost device is doing ---- */
+let ringTill=0;
+function draw(){
+  const s=S.s;if(!s)return;put("name","ตามหา "+who());document.title="ตามหา "+who();
+  const live=s.st==="send",t=!s.pc?live?"● ส่งสัญญาณอยู่ · คอมไม่ตอบ":"● คอมไม่ตอบ":s.st==="start"?"● กำลังสั่งเครื่อง ...":live?s.link?"● เครื่องส่งสัญญาณอยู่":"● หลุด Wi-Fi แต่สั่งส่งไว้แล้ว":"● เครื่องไม่ได้ส่งสัญญาณ";
+  put("send",t);$("send").style.color=live&&s.link&&s.pc?"":s.st==="start"||live?"#ffd24a":"#ff7a6b";
+  const a=s.area,old=!s.link||!s.pc;put("near",old?"เห็นล่าสุดที่":"เครื่องอยู่บริเวณ");put("at",a?a.t:s.st==="start"?"กำลังวัด ...":"ไม่รู้บริเวณ");
+  put("note",s.st==="fail"&&s.why?s.why:a?a.n:"");
+  const d=a&&a.dots||[],m=$("mini"),on=d.filter((x)=>x[3]);m.toggleAttribute("hidden",!on.length);
+  if(on.length){const key=JSON.stringify(d);if(m.dataset.k!==key){m.dataset.k=key;const cx=avg(on.map((x)=>x[1])),cy=avg(on.map((x)=>x[2])),w=on.length>1?Math.max(480,Math.hypot(on[0][1]-on[1][1],on[0][2]-on[1][2])*2.6):480,h=w*76/140,N="http://www.w3.org/2000/svg",mk=(t,p,x)=>{const e=document.createElementNS(N,t);for(const k in p)e.setAttribute(k,p[k]);if(x)e.textContent=x;return e},r=w/17;
+    m.setAttribute("viewBox",`${cx-w/2} ${cy-h/2} ${w} ${h}`);m.replaceChildren(mk("circle",{cx,cy,r:h*.46,fill:"#ffd24a","fill-opacity":.22}),...d.flatMap(([id,x,y,o])=>[mk("circle",{cx:x,cy:y,r:o?r*1.2:r,fill:o?"#ffd24a":"#0c2036",stroke:o?"#ffd24a":"#3f7f9c","stroke-width":r/9}),mk("text",{x,y:y+r*.36,"text-anchor":"middle","font-size":r*1.05,"font-weight":700,fill:o?"#1b1306":"#b9d6ea"},id)]))}}
+  ringTill=s.ring?Date.now()+s.ring:0;ringBtn();
+}
+function ringBtn(){const n=Math.ceil((ringTill-Date.now())/1000),b=$("ring"),s=S.s||{};b.classList.toggle("on",n>0);b.disabled=!(n>0)&&(!s.pc||!s.link);put("ring",n>0?`⏹ หยุดร้อง (${n})`:b.disabled?"สั่งร้องไม่ได้ตอนนี้":"🔊 ให้เครื่องร้อง")}
+setInterval(ringBtn,500);
+let polling=false;
+async function poll(){
+  if(polling||S.over)return;polling=true;
+  try{const r=await post("s",S.started?{lv:W.has?Math.max(1,Math.round(W.L*10)):-1}:{});
+    if(r.status===404||(r.status===200&&!r.j.open)){if(r.j.name)S.s={...(S.s||{}),name:r.j.name};S.over=r.j.found?"found":"over";stopAll()}
+    else if(r.status===200){S.net=0;S.s=r.j;draw()}else throw 0}
+  catch(e){S.net++}
+  polling=false;setup()}
+function stopAll(){sound(false);try{NATIVE&&NATIVE.stop()}catch(e){}}
+$("ring").onclick=async()=>{const on=!(ringTill>Date.now());$("ring").disabled=true;const r=await post("ring",{on}).catch(()=>null);$("ring").disabled=false;if(r&&r.status===200)ringTill=on?Date.now()+r.j.ring:0;else put("trend","สั่งไม่สำเร็จ ลองอีกครั้ง");ringBtn()};
+let sure=0;
+$("found").onclick=async()=>{      // asked twice: it closes the search for everyone
+  if(Date.now()-sure>4000){sure=Date.now();$("found").textContent="กดอีกครั้ง ถ้าเจอจริง";setTimeout(()=>{if(Date.now()-sure>=3900)$("found").textContent="✓ เจอแล้ว"},4000);return}
+  const r=await post("found").catch(()=>null);if(r&&r.status===200){S.over="found";stopAll();setup()}else $("found").textContent="ส่งไม่ได้ กดอีกครั้ง"};
+setup();poll();setInterval(()=>{if(!document.hidden)poll()},3000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){poll();if(ac)ac.resume().catch(()=>{});if(S.started&&navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{})}});
+}
+</script>
+</body>
+</html>

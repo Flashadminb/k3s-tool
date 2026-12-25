@@ -27,10 +27,12 @@
  *
  * Device history + lost-device alerts: worker/monitor.js (tables mon_*).
  * AI doctor (owner only): worker/doctor.js (tables ai_*).
+ * Find mode, walking with a phone (/f/<token>, no login): worker/find.js (table finds).
  */
 import { MON_SCHEMA, monReport, monApi } from "./monitor.js";
 import { tgTick, tgHook } from "./telegram.js";
 import { aiApi, AI_SCHEMA } from "./doctor.js";
+import { FIND_SCHEMA, findApi, findPublic } from "./find.js";
 const SESSION_MS = 12 * 3600e3;          // without "remember me"
 const REMEMBER_MS = 400 * 86400e3;       // the longest a browser keeps a cookie; renewed while in use
 const VERIFY_MS = 8 * 3600e3;            // "remember verification for 8 hours"
@@ -111,7 +113,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS live_log(id TEXT PRIMARY KEY, at INTEGER, end_at INTEGER, user_id TEXT, who TEXT, serial TEXT, name TEXT)`,
   `CREATE INDEX IF NOT EXISTS live_log_at ON live_log(at)`,
   ...MON_SCHEMA,
-  ...AI_SCHEMA
+  ...AI_SCHEMA,
+  ...FIND_SCHEMA
 ];
 const LIVE_KEEP = 30 * 86400e3;
 const TRK_LIVE = 15, TRK_LIVE_MS = 3 * 60e3;   // while someone watches a device on the Tracker page it reports every 15 s
@@ -571,6 +574,7 @@ async function api(req, env, url, s, body, ctx) {
   const target = async (id) => one(env, "SELECT * FROM users WHERE id=?", String(id || ""));
   const by = s.username;
 
+  if (p === "/api/find" || p.startsWith("/api/find/")) { const r = await findApi(env, p, m, body, s, owner, FT(req)); if (r) return r; }
   if (p === "/api/ai" || p.startsWith("/api/ai/")) return aiApi(env, url, m, body, s, ctx, { one, many, exec, limited, checkHash, makeHash, sameStr, json, bad, clip, randToken,
     wrongPassword: () => wrongPassword(env, req, me, "verify"), may: async () => verified(s) || (await useTicket(env, s, req.headers.get("x-idt-ticket"))), log: (detail) => logEv(env, req, { user: me, type: "action", detail }) });
   if (p === "/api/live" && m === "GET") {
@@ -808,6 +812,7 @@ async function publicApi(req, env, url, body) {
   return null;
 }
 
+const FT = (req) => ({ one, many, exec, json, bad, html, clip, limited, over, randToken, sha, display, logEv, req });      // helpers for find.js
 const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/sw.js"]);
 
 export default {
@@ -828,6 +833,7 @@ export default {
     }
     await ensureSchema(env);
 
+    if (p.startsWith("/f/")) return findPublic(env, url, m, body, FT(req), ipOf(req));      // a phone looking for a device
     if (m === "POST" && p.startsWith("/api/")) { const r = await publicApi(req, env, url, body); if (r) return r; }
     const s = await session(req, env);
     const withRenew = (r) => { if (s && s.renew) r.headers.append("set-cookie", s.renew); return r; };

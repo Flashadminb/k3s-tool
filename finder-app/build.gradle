@@ -1,0 +1,34 @@
+// IDATA ตามหา: the walking screen of find mode on an Android phone (docs/ideas/find-mode.md). It shows our own page
+// /f/<code> and hands it the strength of one Bluetooth signal; everything seen on the screen is in worker/find.html.
+// Plain Java, no libraries. Built and signed by GitHub Actions (.github/workflows/pages.yml) with the same key as the tracker.
+plugins { id "com.android.application" version "8.13.2" }
+
+android {
+  namespace "th.flashbpl.idatafind"
+  compileSdk 34
+  defaultConfig {
+    applicationId "th.flashbpl.idatafind"
+    minSdk 23
+    targetSdk 34
+    versionCode Integer.parseInt(System.getenv("TRACKER_VERSION_CODE") ?: "1")
+    versionName "0.1." + (System.getenv("TRACKER_VERSION_CODE") ?: "1")
+  }
+  def ks = System.getenv("TRACKER_KEYSTORE")
+  signingConfigs {
+    release {
+      if (ks) {
+        storeFile file(ks)
+        storePassword System.getenv("TRACKER_KS_PASS")
+        keyAlias System.getenv("TRACKER_KS_ALIAS") ?: "tracker"
+        keyPassword System.getenv("TRACKER_KS_PASS")
+      }
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled false
+      signingConfig ks ? signingConfigs.release : signingConfigs.debug
+    }
+  }
+  lint { abortOnError false; checkReleaseBuilds false }
+}

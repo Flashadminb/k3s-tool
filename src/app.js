@@ -68,6 +68,7 @@ const HELP = {
   GOOGLE: ["ใส่บัญชี Google ไม่สำเร็จ", ["ดูหน้าจอเครื่อง: ถ้าค้างที่หน้าล็อกอิน ทำต่อเองที่เครื่องได้เลย", "เช็กว่าเครื่องต่อ Wi-Fi อยู่ และอีเมล/รหัสถูก", "ถ้าบัญชีเปิดยืนยัน 2 ขั้นตอน: กดยืนยันที่มือถือ hub แล้วลองใหม่", "เครื่องที่ไม่มีบริการ Google จะเปิดหน้าล็อกอินไม่ได้"]],
   UNLOCK_DENIED: ["เครื่องไม่ยอมให้ปลดล็อก", ["แอปที่ล็อกยังปิดอยู่ เว็บเก็บรายชื่อไว้ให้แล้ว กดปลดล็อกอีกครั้งได้", "ถ้ายังไม่ได้ เสียบสาย USB แล้วกดปลดล็อก", "ยังไม่ได้อีก กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (มีข้อความที่เครื่องตอบอยู่ในนั้น)"]],
   DEL_DENIED: ["เครื่องไม่ยอมให้ลบไฟล์ · ยังไม่มีไฟล์ไหนถูกลบ", ["ไฟล์ไม่ได้เด้งกลับมา เครื่องปฏิเสธคำสั่งลบตั้งแต่ไฟล์แรก เว็บจึงหยุดให้ ไม่ต้องกดซ้ำ", "ถ้าเครื่องใช้ iLauncher: หน้าไร้สาย กดที่เครื่อง › ช่อง ลบไฟล์ เลือก \"ออก iLauncher ก่อนลบ\" แล้วกดลบใหม่ (เว็บออก ลบ แล้วกลับเข้าให้เอง)", "กด 💾 บันทึก Log ที่หน้าไร้สาย ส่งให้ผู้ดูแล (เว็บจดสาเหตุจากเครื่องไว้แล้ว)"]],
+  DEL_SOME: ["ลบเสร็จบางเครื่อง · บางเครื่องยังไม่สำเร็จ", ["เครื่องที่ลบเสร็จแล้วไม่ต้องทำซ้ำ ดูชื่อเครื่องที่เหลือที่บรรทัดรายละเอียดด้านล่าง", "เครื่องที่ไม่ยอมให้ลบ: เลือก \"ออก iLauncher ให้\" ที่แถบล่างของหน้าไร้สาย แล้วลบอีกครั้ง", "ออก iLauncher ไม่ได้ หรือยังไม่กลับเข้า: กดที่เครื่องนั้น แล้วทำต่อที่ช่อง iLauncher ในการ์ด"]],
   UNKNOWN: ["เกิดข้อผิดพลาด", ["ถ่ายภาพหน้าจอส่วน Log ด้านล่างส่งให้ผู้ดูแล", "ลองถอดสายแล้วเชื่อมต่อใหม่"]]
 };
 
@@ -248,6 +249,7 @@ function showHelp(code, detail, info) {
 function codeOf(e) {
   const m = String((e && e.message) || e);
   if (HELP[m]) return m;
+  if (/^ลบเสร็จ \d+ เครื่อง · ไม่สำเร็จ/.test(m)) return "DEL_SOME";
   if (/auth|unauthor/i.test(m)) return "AUTH";
   if (/disconnect|closed|transfer|NetworkError|NotFoundError/i.test(m)) return "UNPLUGGED";
   return "UNKNOWN";
@@ -1714,6 +1716,8 @@ async function cleanupOut(d, kinds, code) {
   } catch (e) { bad = e; }
   if (wfResume.has(d.serial)) throw bad;      // the link broke while deleting: wifiResume goes on, and takes it back in
   await ilReturn(d, bad, before);
+  // others may go on for minutes: this one says now that nothing was deleted, not "opening ..." until all are done
+  if (bad && !out && !d.closed && !(d.status && d.status.done)) setStatus(d, { title: "ยังไม่ได้ลบ", unit: "ออก iLauncher ไม่ได้", err: true, done: true });
   if (bad) throw out || /UNPLUGGED|STOPPED/.test(bad.message) ? bad : new Error("ออก iLauncher ไม่ได้ จึงยังไม่ได้ลบ · " + bad.message);
   return freed;
 }
@@ -1744,20 +1748,29 @@ const DELS = {
   all: ["ลบทั้งหมด", ["success", "fail", "trash"], "ลบรูป success, รูป fail และไฟล์ขยะ .trashed- ทั้งหมด\nลบถาวร กู้คืนไม่ได้\n\n⚠️ คำเตือน: รูปใน fail อาจยังไม่ถูกอัปโหลด ถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน"],
   fail: ["ลบรูป fail", ["fail"], "⚠️ รูปใน fail อาจยังไม่ถูกอัปโหลด ลบแล้วกู้คืนไม่ได้\nตรวจกับหัวหน้าแล้วหรือยัง?\n\nถ้าไม่แน่ใจ ให้กด ยกเลิก แล้วไปที่ ตัวเลือกเพิ่มเติม > เก็บรูป fail ไว้ในคอมก่อน"],
 };
-/** out === true: leave iLauncher first and go back in afterwards (a button hands over its click event, which is not that) */
-const delRun = (k, out) => run(DELS[k][0] + (out === true ? " (ออก iLauncher ก่อน)" : ""), () => cleanupAction(DELS[k][1], DELS[k][2], out === true));
+/** out === true: leave iLauncher first and go back in afterwards (a button hands over its click event, which is not that).
+ *  Several ticked devices: "each" = only the ones that have to leave do, "plain" = none of them */
+const delRun = (k, out) => run(DELS[k][0] + (out === true ? " (ออก iLauncher ก่อน)" : ""), () => cleanupAction(DELS[k][1], DELS[k][2], out === true || out === "each" || out === "plain" ? out : false));
 async function cleanupAction(kinds, text, out) {
-  const ts = targets();
+  const ts = targets(), many = out === "each" || out === "plain", nm = (l) => l.slice(0, 12).map((d) => st.nameOf(d.serial) || label(d)).join(", ") + (l.length > 12 ? ` และอีก ${l.length - 12}` : "");
+  // where each one stands right now, not what was read a while ago: somebody may have left or gone back in at the device
+  if (many) { busyMsg("กำลังเช็กว่าเครื่องไหนต้องออก iLauncher ก่อน ..."); await Promise.all(ts.map((d) => Promise.race([ilState(d).then((s) => ilKeep(d, s)).catch(() => {}), sleep(8000)]))); }
+  const need = many ? ts.filter(delMust) : [], outs = new Set(out === true ? ts : out === "each" ? need : []);
+  if (many && need.length) text += out === "each"
+    ? `\n\n🚪 ออก iLauncher ก่อนลบ แล้วกลับเข้าให้เอง ${need.length} เครื่อง:\n${nm(need)}\n✓ ลบได้เลย ไม่ต้องออก ${ts.length - need.length} เครื่อง\nระหว่างลบอย่าเพิ่งหยิบเครื่องที่ต้องออกไปใช้`
+    : `\n\n⚠️ ${need.length} เครื่องอยู่ใน iLauncher จะลบไม่ได้:\n${nm(need)}\nถ้าจะลบด้วย กดยกเลิก แล้วเลือก "ออก iLauncher ให้" ที่แถบล่าง`;
   const who = ts.length > 1 ? `\n\nจะทำกับทุกเครื่อง ${ts.length} เครื่อง พร้อมกัน` : `\n\nเครื่อง: ${label(ts[0])}`;
-  if (!(await confirmBox(text + (out ? "\n\n🚪 ทำให้ทีเดียว: ออก iLauncher → ลบ → กลับเข้า iLauncher\nระหว่างลบอย่าเพิ่งหยิบเครื่องไปใช้" : "") + who))) return false;
+  if (!(await confirmBox(text + (out === true ? "\n\n🚪 ทำให้ทีเดียว: ออก iLauncher → ลบ → กลับเข้า iLauncher\nระหว่างลบอย่าเพิ่งหยิบเครื่องไปใช้" : "") + who))) return false;
   if (!(await auth.guard("delete", kinds.join(" + ") + " · " + ts.map(label).join(", ")))) return false;
-  const code = out ? await ilAsk() : null;
-  if (out && !code) return false;
+  const code = outs.size ? await ilAsk() : null;
+  if (outs.size && !code) return false;
   progStart();
   // every device works at the same time; one failing does not stop the others
-  const res = await Promise.allSettled(ts.map((d) => (out ? cleanupOut(d, kinds, code) : cleanupTracked(d, kinds))));
-  if (out) ilAsked(code, code.worked);
+  const res = await Promise.allSettled(ts.map((d) => (outs.has(d) ? cleanupOut(d, kinds, code) : cleanupTracked(d, kinds))));
+  if (code) ilAsked(code, code.worked);
   const bad = res.map((r, i) => (r.status === "rejected" ? `${label(ts[i])}: ${r.reason && r.reason.message}` : "")).filter(Boolean);
+  // some went through: the box must not say that nothing was deleted
+  if (bad.length && bad.length < ts.length) throw new Error(`ลบเสร็จ ${ts.length - bad.length} เครื่อง · ไม่สำเร็จ ${bad.length} เครื่อง · ` + bad.join(" / ").replace(/DEL_DENIED/g, "เครื่องไม่ยอมให้ลบ (น่าจะต้องออก iLauncher ก่อน)"));
   if (bad.length && res.every((r) => r.status !== "rejected" || (r.reason && r.reason.message === "DEL_DENIED"))) {
     log("ลบไม่ได้: " + ts.filter((_, i) => res[i].status === "rejected").map(label).join(", ")); throw new Error("DEL_DENIED");
   }
@@ -3200,7 +3213,11 @@ const ilWas = (serial, pkg) => { const m = st.load("ilWas", {}); if (pkg && m[se
  *  company's "no file transfer" rule while it is in use, and that refuses every delete. It stays the manager outside too, so such a device is known
  *  either way: "in" = has to leave first, "out" = outside right now, deletes as it is, "" = deletes as it is anyway */
 const ilNeed = ({ info: i }) => (i.kiosk ? (i.ban || i.delNo || (i.ilOwner && i.ban === undefined) ? "in" : "") : i.ilOwner && !i.ban ? "out" : "");
-const IL_TILE = { in: ["🚪", "ต้องออก", "ต้องออก iLauncher ก่อนลบ · กดที่เครื่อง แล้วลบด้วยแบบ ออก iLauncher ก่อนลบ"], out: ["✓", "ออกอยู่", "ตอนนี้ออก iLauncher อยู่ · ลบได้เลย เสร็จแล้วกด ↩ กลับเข้า"] };
+const IL_TILE = { in: ["🚪", "ต้องออก", "ต้องออก iLauncher ก่อนลบ · ตอนลบ เว็บพาออกแล้วกลับเข้าให้เองได้"], out: ["✓", "ออกอยู่", "ตอนนี้ออก iLauncher อยู่ · ลบได้เลย เสร็จแล้วกด ↩ กลับเข้า"] };
+/** does deleting go by way of leaving iLauncher? What was chosen on its card, else: when it refuses inside */
+const delOut = (d) => !!d.info.kiosk && (wifi.delWay.has(d.serial) ? wifi.delWay.get(d.serial) === "out" : ilNeed(d) === "in");
+/** the same for many ticked devices at once: one that refuses inside always counts, also when "plain" was tried on its card */
+const delMust = (d) => ilNeed(d) === "in" || delOut(d);
 /** what the button with the count puts into the search box */
 const IL_FIND = "ต้องออก iLauncher";
 /** Where the device stands with iLauncher, reading only: the home app, the file restriction, who manages it, what is in front */
@@ -3276,6 +3293,33 @@ async function ilauncherEnter(d) {
 const ilWords = (ns) => [...new Set(ns.filter((n) => !/EditText/.test(n.cls) && !n.pass).map((n) => (n.text || n.desc).slice(0, 40)).filter((t) => t && !/^[\d\s*•.]{3,}$/.test(t)))].slice(0, 14).join(" · ");
 /** What was shown or found by trying is kept per iLauncher app and screen size: the two iLauncher apps on the K3S leave in different ways */
 const ilKey = (pkg, size) => (pkg && pkg !== "com.idata.ilauncher" ? pkg + "|" : "") + size;
+/** One iLauncher app can look different from one build to the next (owner 2026-12-25: what was shown on one K3S misses on another kind), so several
+ *  ways are kept: the entry itself is the newest one (all that a page from before this reads), the others are in its "more" */
+const IL_WAYS = 5;
+const ilWays = (key) => { const t = st.load("ilTeach", {})[key]; return t ? [t, ...(t.more || [])].map(({ more, ...w }) => w) : []; };
+const ilNear = (a, b) => (a.name && a.name === b.name) || Math.hypot(a.x - b.x, a.y - b.y) < 40;
+const ilPath = (a = [], b = []) => a.length === b.length && a.every((p, i) => ilNear(p, b[i]));
+/** shown again for the same kind: takes the place of the old one */
+const ilSame = (a, b) => (!a.ver || !b.ver || a.ver === b.ver) && (a.open && b.open ? ilNear(a.open, b.open) : !a.open && !b.open && ilPath(a.menu, b.menu)) && ilPath(a.after, b.after);
+/** The ways for this device, best first: the one that worked on it last, then those shown on the same version, then the rest; one that opened the
+ *  box here but did not lead out goes last. Which one worked is kept on this computer only ("ilWay": serial -> id, "!" in front = did not lead out) */
+const ilOrder = (d, key, ver) => {
+  const last = st.load("ilWay", {})[d.serial] || "", rank = (w) => (w.id && last === w.id ? 0 : w.id && last === "!" + w.id ? 9 : w.ver && w.ver === ver ? 1 : w.ver ? 3 : 2);
+  return ilWays(key).map((w, i) => [rank(w), i, w]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+};
+const ilWorked = (d, w, yes) => { if (w && w.id) st.save("ilWay", { ...st.load("ilWay", {}), [d.serial]: (yes ? "" : "!") + w.id }); };
+const ilVer = async (d, pkg) => (pkg ? ((await d.sh(`dumpsys package ${q(pkg)} 2>/dev/null | grep -m1 versionName`)).out.split("=")[1] || "").trim().slice(0, 40) : "");
+/** Names under app icons on iLauncher's home screen (not the clock, the date or the SN / IP bar) */
+const ilLabels = (ns, W, H) => ns.filter((n) => (n.text || n.desc) && !/EditText/.test(n.cls) && n.w > 0 && n.w <= W * 0.34 && n.y > H * 0.35 && !/\d{1,2}:\d{2}|20\d\d|\b(SN|IP)\b/i.test(n.text + " " + n.desc));
+/** The app whose icon is at this spot. The picture itself has no name and says nothing about being tappable; its name is right below it
+ *  (Area02, 2026-12-25: the spot kept from another K3S was the picture of Phone) */
+const ilIconAt = (ns, x, y, W, H) => { const n = ilLabels(ns, W, H).find((l) => Math.abs(l.x - x) <= Math.max(l.w / 2, W * 0.1) && l.y - y <= H * 0.11 && y - l.y <= l.h / 2 + 4); return n ? n.text || n.desc : ""; };
+/** The empty place a person taps: under the last row of icons, above the bar with SN and IP. It is lower on a device with more icons. null = no room */
+const ilBlank = (ns, W, H) => {
+  const pics = ns.filter((n) => /ImageView/.test(n.cls) && n.w > 0 && n.w <= W * 0.34 && n.y > H * 0.35 && n.y < H * 0.9), low = Math.max(0, ...[...ilLabels(ns, W, H), ...pics].map((l) => l.y + l.h / 2)); if (!low) return null;
+  const bar = ns.filter((n) => /\b(SN|IP)\b\s*[:：]/i.test(n.text) && n.h > 0 && n.y - n.h / 2 > low).map((n) => n.y - n.h / 2), end = bar.length ? Math.min(...bar) : H * 0.93;
+  return end - low >= 40 ? { x: Math.round(W / 2), y: Math.round((low + end) / 2) } : null;
+};
 const ilPkgOf = (s) => (IL.test(s.home) ? s.home : IL.test(s.top) ? s.top : s.pkgs[0] || "");
 /** After the password: iLauncher shows its menu (Add Application / iLauncher Settings / Configuration / Exit iLauncher) */
 async function ilauncherExit(d) {
@@ -3351,8 +3395,8 @@ async function ilMenuPress(d, nodes, screen, path, exit, W, H, say) {
  */
 async function teachIl(d) {
   const say = (t) => log(`${label(d)}: สอนจุดแตะ · ${t}`);
-  const first = await ilState(d), pkg = ilPkgOf(first);
-  say("ก่อนเริ่ม: " + ilLine(first));
+  const first = await ilState(d), pkg = ilPkgOf(first), ver = await ilVer(d, pkg);
+  say(`ก่อนเริ่ม: ${ilLine(first)} · iLauncher รุ่น ${ver || "-"}`);
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
   const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
   const caps = (await d.sh("getevent -lp 2>/dev/null")).out;
@@ -3430,14 +3474,17 @@ async function teachIl(d) {
     p.box = !!(pre && pre.box);
     const u0 = (pre && under(pre.nodes, p.x, p.y)) || (post && under(post.nodes, p.x, p.y));
     p.name = u0 ? nodeKey(u0).slice(0, 40) : "";
-    p.icon = !!(pre && pre.nodes.some((n) => (n.click || nodeKey(n)) && n.w > 0 && n.w < W * 0.6 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2));
+    p.icon = !!(pre && pre.nodes.some((n) => (n.click || nodeKey(n)) && n.w > 0 && n.w < W * 0.6 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2)) || !!(pre && !pre.box && ilIconAt(pre.nodes, p.x, p.y, W, H));
   }
   // only the count: the taps while the box was open may be the on-screen keyboard (the code), never logged
   say(`จับได้ ${taps.length} แตะ`);
   if (!boxSeen) throw new Error(taps.length ? `จิ้ม ${taps.length} ครั้งแล้วเว็บยังไม่เห็นกล่องรหัส · ลองสอนใหม่` : "ไม่เห็นการจิ้มที่จอ · ลองสอนใหม่");
-  const keep = (t, how) => {
-    st.save("ilTeach", { ...st.load("ilTeach", {}), [ilKey(pkg, W + "x" + H)]: t });
-    say(`จำแล้ว (${pkg || "iLauncher"} จอ ${W}x${H}) · ${how} · Confirm: ${t.ok ? t.ok.x + "," + t.ok.y + (t.ok.name ? " " + t.ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
+  const keep = async (t, how) => {
+    await Promise.race([auth.pull("ilTeach").catch(() => {}), sleep(4000)]);      // another kind may have been shown on another computer meanwhile
+    const key = ilKey(pkg, W + "x" + H), w = { ...t, id: Date.now().toString(36), ...(ver ? { ver } : {}) }, more = ilWays(key).filter((o) => !ilSame(o, w)).slice(0, IL_WAYS - 1);
+    st.save("ilTeach", { ...st.load("ilTeach", {}), [key]: { ...w, ...(more.length ? { more } : {}) } });
+    ilWorked(d, w, true); t.kinds = more.length + 1;
+    say(`จำแล้ว (${pkg || "iLauncher"} รุ่น ${ver || "-"} จอ ${W}x${H} · จำไว้ทั้งหมด ${t.kinds} แบบ) · ${how} · Confirm: ${t.ok ? t.ok.x + "," + t.ok.y + (t.ok.name ? " " + t.ok.name : "") : "-"} · หลังจากนั้น: ${t.after.map((p) => `${p.name || "?"} ${p.x},${p.y} (รอ ${p.wait} วิ)`).join(" → ") || "-"}`);
     return t;
   };
   const waits = (l, t0) => l.map((p, i) => ({ x: p.x, y: p.y, name: p.name, wait: +Math.min(5, Math.max(1, p.t - (i ? l[i - 1].t : t0 ?? p.t - 2))).toFixed(1) }));
@@ -3471,13 +3518,15 @@ async function teachIl(d) {
   if (ci < 0 && ei > 0) ci = ei - 1;
   if (ci < 0) taps.forEach((p, i) => { if (p.box) ci = i; });
   const pre = taps.slice(0, ci < 0 ? taps.length : ci);
-  let best = [], run = [];
+  // the opening comes before any typing: the first run says where, the longest run on that same place how many. Runs on an app icon or
+  // made in the box are not it (digits next to each other on the keyboard look like a run too)
+  const runs = [];
   for (const p of pre) {
-    const q = run[run.length - 1];
-    if (q && p.t - q.t < 1.5 && Math.hypot(p.x - run[0].x, p.y - run[0].y) < 70) run.push(p); else run = [p];
-    if (run.length > best.length) best = run.slice();
+    const run = runs[runs.length - 1], q = run && run[run.length - 1];
+    if (q && p.t - q.t < 1.5 && Math.hypot(p.x - run[0].x, p.y - run[0].y) < 70) run.push(p); else runs.push([p]);
   }
-  const open = best;
+  const good = runs.filter((l) => l.length >= 3 && l.filter((p) => p.box || p.icon).length <= l.length / 2);
+  const open = good.filter((l) => Math.hypot(l[0].x - good[0][0].x, l[0].y - good[0][0].y) < 70).sort((p, q) => q.length - p.length)[0] || runs.slice().sort((p, q) => q.length - p.length)[0] || [];
   if (open.length < 3) throw new Error(`จับการจิ้มเปิดกล่องได้ ${open.length} ครั้ง · เว็บดูไม่ทันว่ากล่องขึ้นมาได้ยังไง · ลองสอนใหม่ เว้นแต่ละขั้นราว 2 วิ`);
   if (ci >= 0 && ci <= taps.indexOf(open[open.length - 1])) ci = -1;
   const ok = ci >= 0 ? taps[ci] : null;
@@ -3490,7 +3539,7 @@ async function teachIl(d) {
     after: waits(after, ok ? ok.t : null),
     at: new Date().toISOString().slice(0, 10)
   };
-  if (open.some((p) => p.icon) && open.filter((p) => p.icon).length > open.length / 2) say("⚠️ จุดเปิดกล่องทับไอคอนแอป · ตอนใช้ เว็บจะไม่จิ้มจุดนี้");
+  if (!good.length) throw new Error("จุดที่จับได้ทับไอคอนแอปหรืออยู่ในกล่องรหัส ใช้เปิดกล่องไม่ได้ · ยังไม่จำ · ลองสอนใหม่ จิ้มตรงที่ว่างใต้ไอคอน");
   return keep(t, `เปิดกล่อง: แตะ ${t.open.x},${t.open.y} ${t.open.n} ครั้ง ห่าง ${t.open.gap} วิ`);
 }
 async function ilauncherAdvanced(d, pass, state, exit) {
@@ -3504,57 +3553,93 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   // the taps belong on iLauncher's own home screen, never on the app that happens to be open
   if (IL.test(state.home) && state.top && !IL.test(state.top)) { say(`บนจอเป็น ${state.top} · กด Home กลับหน้าหลักก่อน`); await d.sh("input keyevent 3"); await sleep(1500); }
   let nodes = await screen();
-  if (!has(nodes)) {
-    const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-    const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
-    const key = ilKey(pkg, W + "x" + H), { open: taught, menu } = st.load("ilTeach", {})[key] || {};
-    if (!taught && (menu || ilMenu(nodes) || (pkg && pkg !== "com.idata.ilauncher"))) {
-      nodes = await ilMenuPress(d, nodes, screen, menu || [], exit, W, H, say);
-      state.viaExit = exit && has(nodes);
-      if (!has(nodes) && exit && ilOutside(await ilState(d), state)) { state.viaExit = true; return ""; }      // left without asking for the code
-      if (!has(nodes) && menu) throw new Error("เปิดเมนู Exit ของ iLauncher ไม่ได้ · กด 👆 สอนวิธีออก ใหม่อีกครั้ง");
+  const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop(), W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854, key = ilKey(pkg, W + "x" + H);
+  const ver = await ilVer(d, pkg), ways = ilOrder(d, key, ver);
+  const own = st.load("ilWay", {})[d.serial] === "auto";      // here the page found the place itself: do that again, not what was shown elsewhere
+  if (own) ways.length = 0;
+  state.way = ways[0];
+  let wrong = false;      // a spot that is an app on this device
+  /** Did the taps open an app? Then back to iLauncher at once: more taps would only land in that app. Returns its name */
+  const strayed = async () => {
+    const top = ((await topActivity(d)).match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+    if (!top || IL.test(top)) return "";
+    say(`จิ้มแล้วเปิดแอป ${top} · หยุดจิ้ม กลับหน้าหลัก`);
+    await d.sh("input keyevent 3"); await sleep(1500); nodes = await screen(); return top;
+  };
+  // the spot, count and pace the person showed: only that many taps, so none lands after the box opens (a tap outside the box closes it).
+  // Returns "" when the box is there, else why it is not
+  const tapWay = async (taught) => {
+    const onIcon = nodes.find((n) => n.w > 0 && n.w < W * 0.6 && (n.click || (nodeKey(n) && !/\d{1,2}:\d{2}|20\d\d/.test(nodeKey(n)))) && Math.abs(n.x - taught.x) <= n.w / 2 && Math.abs(n.y - taught.y) <= n.h / 2);
+    const icon = onIcon ? nodeKey(onIcon) : ilIconAt(nodes, taught.x, taught.y, W, H);
+    if (icon) { wrong = true; return `จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${icon}" ไม่จิ้มกันเปิดแอปผิด`; }
+    const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
+    say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
+    for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
+      await quickTaps(d, taught.x, taught.y, n, gap);
+      await sleep(1000);
+      nodes = await screen();
+      say(`แตะ ${n} ครั้ง · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
+      if (has(nodes)) return "";
+      // a single slow tap on the clock opens Date & time: go back to the home screen and try the next count
+      if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { say("เปิดหน้า Date & time · กดกลับ"); await d.sh("input keyevent 4"); await sleep(800); }
+      else { const app = await strayed(); if (app) { wrong = true; return `จุดที่สอนไว้ (${taught.x},${taught.y}) เปิดแอป ${app} ในเครื่องนี้`; } }
+      await sleep(2500);
     }
-    if (has(nodes)) say("หน้าใส่รหัสขึ้นแล้ว");
-    else if (taught) {
-      // the spot, count and pace the person showed ("สอนจุดแตะ"): only that many taps, so none lands after the box
-      // opens (a tap outside the box closes it)
-      const onIcon = nodes.find((n) => n.w > 0 && n.w < W * 0.6 && (n.click || (nodeKey(n) && !/\d{1,2}:\d{2}|20\d\d/.test(nodeKey(n)))) && Math.abs(n.x - taught.x) <= n.w / 2 && Math.abs(n.y - taught.y) <= n.h / 2);
-      if (onIcon) throw new Error(`จุดที่สอนไว้ (${taught.x},${taught.y}) ทับ "${nodeKey(onIcon)}" · ไม่จิ้มกันเปิดแอปผิด · กด สอนจุดแตะ ใหม่`);
-      const gap = Math.min(1, Math.max(0.12, taught.gap || 0.2)).toFixed(2);
-      say(`แตะตามที่สอนไว้: ${taught.x},${taught.y} · ${taught.n} ครั้ง · ห่าง ${gap} วิ`);
-      for (const n of [...new Set([taught.n, taught.n + 1, taught.n - 1, taught.n + 2].filter((k) => k > 0))]) {
-        await quickTaps(d, taught.x, taught.y, n, gap);
-        await sleep(1000);
+    return "แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น";
+  };
+  /** the menu "Setting · Exit"; true = left without asking for the code */
+  const menuWay = async (path) => {
+    nodes = await ilMenuPress(d, nodes, screen, path, exit, W, H, say);
+    state.viaExit = exit && has(nodes);
+    return !has(nodes) && exit && ilOutside(await ilState(d), state) && (state.viaExit = true);
+  };
+  if (!has(nodes)) {
+    let why = "";
+    for (const [i, w] of ways.entries()) {
+      if (i) {      // back to iLauncher's own home screen before the next way
+        if (IL.test(state.home)) { await d.sh("input keyevent 3"); await sleep(1500); }
         nodes = await screen();
-        say(`แตะ ${n} ครั้ง · ${has(nodes) ? "หน้าใส่รหัสขึ้นแล้ว" : "ยังไม่ขึ้น"}`);
-        if (has(nodes)) break;
-        // a single slow tap on the clock opens Date & time: go back to the home screen and try the next count
-        if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { say("เปิดหน้า Date & time · กดกลับ"); await d.sh("input keyevent 4"); await sleep(800); }
-        await sleep(2500);
       }
-      if (!has(nodes)) throw new Error("แตะตามที่สอนแล้วหน้าใส่รหัสไม่ขึ้น · กด สอนจุดแตะ ใหม่อีกครั้ง");
-    } else {
+      if (ways.length > 1) say(`ใช้วิธีที่สอนไว้ แบบที่ ${i + 1}/${ways.length} (สอนกับรุ่น ${w.ver || "?"} · เครื่องนี้รุ่น ${ver || "?"})`);
+      state.way = w;
+      if (w.open) why = await tapWay(w.open);
+      else { if (await menuWay(w.menu || [])) return ""; why = has(nodes) ? "" : "เปิดเมนู Exit ของ iLauncher ไม่ได้"; }
+      if (!why) break;
+      say(why);
+    }
+    const auto = !ways.length || (why && (wrong || pkg === "com.idata.ilauncher"));
+    if (why && !auto) throw new Error(`${why} · เครื่องนี้น่าจะเป็น iLauncher อีกแบบ (รุ่น ${ver || "?"}) · กด 👆 สอนวิธีออก 1 ครั้ง เว็บจำแยกให้ ไม่ทับแบบเดิม`);
+    if (!ways.length && (ilMenu(nodes) || (pkg && pkg !== "com.idata.ilauncher")) && (await menuWay([]))) return "";
+    if (has(nodes)) say("หน้าใส่รหัสขึ้นแล้ว");
+    else {
+      state.way = undefined; state.viaExit = false;      // what was shown is for another kind: Exit is found by its name
       // IN FD 07 video (2026-12-18): taps on the clock line (240,180 on 480x800) opened the box, but the next taps
       // closed it again (a tap outside the box closes it). So tap an exact count, check, and go one higher; the count
       // that works is kept for next time. Other spots tried that day opened nothing.
       const txt = nodes.filter((n) => n.text && n.w > 0 && n.h > 0);
       const clock = txt.find((n) => /\d{1,2}:\d{2}/.test(n.text) && n.y < H * 0.4);
-      const x = Math.round(W / 2), y = Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225);
+      // first the empty place under the icons, where people tap (owner's video), then the clock line. A spot that opens an app is given up at once
+      const spots = [ilBlank(nodes, W, H), { x: Math.round(W / 2), y: Math.round(clock ? clock.y + clock.h / 2 + 5 : H * 0.225) }].filter((p) => p && !ilIconAt(nodes, p.x, p.y, W, H));
       const kept = +(st.load("ilTaps", {})[key] || 0);
       const counts = [...new Set([...(kept ? [kept] : []), ...Array.from({ length: 10 }, (_, i) => i + 3)])];
-      say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · จะแตะที่ ${x},${y} · ลองทีละ ${counts.join(",")} ครั้ง`);
-      for (const n of counts) {
-        await quickTaps(d, x, y, n);
+      say(`จอ ${W}x${H} · นาฬิกา y ${clock ? clock.y : "-"} · ไอคอน: ${ilLabels(nodes, W, H).map((l) => `${(l.text || l.desc).slice(0, 14)} ${l.x},${l.y}`).slice(0, 16).join(" | ") || "อ่านไม่ได้"} · จะแตะที่ ${spots.map((p) => p.x + "," + p.y).join(" แล้ว ")} · ลองทีละ ${counts.join(",")} ครั้ง`);
+      spot: for (const p of spots) for (const n of counts) {
+        await quickTaps(d, p.x, p.y, n);
         await sleep(1000);
         nodes = await screen();
-        if (has(nodes)) { say(`แตะ ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`); st.save("ilTaps", { ...st.load("ilTaps", {}), [key]: n }); break; }
-        if (nodes.some((n) => /date\s*&\s*time|วันที่และเวลา/i.test(n.text))) { await d.sh("input keyevent 3"); throw new Error("แตะโดนนาฬิกา เปิดหน้า Date & time · กลับหน้าหลักแล้ว ลองใหม่"); }
+        if (has(nodes)) {
+          say(`แตะที่ว่าง ${p.x},${p.y} ${n} ครั้ง · หน้าใส่รหัสขึ้นแล้ว (จำไว้ใช้ครั้งหน้า)`);
+          st.save("ilTaps", { ...st.load("ilTaps", {}), [key]: n }); st.save("ilWay", { ...st.load("ilWay", {}), [d.serial]: "auto" });
+          break spot;
+        }
+        if (await strayed()) break;
         await sleep(2500);   // let iLauncher's tap counter start over
       }
     }
     if (!has(nodes)) {
       say("บนจอตอนนี้: " + [...new Set(nodes.map((n) => n.text).filter(Boolean))].slice(0, 12).join(" · "));
-      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลอง 3–12 ครั้ง) · กด 👆 สอนวิธีออก แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
+      if (own) { const m = { ...st.load("ilWay", {}) }; delete m[d.serial]; st.save("ilWay", m); }
+      throw new Error("หน้าใส่รหัสไม่ขึ้น (ลองที่ว่างใต้ไอคอนและแถวนาฬิกาแล้ว) · กด 👆 สอนวิธีออก แล้วทำที่เครื่องเอง 1 ครั้งให้เว็บจำ");
     }
   }
   const field = nodes.find((n) => /EditText/.test(n.cls));
@@ -3564,8 +3649,7 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   // the keyboard pushes the box up: find Confirm again where it is now (the old spot may be Cancel or outside)
   nodes = await screen();
   if (!has(nodes)) throw new Error("หน้าใส่รหัสปิดไปเองระหว่างพิมพ์ · ลองใหม่อีกครั้ง");
-  const sz2 = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-  const okT = sz2 && (st.load("ilTeach", {})[ilKey(pkg, sz2[1] + "x" + sz2[2])] || {}).ok;
+  const okT = state.way && state.way.ok;
   const ok = btn(nodes, /^(confirm|ยืนยัน|ok|ตกลง)$/i) || (okT && { ...okT, text: "Confirm (จุดที่สอน)" });
   say(ok ? `พิมพ์รหัสแล้ว กด ${ok.text} ที่ ${ok.x},${ok.y}` : "พิมพ์รหัสแล้ว ไม่เจอปุ่ม Confirm จึงกด Enter · บนจอ: " + (ilWords(nodes) || "-"));
   await d.sh(ok ? `input tap ${ok.x} ${ok.y}` : "input keyevent 66");
@@ -3591,13 +3675,13 @@ async function ilAfterTaps(d, after) {
 const ilTeachRun = (ask) => run("สอนจุดแตะ iLauncher", async () => {
   const d = targets()[0];
   if (!d) return false;
-  if (ask && !(await confirmBox(`สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. ทำให้กล่องรหัสขึ้น แบบที่ทำทุกวัน\n2. พิมพ์รหัส กด Confirm (สลับแป้นเป็นตัวเลขได้ ไม่มีผล)\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่ใช้ iLauncher ตัวนี้`))) return false;
+  if (ask && !(await confirmBox(`สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. ทำให้กล่องรหัสขึ้น แบบที่ทำทุกวัน\n2. พิมพ์รหัส กด Confirm (สลับแป้นเป็นตัวเลขได้ ไม่มีผล)\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่เป็นแบบเดียวกัน\nK3S ที่ iLauncher คนละแบบ สอนแยกได้ ไม่ทับแบบเดิม`))) return false;
   setStatus(d, { title: "สอนจุดแตะ: ทำที่เครื่องเอง", big: "👆" });
   try {
     const t = await teachIl(d);
     setStatus(d, { title: "จำจุดแตะแล้ว", big: "✓", done: true });
     $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: `✓ จำแล้ว · ${t.open ? `เปิดกล่อง ${t.open.n} ครั้ง` : "เปิดเมนู แล้วกด Exit"} · หลัง Confirm ${t.after.length} จุด` })));
-    wfShow(`${label(d)} ✓ จำวิธีออกแล้ว · ครั้งหน้ากด 🚪 ออก iLauncher ได้เลย`);
+    wfShow(`${label(d)} ✓ จำวิธีออกแล้ว${t.kinds > 1 ? ` (จำไว้ ${t.kinds} แบบ เว็บเลือกให้เอง)` : ""} · ครั้งหน้ากด 🚪 ออก iLauncher ได้เลย`);
   } catch (e) {
     if (/UNPLUGGED|STOPPED/.test(e.message)) throw e;
     setStatus(d, { title: "สอนไม่สำเร็จ", err: true, done: true });
@@ -3638,16 +3722,16 @@ async function ilOne(d, pass, doExit, opened = () => {}, was = null) {
   log(`${label(d)}: เข้าตั้งค่าขั้นสูงของ iLauncher แล้ว${seen ? " · หน้าจอ: " + seen : ""}`);
   opened();
   if (!doExit) return "in";
-  const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
-  const after = ((sz && st.load("ilTeach", {})[ilKey(ilPkgOf(before), sz[1] + "x" + sz[2])]) || {}).after || [];
+  const after = (before.way || {}).after || [];
   try {
     // the iLauncher with Exit in its menu is left as soon as the code is right; the other one has an Exit button after the code
     if (!before.viaExit) await (after.length ? ilAfterTaps(d, after) : ilauncherExit(d));
     else if (after.length && !ilOutside(await ilState(d), before)) await ilAfterTaps(d, after);
-    return await ilLeft(d, before);
+    const how = await ilLeft(d, before);
+    ilWorked(d, before.way, true); return how;
   }
   // never leave the advanced settings open on a device nobody is standing at
-  catch (e) { if (!/UNPLUGGED|STOPPED/.test(e.message)) await d.sh("input keyevent 3").catch(() => {}); throw e; }
+  catch (e) { if (!/UNPLUGGED|STOPPED/.test(e.message)) { ilWorked(d, before.way, false); await d.sh("input keyevent 3").catch(() => {}); } throw e; }
 }
 const ilGo = (exit) => run(exit ? "ออกจาก iLauncher" : "เข้าตั้งค่าขั้นสูง iLauncher", async () => {
   const ts = targets(), fails = [], rows = [];      // the devices are read before the first wait
@@ -4917,13 +5001,15 @@ const WF_ICON = {
 // what a device is doing, from the name of its running job: del (delete) · unlock · work (anything else) · "" idle
 const wfKind = (d) => (!d.busy ? "" : /ลบ|ล้าง/.test(d.busy) ? "del" : /ปลดล็อก/.test(d.busy) ? "unlock" : /ล็อก/.test(d.busy) ? "lock" : "work");
 // S success · T trash · F fail · P photos (only for a device with no success/fail files)
+/** "has to leave iLauncher first": first in the line under the name, where it always fits; what follows it is cut off instead */
+const wfNeed = (d) => { const t = IL_TILE[ilNeed(d)]; return t ? el("em", { class: "wfneed " + ilNeed(d), title: t[2] }, t[0], el("i", { text: t[1] })) : null; };
 function wfBadges(d) {
-  const s = d.info.storage, t = IL_TILE[ilNeed(d)], need = t ? el("em", { class: "wfneed " + ilNeed(d), title: t[2] }, t[0], el("i", { text: t[1] })) : null;
-  if (!s || s.counting || !s.success) return el("div", { class: "wfbd" }, el("span", { class: "z", text: "นับไฟล์ ..." }), need);
+  const s = d.info.storage;
+  if (!s || s.counting || !s.success) return el("div", { class: "wfbd" }, el("span", { class: "z", text: "นับไฟล์ ..." }));
   const n = (k) => (s[k] ? s[k][0].toLocaleString() : "0"), mk = (c, t, k, title) => el("span", { class: c, title }, el("b", { text: t }), document.createTextNode(n(k)));
   const out = [mk("s", "S", "success", "รูปที่ส่งแล้ว (success)"), mk("t", "T", "trash", "ถังขยะ"), mk("f" + (s.fail && s.fail[0] ? " on" : ""), "F", "fail", "ยังไม่ส่ง (fail)")];
   if (s.photo && !s.success[0] && !s.fail[0]) out.push(mk("p", "P", "photo", "รูปในเครื่อง (DCIM/Pictures)"));
-  return el("div", { class: "wfbd" }, ...out, need);
+  return el("div", { class: "wfbd" }, ...out);
 }
 const onPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 /** open the bridge program (idata-bridge://, set up by its installer) in a hidden frame, so the page itself never moves away */
@@ -4992,7 +5078,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -5012,7 +5098,7 @@ function wifiDraw(force) {
     return el("div", { class: "wfdev" + (wifi.sel.has(d.serial) ? " sel" : "") + (wifi.pop === d.serial ? " pop" : "") + (k ? " " + k : ""), "data-serial": d.serial, title: wfAddr(d) + (wifi.selMode ? " · กดเพื่อเลือก/เอาออก" : " · กดเพื่อดูรายละเอียด"),
       onclick: () => wfTileClick(d.serial) },
       el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null, zOf(d) ? el("em", { class: "wfzn", text: "ซ." + zOf(d).n, title: zoneName(zOf(d)) + " · " + pOf(d).ap }) : null),
-      el("div", { class: "mt", title: pOf(d).ap || "", text: [zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", b && b.level !== "" ? "🔋" + b.level + "%" : "", d.info.model, d.serial.slice(-6)].filter(Boolean).join(" · ") }),
+      el("div", { class: "mt", title: pOf(d).ap || "" }, wfNeed(d), [zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", b && b.level !== "" ? "🔋" + b.level + "%" : "", d.info.model, d.serial.slice(-6)].filter(Boolean).join(" · ")),
       line ? el("div", { class: "st", text: line }) : null,
       wfBadges(d),
       k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null,
@@ -5064,6 +5150,7 @@ function wifiDraw(force) {
   if (pd) pop.replaceChildren(wfCard(pd));
   // bottom bar: file numbers of the selection (the bar is only shown while something is selected)
   $("wfScope").textContent = ds.length ? "เลือก " + ds.length + " เครื่อง" : "";
+  const dOut = ds.filter(delMust).length; $("wfOutRow").hidden = !dOut; $("wfOutN").textContent = `🚪 ต้องออก iLauncher ก่อนลบ ${dOut} เครื่อง · ลบได้เลย ${ds.length - dOut} เครื่อง`;
   if (ds.some((d) => !d.info.storage)) ["wfCS", "wfCT", "wfCF"].forEach((k) => ($(k).textContent = "กำลังนับ..."));
   else if (ds.length) {
     const counting = ds.some((d) => d.info.storage.counting);
@@ -5216,7 +5303,7 @@ function wfCard(d) {
   const grp = (t, n, now, ...kids) => el("div", { class: "wfg" }, el("h4", {}, el("span", { text: t }), now ? el("em", { text: now }) : null), el("div", { class: "g n" + n }, ...kids));
   const hasIl = i.kiosk || (i.il || []).length > 0, need = ilNeed(d), code = ilToday();
   // a device that refuses deleting inside iLauncher starts with "leave first"; what was chosen by hand stays. Outside already: nothing to leave
-  const wayOut = () => i.kiosk && (wifi.delWay.has(d.serial) ? wifi.delWay.get(d.serial) === "out" : need === "in"), del = (k) => only(() => actions[k](!!wayOut()));
+  const wayOut = () => delOut(d), del = (k) => only(() => actions[k](!!wayOut()));
   return el("div", { class: "wfcard" },
     el("h3", {}, el("span", { text: st.nameOf(d.serial) || i.model || "เครื่อง" }), el("span", { class: "wfb", text: "📶" }),
       need ? el("span", { class: "wfil " + need, text: need === "in" ? "🚪 ต้องออก iLauncher ก่อนลบ" : "✓ ออก iLauncher อยู่ · ลบได้", title: need === "in" ? "ตอนอยู่ใน iLauncher เครื่องนี้ไม่ยอมให้ลบไฟล์ · เลือก ออก iLauncher ก่อนลบ ในช่อง ลบไฟล์ แล้วกดลบได้เลย" : "เสร็จแล้วกด ↩ กลับเข้า" }) : null,
@@ -5543,7 +5630,7 @@ const actions = {
   wifiMain: () => { goMode("set"); const go = (n) => { const b = $("monPc"); if (b) { $("monSetup").scrollIntoView({ block: "start" }); b.focus(); } else if (n) setTimeout(() => go(n - 1), 300); }; go(10); },
   logSave: async () => { download("\ufeff" + await logFile(), `idata-log-${stamp()}.txt`, "text/plain"); log("บันทึกไฟล์ Log แล้ว · อยู่ในโฟลเดอร์ดาวน์โหลด ส่งให้ Claude ได้เลย"); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
-  wifiDelTrash: () => wifiOnTicked(() => actions.trash()),
+  wifiDelTrash: () => wifiOnTicked(() => actions.trash($("wfOutWay").value)),
   wifiPwrBlock: () => wifiOnTicked(() => actions.pwrBlock()),
   wifiPwrAllow: () => wifiOnTicked(() => actions.pwrAllow()),
   wifiWall: () => wifiWall(),
@@ -5553,8 +5640,8 @@ const actions = {
   },
   wifiRefreshNums: async () => { const ds = wifiDevs().filter((d) => wifi.sel.has(d.serial)); for (const d of (ds.length ? ds : wifiDevs())) await refreshStorage(d).catch(() => {}); wifiDraw(true); },
   wifiRefresh: () => { cloudAt = 0; wifi.tried.clear(); wifi.fails.clear(); wifi.why.clear(); wifiLoad(true); },
-  wifiDelAll: () => wifiOnTicked(() => actions.all()),
-  wifiDelSuccess: () => wifiOnTicked(() => actions.success()),
+  wifiDelAll: () => wifiOnTicked(() => actions.all($("wfOutWay").value)),
+  wifiDelSuccess: () => wifiOnTicked(() => actions.success($("wfOutWay").value)),
   wifiWhere: () => wifiLocate(wifi.sel.size ? [...wifi.sel] : wifiDevs().map((d) => d.serial)),
   // lock from the Wi-Fi page: the owner picks how Settings is handled (pause it, or switch it off completely) and accepts that
   // a device left switched off must be unlocked with the cable (or over Wi-Fi if it still answers)

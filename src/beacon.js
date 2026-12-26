@@ -5,16 +5,18 @@
 const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const DIR = "/data/local/tmp", FLAG = DIR + "/idata-find", DEX = DIR + "/idata-beacon.dex";
 export const LIMIT = 3600;
+const BOOT = "/proc/sys/kernel/random/boot_id";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const own = (id) => `[ "$(cut -d' ' -f1 ${FLAG} 2>/dev/null)" = ${id} ]`;
 const safe = (id) => { if (!UUID.test(id)) throw new Error("รหัสสัญญาณไม่ถูกต้อง"); return id; };
 
 /** an older search on the same device is told to stop first and gets time to put Bluetooth back, else it would switch ours off.
     Also when it was stopped just now: until its log says END it is still busy */
-export const startCmd = (id, secs = LIMIT) => `cd ${DIR} || exit 1; rm -f ${FLAG}; if [ -f ${FLAG}.log ]; then i=0; while [ $i -lt 20 ] && ! grep -q ^END ${FLAG}.log; do sleep 0.25 2>/dev/null || sleep 1; i=$((i+1)); done; fi; rm -f ${FLAG}.log; echo ${q(safe(id) + " 0")} > ${FLAG}; S=$(command -v setsid || command -v nohup); CLASSPATH=${DEX} $S app_process / Beacon ${id} ${+secs} ${DIR} </dev/null >/dev/null 2>&1 & echo UP`;
+export const startCmd = (id, secs = LIMIT) => `cd ${DIR} || exit 1; rm -f ${FLAG}; if [ -f ${FLAG}.log ]; then i=0; while [ $i -lt 20 ] && ! grep -q ^END ${FLAG}.log; do sleep 0.25 2>/dev/null || sleep 1; i=$((i+1)); done; fi; rm -f ${FLAG}.log; cat ${BOOT} > ${FLAG}.boot 2>/dev/null; echo ${q(safe(id) + " 0")} > ${FLAG}; S=$(command -v setsid || command -v nohup); CLASSPATH=${DEX} $S app_process / Beacon ${id} ${+secs} ${DIR} </dev/null >/dev/null 2>&1 & echo UP`;
 export const ringCmd = (id, on) => `${own(safe(id))} && echo ${q(id + (on ? " 1" : " 0"))} > ${FLAG}.new && mv -f ${FLAG}.new ${FLAG} && echo OK`;
 export const stopCmd = (id) => `${own(safe(id))} && rm -f ${FLAG}; true`;
-export const lookCmd = (id) => `${own(safe(id))} && echo MINE; cat ${FLAG}.log 2>/dev/null; true`;
+/** the files outlive a restart of the device, the program does not: another boot than the one it was started in = it is gone */
+export const lookCmd = (id) => `${own(safe(id))} && echo MINE; B=$(cat ${BOOT} 2>/dev/null); [ -n "$B" ] && [ -s ${FLAG}.boot ] && [ "$B" != "$(cat ${FLAG}.boot)" ] && echo REBOOT; cat ${FLAG}.log 2>/dev/null; true`;
 
 const WHY = [
   [/^FAIL lost/m, "บลูทูธของเครื่องถูกปิดระหว่างหา เปิดกลับเมื่อไหร่จะส่งต่อเอง"],
@@ -30,6 +32,7 @@ export function readLog(out) {
   const t = String(out || ""), mine = /^MINE$/m.test(t), l = t.split("\n").map((x) => x.trim()).filter((x) => x && x !== "MINE"), raw = l.join(" · ").slice(0, 400);
   const last = (re) => { for (let i = l.length - 1; i >= 0; i--) if (re.test(l[i])) return l[i]; return ""; };
   const ring = last(/^(RING|QUIET|NORING)/).startsWith("RING");
+  if (l.includes("REBOOT")) return { st: "stop", why: "", ring: false, reboot: true, raw };
   if (l.includes("END") || (!mine && l.length)) return { st: "stop", why: "", ring: false, raw };
   const f = last(/^(SENDING|FAIL)/);
   if (f === "SENDING") return { st: "send", why: "", ring, raw };
@@ -43,6 +46,16 @@ export async function startBeacon(d, dex, id, secs = LIMIT) {
 export const lookBeacon = async (d, id) => readLog((await d.sh(lookCmd(id))).out);
 export const ringBeacon = async (d, id, on) => /OK/.test((await d.sh(ringCmd(id, on))).out);
 export const stopBeacon = (d, id) => d.sh(stopCmd(id));
+
+/* ---- the device's own Bluetooth number: with it a phone can call the device, also when it has been restarted and is not
+   on Wi-Fi any more. It has to be read while the device is still connected ---- */
+export const numCmd = "settings get secure bluetooth_address 2>/dev/null; dumpsys bluetooth_manager 2>/dev/null | grep -i -m 3 address; echo ON=$(settings get global bluetooth_on 2>/dev/null)";
+/** { addr, on } · addr "" = the device does not tell it (hidden, or the stand-in 02:00:00:00:00:00) */
+export function readNum(out) {
+  const t = String(out || ""), l = (t.match(/\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi) || []).map((x) => x.toUpperCase()).filter((x) => !/^(02|00|FF)(:00|:FF){5}$/.test(x));
+  return { addr: l[0] || "", on: /^ON=[1-9]/m.test(t) };
+}
+export const numOf = async (d) => readNum((await d.sh(numCmd)).out);
 
 /* ---- which part of the hub: from the access points the device hears ---- */
 export function readScan(out) {

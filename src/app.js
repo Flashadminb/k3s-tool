@@ -5334,6 +5334,7 @@ function wifiAllDraw() {
     el("td", { text: x.seen ? fmtTime(x.seen) : "-" }),
     el("td", {}, x.r && x.r.apBssid ? el("div", { class: "wfwh" }, el("span", { text: wfWhere(x.r) }), el("button", { class: "wfpin", text: "📍", title: "ดูบนแผนที่ Tracker", onclick: () => wifiLocate([x.r.serial]) })) : el("span", { class: "sub", text: "ยังไม่รู้ตำแหน่ง" })),
     el("td", {}, x.net && x.net.state === "device" ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.net.serial) }) : null, wfGone(x) && x.r && !wifi.ask.has(x.r.serial) && wifi.direct && wifi.addrs.has(x.r.serial) ? el("button", { class: "wftry", text: "🔄 ลองต่อเลย", onclick: (e) => { e.stopPropagation(); wifiTry(x.r.serial); } }) : null, x.r && !(x.net && x.net.state === "device") ? monBtn(x.r.serial) : null,
+      wfGone(x) && x.r && find.mayCall(x.r.serial) ? el("button", { class: "wfcall", text: "📞 เรียกเบอร์", title: "เครื่องหลุดหรือเปิดใหม่ ใช้มือถือ Android เดินเรียกเบอร์บลูทูธ (ทดลอง)", onclick: (e) => { e.stopPropagation(); find.openCall(x.r.serial, x.r.apBssid ? { t: wfWhere(x.r).split(" · ")[0], n: "เห็นล่าสุด " + fmtTime(x.r.apAt), go: wfWhere(x.r).split(" · ")[0], at: x.r.apAt || 0, dots: [] } : null, x.name); } }) : null,
       x.r && (auth.me.role === "admin" || auth.me.role === "local") ? wfGone(x) && wifi.addrs.has(x.r.serial) ? el("button", { class: "wfout", text: "✕ เอาออก", title: "เลิกต่อและเลิกเตือนเครื่องนี้ ประวัติไม่ถูกลบ", onclick: (e) => { e.stopPropagation(); wifiRemove(x.r.serial); } })
         : wifiOut(x.r) && x.r.wifiWas ? el("button", { class: "wfout", text: "↩ เอากลับ", onclick: (e) => { e.stopPropagation(); wifiPutBack(x.r); } }) : null : null))) :
     [el("tr", {}, el("td", { colspan: "7", class: "wnote", text: all2.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน" }))]));
@@ -6749,7 +6750,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   authorMark();
   initLive({ el, auth, st, log, q, download, signal: signalDevice, screen: readScreen, say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))),
     restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
-  find.initFind({ el, auth, st, log, confirmBox, trkAp, mapLoad: trkMapLoad, wifiAp: adb.wifiAp, dev: (s) => devices.get(s), changed: () => { if (wifi.pop) wifiDraw(true); },
+  find.initFind({ el, auth, st, log, confirmBox, trkAp, mapLoad: trkMapLoad, wifiAp: adb.wifiAp, dev: (s) => devices.get(s), devs: () => [...devices.values()], changed: () => { if (wifi.pop) wifiDraw(true); if (wifi.view === "all") wifiAllDraw(); },
     say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))) });
   initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));

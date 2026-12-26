@@ -4,6 +4,8 @@
   <uses-permission android:name="android.permission.VIBRATE"/>
   <!-- Android 12 and newer: listen to Bluetooth, never used to work out where the phone is -->
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s"/>
+  <!-- calls the lost device by its own Bluetooth number to see whether it answers; nothing is paired -->
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
   <!-- Android 11 and older ask for the location permission before any Bluetooth signal may be heard -->
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>

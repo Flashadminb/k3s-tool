@@ -74,6 +74,9 @@ function setup(){
   if(S.over)return ending();if(!S.s)return sheet("net"+S.net,el("h1",{text:S.net>1?"ต่ออินเทอร์เน็ตไม่ได้":"กำลังโหลด ..."}),el("p",{text:S.net>1?"กำลังลองใหม่ให้เอง":""}));
   if(S.started)return sheet("");
   const h=el("h1",{text:"ตามหา "+who()});
+  // a device that sends nothing can only be called by its number: that takes an Android phone and an app that knows how
+  if(S.s.st==="call"&&IOS)return sheet("nocall",h,el("p",{text:"เครื่องนี้ไม่ได้ส่งคลื่นแล้ว ต้องหาแบบเรียกเบอร์ ซึ่งใช้ได้เฉพาะมือถือ Android"}),el("p",{text:"ส่งลิงก์นี้ไปที่มือถือ Android"}),link(),copyBtn());
+  if(S.s.st==="call"&&NATIVE&&!NATIVE.call)return sheet("oldapp",h,el("p",{text:"แอปในมือถือเป็นรุ่นเก่า ยังเรียกเบอร์ไม่ได้"}),el("p",{text:"เปิดลิงก์นี้ใน Chrome แล้วกดโหลดแอปใหม่ ลงทับได้เลย"}),link(),copyBtn());
   const can=canWatch();if(NATIVE||can)return sheet("go",h,el("p",{text:"เดินไปแถวที่บอก แล้วดูคลื่นในจอ ยิ่งใกล้ยิ่งชัด และเสียงติ๊ดถี่ขึ้น"}),el("button",{class:"big",id:"go",text:"▶ เริ่มเดินหา",onclick:start}),el("p",{class:"mu",text:"ถ้ามือถือถามสิทธิ์บลูทูธ กดอนุญาต"+(IOS?" · ถ้าไม่ขึ้นอะไร ให้เปิดสวิตช์ Enable BLE Advertisements ในตั้งค่าของ Bluefy":"")}));
   // Bluefy 3.9.3 has no way to hear everything around: the device is chosen from its list once, then that one is listened to
   if(IOS&&BT)return sheet("pick",h,el("p",{text:"เปิดใน Bluefy ถูกแล้ว"}),el("ol",{},
@@ -92,7 +95,9 @@ function setup(){
 
 /* ---- the signal ---- */
 const heard=(rssi)=>{if(!(rssi<0&&rssi>-127))return;const t=performance.now();sam.push([t,rssi]);while(sam.length&&t-sam[0][0]>12000)sam.shift()};
-window.__find={adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
+/* called by its number: the device answers or not, there is no strength. Only when it is not known to be sending */
+const C={on:0,n:0,at:-1e9,err:0};
+window.__find={called:(r)=>{if(!C.on)return;if(r<0){C.err=1;return}C.err=0;C.n++;if(r>0){C.at=performance.now();if(W.snd)beep(1200)}},adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
 const uid=(u)=>{u=String(u).toLowerCase();return /^[0-9a-f]{32}$/.test(u)?u.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5"):u};
 function onAdv(e){const l=e.uuids||(e.device&&e.device.uuids)||[];if(e.device&&e.device.id&&S.others.size<200)S.others.add(e.device.id);if(S.s&&l.some((u)=>uid(u)===S.s.uuid))heard(e.rssi)}
 /* An iPhone tells the strength of a device once and then keeps silent until it is asked anew. So the listening is ended and
@@ -158,6 +163,8 @@ function drawWave(now,L,rgb){
 function drawHist(){const [g,w,h]=fit($("hist")),n=60,bw=w/n;let best=-1,bv=0;W.log.forEach((v,i)=>{if(v>=bv){bv=v;best=i}});
   for(let i=0;i<n;i++){const j=W.log.length-n+i,v=W.log[j];if(v===undefined)continue;const y=Math.max(3,v*(h-4));g.fillStyle=j===best&&bv?"#fff":`rgb(${heat(v).join()})`;g.fillRect(i*bw+1,h-y,bw-2,y)}
   const ago=Math.round((W.log.length-1-best)/2);$("peak").textContent=bv<.06?"30 วินาทีล่าสุด":ago<2?"ตอนนี้แรงสุดในรอบ 30 วินาที":`แรงสุดเมื่อ ${ago} วินาทีก่อน (แท่งขาว)`}
+const answered=(now)=>now-C.at<25000;
+function calling(){const s=S.s||{},want=NATIVE&&NATIVE.call&&S.started&&s.addr&&!W.has&&s.st!=="start"&&(s.st!=="send"||!s.link||!s.pc)?1:0;if(want===C.on)return;C.on=want;if(want){C.n=0;C.at=-1e9;C.err=0;NATIVE.call(s.addr)}else NATIVE.hang()}
 const avg=(l)=>l.reduce((a,b)=>a+b,0)/(l.length||1);
 const ERR={off:["บลูทูธ\nปิดอยู่","เปิดบลูทูธมือถือก่อน"],perm:["ยังไม่ได้\nอนุญาต","อนุญาตบลูทูธให้แอปก่อน"],loc:["ตำแหน่ง\nปิดอยู่","เปิดตำแหน่ง (Location) ของมือถือก่อน"],none:["มือถือนี้\nใช้ไม่ได้","ไม่มีบลูทูธแบบที่ต้องใช้"]};
 /** what the screen says now: [state, word, line under it, hint, hint colour] */
@@ -165,6 +172,9 @@ function read(now){
   const s=S.s||{},go=s.area?s.area.go||s.area.t:"",L=W.L,n=W.log.length;
   if(S.err&&!W.has){const e=ERR[S.err]||["ฟังไม่ได้",S.err];return ["err",e[0],"มือถือยังไม่ได้ฟัง",e[1],"#ffd24a"]}
   if(W.has){const up=n>7?avg(W.log.slice(-3))-avg(W.log.slice(-7,-3)):0;return ["has",WORD.find((x)=>L<x[0])[1],`แรง ${Math.max(1,Math.round(L*10))} จาก 10`,...(L>.85?["มองหาแถวนี้ได้เลย","#b6ff3b"]:up>.05?["▲ ใกล้ขึ้น เดินต่อ","#b6ff3b"]:up<-.05?["▼ ไกลออก หันกลับ","#ff7a6b"]:["เท่าเดิม ลองเดินดู","#9db4d0"])]}
+  if(C.on&&answered(now))return ["call","อยู่\nแถวนี้","ตอบเมื่อ "+Math.round((now-C.at)/1000)+" วิก่อน","ไม่มีคลื่นบอกระยะ มองหารอบตัว","#b6ff3b"];
+  if(C.on&&C.err&&s.st!=="send")return ["err","ยังไม่ได้\nอนุญาต","มือถือยังเรียกไม่ได้","อนุญาตอุปกรณ์ใกล้เคียงให้แอปก่อน","#ffd24a"];
+  if(C.on&&s.st!=="send")return ["none","กำลังเรียก\nเครื่อง",C.n?`${C.n} ครั้ง ยังไม่ตอบ`:"รอเครื่องตอบ",go?`เดินไปแถว ${go} หยุดยืนสักพัก`:"เดินช้า ๆ หยุดเป็นช่วง","#ffd24a"];
   if(s.st==="start")return ["wait","รอสักครู่","กำลังสั่งเครื่องให้ส่งสัญญาณ",go?`เดินไปแถว ${go} ก่อน`:"รอเครื่องตอบ","#ffd24a"];
   if(s.st!=="send")return ["dead","เครื่องไม่ได้\nส่งสัญญาณ","เดินหาด้วยคลื่นไม่ได้",go?`ไปดูแถว ${go}`:"ไปดูจุดล่าสุด","#ffd24a"];
   if(W.had&&now-W.had<20000)return ["none","ยังไม่อยู่\nในบริเวณ","จับสัญญาณไม่ได้","สัญญาณหาย เดินกลับทางเดิม","#ff7a6b"];
@@ -176,9 +186,9 @@ function frame(now){
   if(S.over)return;const dt=Math.min(60,now-(W.last||now));W.last=now;
   const l=level(now),lastAt=sam.length?sam[sam.length-1][0]:-1e9;W.has=now-lastAt<QUIET?1:0;if(W.has)W.had=lastAt;if(l!==null)W.aim=l;else if(!W.has)W.aim=0;
   W.L+=(W.aim-W.L)*Math.min(1,dt/350);W.v+=((W.has?1:0)-W.v)*Math.min(1,dt/260);
-  const L=W.L,rgb=W.has?heat(L):GREY,css=`rgb(${rgb.join()})`;if(!still)W.run+=dt*mix(.022,.15,L);
+  const L=W.L,rgb=W.has?heat(L):C.on&&answered(now)?[182,255,59]:GREY,css=`rgb(${rgb.join()})`;if(!still)W.run+=dt*mix(.022,.15,L);
   drawWave(now,L,rgb);
-  if(now>logAt){logAt=now+500;W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist();
+  if(now>logAt){logAt=now+500;calling();W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist();
     const v=read(now);$("core").classList.toggle("none",v[0]!=="has");put("word",v[1]);put("lvl",v[2]);put("trend",v[3]);$("trend").style.color=v[4];
     const k=sam.filter((x)=>now-x[0]<1000).length;put("raw",W.has?`${Math.round(W.db)} dBm · ${k}/วิ`:S.others.size?`ได้ยินบลูทูธอื่น ${S.others.size} ตัว`:"")}
   const gone=S.how!=="device"||W.has;if($("lost").hidden!==gone)$("lost").hidden=gone;
@@ -197,8 +207,8 @@ $("snd").onclick=()=>sound(!W.snd);
 let ringTill=0;
 function draw(){
   const s=S.s;if(!s)return;put("name","ตามหา "+who());document.title="ตามหา "+who();
-  const live=s.st==="send",t=!s.pc?live?"● ส่งสัญญาณอยู่ · คอมไม่ตอบ":"● คอมไม่ตอบ":s.st==="start"?"● กำลังสั่งเครื่อง ...":live?s.link?"● เครื่องส่งสัญญาณอยู่":"● หลุด Wi-Fi แต่สั่งส่งไว้แล้ว":"● เครื่องไม่ได้ส่งสัญญาณ";
-  put("send",t);$("send").style.color=live&&s.link&&s.pc?"":s.st==="start"||live?"#ffd24a":"#ff7a6b";
+  const live=s.st==="send",t=!s.pc?live?"● ส่งสัญญาณอยู่ · คอมไม่ตอบ":"● คอมไม่ตอบ":s.st==="call"?"● เรียกเบอร์ · ไม่มีคลื่น":s.st==="start"?"● กำลังสั่งเครื่อง ...":live?s.link?"● เครื่องส่งสัญญาณอยู่":"● หลุด Wi-Fi แต่สั่งส่งไว้แล้ว":"● เครื่องไม่ได้ส่งสัญญาณ";
+  put("send",t);$("send").style.color=live&&s.link&&s.pc?"":s.st==="start"||s.st==="call"||live?"#ffd24a":"#ff7a6b";
   const a=s.area,old=!s.link||!s.pc;put("near",old?"เห็นล่าสุดที่":"เครื่องอยู่บริเวณ");put("at",a?a.t:s.st==="start"?"กำลังวัด ...":"ไม่รู้บริเวณ");
   put("note",s.st==="fail"&&s.why?s.why:a?a.n:"");
   const d=a&&a.dots||[],m=$("mini"),on=d.filter((x)=>x[3]);m.toggleAttribute("hidden",!on.length);
@@ -211,7 +221,7 @@ setInterval(ringBtn,500);
 let polling=false;
 async function poll(){
   if(polling||S.over)return;polling=true;
-  try{const r=await post("s",S.started?{lv:W.has?Math.max(1,Math.round(W.L*10)):-1}:{});
+  try{const r=await post("s",S.started?{lv:W.has?Math.max(1,Math.round(W.L*10)):C.on&&answered(performance.now())?0:-1}:{});
     if(r.status===404||(r.status===200&&!r.j.open)){if(r.j.name)S.s={...(S.s||{}),name:r.j.name};S.over=r.j.found?"found":"over";stopAll()}
     else if(r.status===200){S.net=0;S.s=r.j;draw()}else throw 0}
   catch(e){S.net++}

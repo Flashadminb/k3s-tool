@@ -3,14 +3,17 @@ package th.flashbpl.idatafind;
 import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.net.Uri;
@@ -91,12 +94,17 @@ public class MainActivity extends Activity {
       final UUID u; try { u = UUID.fromString(uuid); } catch (Exception e) { return; }
       ui.post(() -> { quit(); want = u; asked = false; listen(); });
     }
+    @JavascriptInterface public void call(String addr) {
+      if (addr == null || !BluetoothAdapter.checkBluetoothAddress(addr)) return;
+      ui.post(() -> { hang(); number = addr; askedCall = false; dial(); });
+    }
+    @JavascriptInterface public void hang() { ui.post(MainActivity.this::hang); }
     @JavascriptInterface public void stop() { ui.post(MainActivity.this::quit); }
   }
   void js(String code) { web.evaluateJavascript("window.__find&&__find." + code, null); }
   void tell(String s) { if (!s.equals(told)) { told = s; js("state('" + s + "')"); } }
 
-  String[] perms() { return Build.VERSION.SDK_INT >= 31 ? new String[] { Manifest.permission.BLUETOOTH_SCAN } : new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }; }
+  String[] perms() { return Build.VERSION.SDK_INT >= 31 ? new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT } : new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }; }
   boolean allowed() { return checkSelfPermission(perms()[0]) == PackageManager.PERMISSION_GRANTED; }
   boolean locationOn() {
     if (Build.VERSION.SDK_INT >= 31) return true;
@@ -134,10 +142,60 @@ public class MainActivity extends Activity {
     if (scanner != null) try { scanner.stopScan(hear); } catch (Exception e) { /* Bluetooth is off already */ }
     scanner = null;
   }
-  void quit() { want = null; told = ""; ui.removeCallbacks(look); halt(); }
 
-  @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) { listen(); }
-  @Override protected void onResume() { super.onResume(); front = true; web.onResume(); listen(); }
-  @Override protected void onPause() { front = false; halt(); ui.removeCallbacks(look); web.onPause(); super.onPause(); }
+  /* ---- calling a device by its number. The phone asks it which services it has, the way a car looks for its phone: that
+     needs no pairing and shows nothing on the device. A link that comes up is the answer; there is no strength to be had ---- */
+  static final long RING = 14000, REST = 2500;
+  String number;                                 // whom to call, null = nobody
+  boolean linked, ringing, askedCall, listening;
+  final Runnable dialAgain = this::dial, noAnswer = () -> done(false);
+  void dial() {
+    ui.removeCallbacks(dialAgain);
+    if (number == null || !front || ringing) return;
+    BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+    BluetoothAdapter a = bm == null ? null : bm.getAdapter();
+    if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+      js("called(-1)");
+      if (!askedCall) { askedCall = true; requestPermissions(perms(), 1); }
+    } else if (a != null && a.isEnabled()) try {
+      if (!listening) {
+        IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED); f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED); f.addAction(BluetoothDevice.ACTION_UUID);
+        // only the system can send these three; they come from its Bluetooth part, which a closed receiver would not hear
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(line, f, Context.RECEIVER_EXPORTED); else registerReceiver(line, f);
+        listening = true;
+      }
+      if (a.getRemoteDevice(number).fetchUuidsWithSdp()) { ringing = true; ui.postDelayed(noAnswer, RING); if (linked) done(true); return; }
+    } catch (SecurityException e) { js("called(-1)"); }
+    ui.postDelayed(dialAgain, REST);
+  }
+  /** one call is over: told to the page, and the next one follows after a pause */
+  void done(boolean yes) {
+    if (!ringing) return;
+    ringing = false; ui.removeCallbacks(noAnswer);
+    js(yes ? "called(1)" : "called(0)");
+    ui.removeCallbacks(dialAgain); ui.postDelayed(dialAgain, yes ? REST * 2 : REST);
+  }
+  final BroadcastReceiver line = new BroadcastReceiver() {
+    @Override public void onReceive(Context c, Intent i) {
+      BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+      if (d == null || number == null || !number.equalsIgnoreCase(d.getAddress())) return;
+      String s = i.getAction();
+      if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(s)) { linked = true; done(true); }
+      else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(s)) linked = false;
+      // the phone may give an old list when nobody answered: only the link itself counts as an answer
+      else if (BluetoothDevice.ACTION_UUID.equals(s)) done(linked);
+    }
+  };
+  void hush() {
+    ringing = false; linked = false; ui.removeCallbacks(dialAgain); ui.removeCallbacks(noAnswer);
+    if (listening) { listening = false; try { unregisterReceiver(line); } catch (Exception e) { /* gone already */ } }
+  }
+  void hang() { number = null; hush(); }
+
+  void quit() { hang(); want = null; told = ""; ui.removeCallbacks(look); halt(); }
+
+  @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) { listen(); dial(); }
+  @Override protected void onResume() { super.onResume(); front = true; web.onResume(); listen(); dial(); }
+  @Override protected void onPause() { front = false; halt(); hush(); ui.removeCallbacks(look); web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { quit(); web.destroy(); super.onDestroy(); }
 }

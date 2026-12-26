@@ -5,10 +5,12 @@
 import qrcode from "qrcode-generator";
 import DEX from "./beacon.dex";
 import * as plan from "./applan.js";
-import { startBeacon, lookBeacon, ringBeacon, stopBeacon, readArea } from "./beacon.js";
+import { startBeacon, lookBeacon, ringBeacon, stopBeacon, readArea, numOf } from "./beacon.js";
 let X = null; const runs = new Map(), $ = (id) => document.getElementById(id);      // serial -> run
 const BEAT = 3000, AREA = 45000, GIVE_UP = 45000;
 let shown = "";
+const nums = new Map();          // serial -> { bt, at }: whose Bluetooth number the server has
+export const mayCall = (serial) => mayFind() && nums.has(serial);
 export const mayFind = () => X.auth.me.role === "admin";
 export const finding = (serial) => { const r = runs.get(serial); return !!r && !r.over; };
 
@@ -22,8 +24,8 @@ const CSS = `#findCard{position:fixed;inset:0;z-index:70;display:flex;align-item
 body.find-on #dlg,body.find-on #vfy,body.find-on #busy{z-index:80}
 @media(max-width:760px){.fdw{grid-template-columns:minmax(0,1fr);padding:16px 14px}}`;
 
-const nameOf = (s) => X.st.nameOf(s) || (X.dev(s) && X.dev(s).info.model) || "เครื่อง";
-const keep = () => X.st.save("finds", [...runs.values()].filter((r) => !r.over).map(({ serial, id, token, uuid, end }) => ({ serial, id, token, uuid, end })));
+const nameOf = (s) => X.st.nameOf(s) || (runs.get(s) || {}).name || (X.dev(s) && X.dev(s).info.model) || "เครื่อง";
+const keep = () => X.st.save("finds", [...runs.values()].filter((r) => !r.over).map(({ serial, name, id, token, uuid, end, st }) => ({ serial, name, id, token, uuid, end, call: st === "call" })));
 export const linkOf = (r) => location.origin + "/f/" + r.token;
 function qr(text) {
   const c = qrcode(0, "M"); c.addData(text); c.make();
@@ -59,11 +61,12 @@ function draw() {
   if (r.over) say("fdSend", r.over === "found" ? "ok" : "", r.over === "found" ? "✓ เจอแล้ว" : r.over === "time" ? "ครบ 1 ชั่วโมงแล้ว" : "เลิกหาแล้ว", r.left ? "สั่งหยุดไม่ถึงเครื่อง เครื่องจะหยุดส่งเองเมื่อครบเวลา" : "เครื่องหยุดส่งสัญญาณแล้ว");
   else if (r.st === "start") say("fdSend", "wait", here ? "กำลังสั่งเครื่อง ..." : "เครื่องหลุด รอเครื่องกลับมา", "เปิดบลูทูธแล้วเริ่มส่ง ราว 5-10 วินาที");
   else if (live) say("fdSend", here ? "ok" : "wait", here ? "● กำลังส่งอยู่" : "● หลุด Wi-Fi แต่สั่งส่งไว้แล้ว", `ถึง ${new Date(r.end).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} น.`);
+  else if (r.st === "call") say("fdSend", "wait", "📞 หาแบบเรียกเบอร์", (nums.get(r.serial) || {}).bt === 0 ? "ตอนอ่านล่าสุดบลูทูธของเครื่องปิดอยู่ อาจไม่ตอบ" : "ใช้มือถือ Android กับแอปรุ่นใหม่ · บอกแค่ว่าอยู่แถวนั้นไหม · ถ้าเครื่องกลับมาต่อ Wi-Fi จะสั่งส่งคลื่นให้เอง");
   else say("fdSend", "bad", "ส่งสัญญาณไม่ได้", r.why || "ไม่รู้สาเหตุ");
   $("fdSend").title = r.raw || "";
   const a = r.area; $("fdArea").firstChild.textContent = a && (!here || Date.now() - a.at > 3 * AREA) ? "เห็นล่าสุดที่" : "เครื่องอยู่บริเวณ";
   say("fdArea", "at", a ? a.t : r.noArea ? "ไม่รู้บริเวณ" : "กำลังวัด ...", a ? a.n : r.noArea ? "ไม่เจอ AP ที่อยู่ในตารางของฮับ" : "");
-  const l = r.look; say("fdLook", l && l.lv > 0 ? "ok" : l ? "wait" : "", !l ? "ยังไม่มีมือถือเปิดอยู่" : l.lv > 0 ? `จับสัญญาณได้ แรง ${l.lv} จาก 10` : "เปิดแล้ว ยังจับสัญญาณไม่ได้", "");
+  const l = r.look; say("fdLook", l && l.lv >= 0 ? "ok" : l ? "wait" : "", !l ? "ยังไม่มีมือถือเปิดอยู่" : l.lv > 0 ? `จับสัญญาณได้ แรง ${l.lv} จาก 10` : l.lv === 0 ? "📞 เครื่องตอบ อยู่แถวมือถือ" : "เปิดแล้ว ยังจับสัญญาณไม่ได้", "");
   $("fdRing").textContent = r.ring ? "⏹ หยุดร้อง" : "🔊 ให้เครื่องร้อง"; $("fdRing").disabled = !!r.over || !here || r.st === "start";
   $("fdFound").disabled = $("fdStop").disabled = !!r.over; $("fdAgain").disabled = !here || (!r.over && r.st === "start");
   const key = r.over ? "" : r.token; if (r.qrFor !== key || !$("fdQr").firstChild || $("fdQr").dataset.k !== key) { r.qrFor = key; $("fdQr").dataset.k = key; $("fdQr").replaceChildren(key ? qr(linkOf(r)) : X.el("div", { class: "off", text: "การค้นหานี้จบแล้ว" })); }
@@ -78,7 +81,31 @@ export async function openFind(d) {
   if (finding(d.serial)) return show(d.serial);
   return begin(d);
 }
-async function begin(d, again) {
+/** a device that is not connected any more: nothing can be ordered, but a phone can call its Bluetooth number */
+export async function openCall(serial, last, name) {
+  if (!mayFind()) return;
+  if (finding(serial)) return show(serial);
+  const old = runs.get(serial); if (old && old.busy) return;
+  try {
+    const j = await X.auth.apiPost("/api/find/start", { serial, name: X.st.nameOf(serial) || name || nameOf(serial), call: true });
+    const r = { serial, name: name || "", id: j.id, token: j.token, uuid: j.uuid, end: j.end, st: "call", why: "", area: last || null, look: null, ring: false, over: "", raw: "", since: Date.now() };
+    runs.set(serial, r); keep(); show(serial); X.changed(); X.log(`${nameOf(serial)}: หาแบบเรียกเบอร์บลูทูธ`); beat(r);
+  } catch (e) { X.say("เรียกเบอร์ไม่ได้: " + (e.message || e), true); }
+}
+const DAY = 86400e3;
+/** reads the Bluetooth number of the connected devices, one at a time and once a day each; sent only when it is new */
+async function learn() {
+  for (const d of X.devs()) {
+    const told = X.st.load("btNum", {}), o = told[d.serial]; if (d.closed || d.resting || (o && Date.now() - o.at < DAY && nums.has(d.serial) === !!o.k)) continue;
+    try {
+      const n = await numOf(d), k = n.addr ? n.addr + (n.on ? "+" : "-") : "";
+      if (k && (!o || o.k !== k || !nums.has(d.serial))) { await X.auth.apiPost("/api/find/num", { serial: d.serial, addr: n.addr, on: n.on }); nums.set(d.serial, { bt: n.on ? 1 : 0, at: Date.now() }); }
+      X.st.save("btNum", { ...X.st.load("btNum", {}), [d.serial]: { k, at: Date.now() } });
+    } catch (e) { /* asked again at the next round */ }
+    return;
+  }
+}
+async function begin(d, again, quiet) {
   const serial = d.serial, old = runs.get(serial); if (old && old.busy) return;
   // sending again: the phones that are out looking keep their page, so the search and its code stay the same
   const keepIt = again && old && !old.over && old.end - Date.now() > 60000;
@@ -86,7 +113,7 @@ async function begin(d, again) {
   Object.assign(r, { st: "start", why: "", busy: true, since: Date.now(), ring: false });
   try {
     if (!keepIt) { const j = await X.auth.apiPost("/api/find/start", { serial, name: nameOf(serial) }); Object.assign(r, { id: j.id, token: j.token, uuid: j.uuid, end: j.end }); runs.set(serial, r); keep(); }
-    show(serial);
+    if (!quiet) show(serial);
     await startBeacon(d, DEX, r.uuid, Math.max(60, Math.round((r.end - Date.now()) / 1000)));
     X.log(`${nameOf(serial)}: สั่งให้ส่งสัญญาณบลูทูธแล้ว`);
   } catch (e) {
@@ -106,10 +133,13 @@ async function beat(r) {
   if (r.beating) return; r.beating = true;
   const d = X.dev(r.serial), here = !!d && !d.closed;
   if (Date.now() > r.end) { r.beating = false; return finish(r, "time"); }
+  // called by its number until now and back on Wi-Fi: it can be told to send again
+  if (here && r.st === "call" && !r.busy && r.end - Date.now() > 60000) { r.beating = false; return begin(d, true, true); }
   try {
     if (here && !r.busy) {
       const s = await lookBeacon(d, r.uuid); r.raw = s.raw;
       if (s.st === "start" && Date.now() - r.since > GIVE_UP) Object.assign(s, { st: "fail", why: "เครื่องไม่ตอบว่าเริ่มส่งแล้ว ลองสั่งใหม่" });
+      if (s.reboot && !r.busy && !r.over && r.end - Date.now() > 60000) { r.beating = false; X.log(`${nameOf(r.serial)}: เครื่องเปิดใหม่ สั่งส่งสัญญาณให้อีกครั้ง`); return begin(d, true, true); }
       if (s.st === "stop" && r.st !== "fail") Object.assign(s, { st: "fail", why: "ตัวส่งสัญญาณในเครื่องหยุดไป (เครื่องอาจเปิดใหม่) กดสั่งส่งใหม่" });
       if (!r.busy && !r.over && !(s.st === "stop" && r.st === "fail")) { if (s.st !== r.st) X.log(`${nameOf(r.serial)}: ${s.st === "send" ? "ส่งสัญญาณบลูทูธอยู่" : s.st === "fail" ? "ส่งสัญญาณไม่ได้: " + s.why : "กำลังเริ่มส่งสัญญาณ"} (${s.raw})`); r.st = s.st; r.why = s.why; r.rang = s.ring; }
       if (!r.areaAt || Date.now() - r.areaAt > AREA) area(r);
@@ -153,7 +183,8 @@ async function finish(r, why) {
 }
 /** deps from app.js. Searches that were running when the page was closed go on */
 export function initFind(deps) { X = deps; }
-export function resumeFinds() {
+export async function resumeFinds() {
   if (!mayFind()) return;
-  for (const s of X.st.load("finds", [])) if (s && s.end > Date.now() && !runs.has(s.serial)) { const r = { ...s, st: "start", why: "", area: null, look: null, ring: false, over: "", raw: "", since: Date.now() }; runs.set(s.serial, r); beat(r); }
+  X.auth.apiGet("/api/find/num").then((j) => { for (const n of j.list || []) nums.set(n.serial, n); }).catch(() => {}).finally(() => { setInterval(learn, 8000); });
+  for (const s of X.st.load("finds", [])) if (s && s.end > Date.now() && !runs.has(s.serial)) { const r = { ...s, st: s.call ? "call" : "start", why: "", area: null, look: null, ring: false, over: "", raw: "", since: Date.now() }; runs.set(s.serial, r); beat(r); }
 }

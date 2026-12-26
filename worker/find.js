@@ -1,18 +1,20 @@
 /*
  * Find mode, walking with a phone (docs/ideas/find-mode.md): one row per search. The computer that started it has the
  * lost device send a Bluetooth signal carrying `uuid`; phones open /f/<token> (from a QR code, no login) and listen for it.
- * A phone sees only: the device's name, the area it is in, the signal code and whether it is still sending. Nothing else
+ * A phone sees only: the device's name, the area it is in, the signal code, its Bluetooth number and whether it is still sending. Nothing else
  * of the site is reachable with the token. A search ends by itself (END_MS) or when somebody presses "found".
  * Only the SHA-256 of the token is kept.
  */
 import WALK from "./find.html";
 export const FIND_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS finds(id TEXT PRIMARY KEY, tok TEXT NOT NULL UNIQUE, uuid TEXT NOT NULL, serial TEXT, name TEXT, area TEXT, st TEXT, why TEXT, link INTEGER, at INTEGER, end_at INTEGER, beat_at INTEGER, ring_until INTEGER, look_at INTEGER, look_lv INTEGER, found_at INTEGER, by_id TEXT, who TEXT)`,
-  `CREATE INDEX IF NOT EXISTS finds_end ON finds(end_at)`
+  `CREATE INDEX IF NOT EXISTS finds_end ON finds(end_at)`,
+  // Bluetooth numbers, read while the devices are connected: with one a phone can call a device that sends no signal any more
+  `CREATE TABLE IF NOT EXISTS find_num(serial TEXT PRIMARY KEY, addr TEXT NOT NULL, bt INTEGER, at INTEGER)`
 ];
 export const END_MS = 60 * 60e3;         // the device's own limit is the same (src/beacon.js)
 const KEEP = 30 * 86400e3, RING_MS = 30e3, ALIVE = 90e3, LOOK = 20e3, MAX = 20;
-const TOK = /^[\w-]{22}$/, ST = new Set(["start", "send", "fail", "stop"]);
+const TOK = /^[\w-]{22}$/, ADDR = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/, ST = new Set(["start", "send", "fail", "stop", "call"]);
 const now = () => Date.now(), num = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : a);
 
 /** the area as the computer worked it out: words for the card and the dots of the small map */
@@ -27,16 +29,24 @@ const parse = (t) => { try { return JSON.parse(t); } catch (e) { return null; } 
 export async function findApi(env, p, m, body, s, owner, T) {
   const { one, many, exec, json, bad, clip, limited, randToken, sha, display, logEv, req } = T, t = now();
   if (!owner) return bad("เปิดให้เจ้าของลองก่อน", 403);
+  if (p === "/api/find/num" && m === "GET") return json({ list: await many(env, "SELECT serial, bt, at FROM find_num") });
+  if (p === "/api/find/num" && m === "POST") {
+    const serial = clip(body.serial, 64), addr = String(body.addr || "").toUpperCase();
+    if (!serial || !ADDR.test(addr)) return bad("เบอร์บลูทูธไม่ถูกต้อง");
+    await exec(env, "INSERT INTO find_num(serial,addr,bt,at) VALUES(?,?,?,?) ON CONFLICT(serial) DO UPDATE SET addr=excluded.addr, bt=excluded.bt, at=excluded.at", serial, addr, body.on ? 1 : 0, t);
+    return json({ ok: true });
+  }
   if (p === "/api/find/start" && m === "POST") {
-    const serial = clip(body.serial, 64);
+    const serial = clip(body.serial, 64), call = !!body.call;
     if (!serial) return bad("ไม่รู้ว่าเครื่องไหน");
+    if (call && !(await one(env, "SELECT addr FROM find_num WHERE serial=?", serial))) return bad("ยังไม่มีเบอร์บลูทูธของเครื่องนี้ ต้องเคยต่อ Wi-Fi กับเว็บนี้ก่อน", 409);
     if (await limited(env, "find:" + s.user_id, 60, 3600)) return bad("เปิดการค้นหาบ่อยเกินไป รอสักครู่", 429);
     if ((await one(env, "SELECT COUNT(*) AS n FROM finds WHERE end_at>? AND found_at IS NULL AND st<>'stop' AND serial<>?", t, serial)).n >= MAX) return bad(`ตามหาพร้อมกันได้ ${MAX} เครื่อง ปิดบางเครื่องก่อน`, 409);
     const id = randToken(12), token = randToken(16), uuid = crypto.randomUUID();
     await env.DB.batch([
       env.DB.prepare("DELETE FROM finds WHERE at<?").bind(t - KEEP),
       env.DB.prepare("UPDATE finds SET st='stop' WHERE serial=? AND st<>'stop' AND found_at IS NULL").bind(serial),      // one search per device: the newest
-      env.DB.prepare("INSERT INTO finds(id,tok,uuid,serial,name,st,link,at,end_at,beat_at,by_id,who) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(id, await sha(token), uuid, serial, clip(body.name) || "เครื่อง", "start", 1, t, t + END_MS, t, s.user_id, display(s))
+      env.DB.prepare("INSERT INTO finds(id,tok,uuid,serial,name,st,link,at,end_at,beat_at,by_id,who) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(id, await sha(token), uuid, serial, clip(body.name) || "เครื่อง", call ? "call" : "start", call ? 0 : 1, t, t + END_MS, t, s.user_id, display(s))
     ]);
     await logEv(env, req, { user: s, type: "find_start", detail: `${clip(body.name)} ${serial}` });
     return json({ id, token, uuid, end: t + END_MS });
@@ -80,7 +90,7 @@ export async function findPublic(env, url, m, body, T, ip) {
   }
   if (!act && m === "GET") return html(WALK);          // the same page whatever the token: it asks for the state itself
   if (await over(env, "findmiss:" + ip, 60)) return bad("ลองหลายครั้งเกินไป รอสักครู่", 429);
-  const r = TOK.test(tok) ? await one(env, "SELECT * FROM finds WHERE tok=?", await sha(tok)) : null;
+  const r = TOK.test(tok) ? await one(env, "SELECT f.*, n.addr FROM finds f LEFT JOIN find_num n ON n.serial=f.serial WHERE tok=?", await sha(tok)) : null;
   if (!r) { await limited(env, "findmiss:" + ip, 60, 600); return bad("ไม่พบการค้นหานี้", 404); }
   if (m !== "POST") return bad("ไม่พบ", 404);
   if (act === "s") {
@@ -88,7 +98,7 @@ export async function findPublic(env, url, m, body, T, ip) {
     const lv = body.lv === undefined ? null : num(body.lv, -1, 10);
     // the computer shows that a phone is listening and how strong it is
     if (lv !== null && (!r.look_at || t - r.look_at > LOOK / 2 || (lv > 0) !== (r.look_lv > 0))) await exec(env, "UPDATE finds SET look_at=?, look_lv=? WHERE id=?", t, lv, r.id);
-    return json({ open: true, name: r.name, uuid: r.uuid, st: r.st, why: r.why || "", link: !!r.link, pc: t - r.beat_at < ALIVE, area: parse(r.area), ring: Math.max(0, (r.ring_until || 0) - t), left: r.end_at - t });
+    return json({ open: true, name: r.name, uuid: r.uuid, addr: r.addr || "", st: r.st, why: r.why || "", link: !!r.link, pc: t - r.beat_at < ALIVE, area: parse(r.area), ring: Math.max(0, (r.ring_until || 0) - t), left: r.end_at - t });
   }
   if (act === "ring") return ringSet(env, T, r, !!body.on);
   if (act === "found") {

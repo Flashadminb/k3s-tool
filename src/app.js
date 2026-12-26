@@ -1966,11 +1966,13 @@ function parseMacs(own, factory, info) {
   const real = [fac, sys].find((m) => !macBad(m) && !macRandom(m)) || "";
   return { real, used: macBad(used) ? "" : used };
 }
-async function readWifiMac(d) {
+async function readWifiMac(d, quick) {      // quick: only what is there at once, not the long Wi-Fi report
   // read only: the interface address, Android's own record of the factory number, and the Wi-Fi it is on now
   const own = (await d.sh("cat /sys/class/net/wlan0/address 2>/dev/null; ip link show wlan0 2>/dev/null | grep -m1 ether")).out;
-  const factory = (await d.sh("dumpsys wifi 2>/dev/null | grep -i -m1 'factory.\\?mac'")).out;
-  const info = (await d.sh("dumpsys wifi 2>/dev/null | grep -m1 mWifiInfo")).out;
+  // before Android 9 no address is made up: the interface has the real one, and looking for "factory" means waiting for the whole report
+  const plain = caps(d).sdk > 0 && caps(d).sdk < 28 && !macBad(macOf(own));
+  const factory = quick || plain ? "" : (await d.sh("dumpsys wifi 2>/dev/null | grep -i -m1 'factory.\\?mac'")).out;
+  const info = quick ? "" : (await d.sh(adb.WIFI_INFO)).out;
   const { real, used } = parseMacs(own, factory, info);
   // the raw text goes in the log, so a model that answers differently can be checked against IT's Wi-Fi system
   log(`Wi-Fi MAC ${label(d)} · จริง: ${real || "อ่านไม่ได้"} · ใช้ต่อ Wi-Fi: ${used || "ยังไม่ได้ต่อ / อ่านไม่ได้"}` +
@@ -2024,6 +2026,8 @@ async function loadApps(d) {
   const user = pkgList((await d.sh("pm list packages -3")).out);
   const sys = pkgList((await d.sh("pm list packages -s")).out);
   const sysAll = pkgList((await d.sh("pm list packages -s -u")).out);
+  // hidden by the lock on Android 6: not in the lists above, but still ours to show and to bring back
+  if (byHide(d)) for (const p of d.info.locked || []) if (!user.includes(p) && !sys.includes(p)) (sysAll.includes(p) ? sys : user).push(p);
   const ver = {};
   (await d.sh(`for p in $(pm list packages -3 | cut -d: -f2); do echo "$p|$(dumpsys package $p | grep -m1 versionName | cut -d= -f2)"; done`)).out
     .split("\n").forEach((l) => { const [p, v] = l.split("|"); if (p) ver[p.trim()] = (v || "").trim(); });
@@ -2049,16 +2053,26 @@ async function loadApps(d) {
 }
 
 /*
- * Apps with a home-screen icon. Android 7+: `cmd package query-activities`. Android 6 has no `cmd`, so the
- * resolver table in `dumpsys package` is read instead (component lines followed by their LAUNCHER category).
+ * Apps with a home-screen icon. Android 7+: `cmd package query-activities`. Android 6 has no `cmd` (nor awk), so the
+ * resolver table is read instead: component lines followed by their categories, which are only printed with -f.
  * If both come back empty, every user app plus Settings and the known Google apps count as having an icon.
  */
+async function resolverApps(d, cat) {
+  const out = (await d.sh(`dumpsys package -f r 2>/dev/null | grep -E 'Resolver Table:| filter |category.${cat}"'`)).out, s = new Set();
+  let act = false, c = "";
+  for (const l of out.split("\n")) {
+    if (/Resolver Table:/.test(l)) { act = /^\s*Activity /.test(l); c = ""; }
+    else if (!act) continue;
+    else if (/ filter /.test(l)) c = (/\s([a-zA-Z][\w.]*)\/[\w.$]+ filter /.exec(l) || [])[1] || "";
+    else if (c) s.add(c);
+  }
+  return s;
+}
 async function homeApps(d) {
   const pk = (txt) => new Set([...txt.matchAll(/([a-zA-Z][\w.]*)\/[\w.$]+/g)].map((m) => m[1]));
   let s = new Set();
   if (hasCap(d, "cmd")) s = pk((await d.sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null")).out);
-  if (!s.size && hasCap(d, "awk")) s = pk((await d.sh("dumpsys package r 2>/dev/null | awk '/^Activity Resolver Table:/{a=1;next} /Resolver Table:/{a=0} a && / filter /{c=$2} a && /category.HOME/ && c {print c; c=\"\"}' | sort -u")).out);
-  return s;
+  return s.size ? s : resolverApps(d, "HOME");
 }
 async function launcherApps(d, user) {
   const pk = (txt) => new Set([...txt.matchAll(/([a-zA-Z][\w.]*)\/[\w.$]+/g)].map((m) => m[1]));
@@ -2066,9 +2080,12 @@ async function launcherApps(d, user) {
     const s = pk((await d.sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null")).out);
     if (s.size) return s;
   }
-  if (hasCap(d, "awk")) {
-    const s = pk((await d.sh("dumpsys package r 2>/dev/null | awk '/^Activity Resolver Table:/{a=1;next} /Resolver Table:/{a=0} a && / filter /{c=$2} a && /category.LAUNCHER/ && c {print c; c=\"\"}' | sort -u")).out);
-    if (s.size) return s;
+  const s = await resolverApps(d, "LAUNCHER");
+  if (s.size) {
+    // now every icon counts, so what can be the home screen must be known too; and what the maker switched off is not ours to lock (and later "bring back")
+    if (!d.info.homes || !d.info.homes.size) d.info.homes = await homeApps(d);
+    for (const p of pkgList((await d.sh("pm list packages -d")).out)) s.delete(p);
+    return s;
   }
   return new Set([...user, SETTINGS_PKG, ...Object.keys(APP_NAMES)]);
 }
@@ -2093,6 +2110,25 @@ const FORCE_KEEP = /captiveportal|flash|scan|barcode|wedge|inputmethod|keyboard|
 // kept by default (Flash Kit may open the camera; calls), can be ticked off
 const DEFAULT_KEEP = /dialer|telecom|\.phone$|camera/i;
 const SETTINGS_PKG = "com.android.settings";
+/*
+ * Android 6 (95W) gives the cable no right to switch an app off ("Permission Denial: attempt to change component state"; the right came with
+ * Android 7), but the right to hide one, which Android 7 took away again. Hidden = gone from the home screen and cannot be opened; the app and
+ * its data stay, also through a restart, until it is unhidden. (AOSP 6.0.1: packages/Shell/AndroidManifest.xml, Pm.java runSetHiddenSetting)
+ */
+const byHide = (d) => caps(d).sdk > 0 && caps(d).sdk < 24;
+/** switch one app off for the lock: "" = done, otherwise what the device said */
+async function appOff(d, p) {
+  const r = await d.sh(byHide(d) ? `pm hide --user 0 ${q(p)}` : `pm disable-user --user 0 ${q(p)}`), t = r.out + r.err;
+  return (byHide(d) ? /hidden state: true/i : /disabled/i).test(t) ? "" : pmSaid(t) || "ไม่บอกเหตุผล";
+}
+const appOnCmd = (d, p) => (byHide(d) ? `pm unhide --user 0 ${q(p)}` : `pm enable ${q(p)}`);
+const pmSaid = (t) => { const l = t.trim().split("\n"); return (l.find((x) => /state|exception|denied|error/i.test(x)) || l[0]).trim().slice(0, 200); };
+/** the apps that are off now. Hidden ones are missing from the normal list and only show up with -u (as do apps removed for the user) */
+async function appsOff(d) {
+  if (!byHide(d)) return new Set(pkgList((await d.sh("pm list packages -d")).out));
+  const here = new Set(pkgList((await d.sh("pm list packages")).out));
+  return new Set(here.size ? pkgList((await d.sh("pm list packages -u")).out).filter((p) => !here.has(p)) : []);
+}
 const lockCfg = () => st.load("fieldLock", { keep: null, settings: false });
 /*
  * How the lock treats Settings (fieldLock.settingsMode; an older "settings: true" means "disable"):
@@ -2117,7 +2153,7 @@ function lockPlan(d) {
     const forced = !isSettings && (x.prot || CRITICAL.includes(x.pkg) || x.pkg === d.info.home || (d.info.homes && d.info.homes.has(x.pkg)) || FORCE_KEEP.test(x.pkg));
     let keep;
     if (forced) keep = true;
-    else if (isSettings) keep = settingsMode(cfg) !== "disable";
+    else if (isSettings) keep = settingsMode(cfg) !== "disable" || byHide(d);
     else keep = cfg.keep ? cfg.keep.includes(x.pkg) : DEFAULT_KEEP.test(x.pkg);
     return { pkg: x.pkg, name: x.name || x.pkg, forced, isSettings, block: !keep };
   });
@@ -2151,7 +2187,7 @@ async function repairHome(d) {
   const r = await d.sh(`for p in ${mine.map(q).join(" ")}; do dumpsys package "$p" 2>/dev/null | grep -q 'android.intent.category.HOME' && echo "$p"; done`);
   const homes = pkgList(r.out.split("\n").map((p) => "package:" + p.trim()).join("\n"));
   if (!homes.length) return;
-  for (const p of homes) await d.sh(`pm enable ${q(p)}`);
+  for (const p of homes) await d.sh(appOnCmd(d, p));
   const left = mine.filter((p) => !homes.includes(p));
   st.save(lockedKey(d), left); await saveDeviceLockList(d, left);
   await d.sh("input keyevent 3");
@@ -2166,7 +2202,7 @@ async function repairHome(d) {
  */
 async function checkBoot(d) {
   const booted = (await d.sh("getprop sys.boot_completed")).out.trim() === "1";
-  const home = (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out;
+  const home = hasCap(d, "cmd") ? (await d.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>&1")).out : "";
   const focus = ((await d.sh("dumpsys window 2>/dev/null | grep -m1 mCurrentFocus")).out.match(/\{[^}]*\s([\w.$]+\/[\w.$]+)\}/) || [])[1] || "-";
   log(`${label(d)}: เปิดเครื่อง${booted ? "เสร็จ" : "ยังไม่เสร็จ"} · บนจอ: ${focus} · หน้าหลัก: ${home.trim().split("\n").pop().slice(0, 100) || "-"}`);
   // "Allow USB debugging?" is open although we are already in: some other computer is calling with a key of its own. Say which one
@@ -2213,7 +2249,7 @@ async function readLockState(d) {
   d.info.settingsLocked = (parseInt((await d.sh(`[ -f ${SETTINGS_FILE} ] && sort -u ${SETTINGS_FILE} | wc -l || echo 0`)).out.trim(), 10) || 0) + (d.info.settingsSuspended ? 1 : 0);
   const mine = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])];
   if (mine.length) {
-    const disabled = new Set(pkgList((await d.sh("pm list packages -d")).out));
+    const disabled = await appsOff(d);
     d.info.locked = mine.filter((p) => disabled.has(p));
     st.save(lockedKey(d), d.info.locked);
   } else d.info.locked = [];
@@ -2235,6 +2271,8 @@ async function lockDevice(d, force) {
   let plan = full.filter((x) => x.block && !(force && x.isSettings));
   let mode = force ? force.mode : settingsMode();
   if (force && mode === "disable") plan.push(full.find((x) => x.isSettings) || { pkg: SETTINGS_PKG, name: "Settings", isSettings: true, block: true });
+  // hiding Settings on Android 6 was never tried on a real device: left open there until it was (a K3S got stuck over Settings before)
+  if (byHide(d) && mode !== "off") { plan = plan.filter((x) => !x.isSettings); mode = "off"; log(`${label(d)}: Android รุ่นเก่า ล็อกเฉพาะแอป ไม่แตะ Settings`); }
   // Settings closed means only the web can open it again (to switch USB debugging back on, or to start a phone that
   // was switched off). Only allowed when the device took a key kept on the server: otherwise just the one browser
   // holding its key could ever unlock it (a K3S had to be reset).
@@ -2244,19 +2282,24 @@ async function lockDevice(d, force) {
   }
   const done = [], fails = []; let why = "";
   setStatus(d, { title: "กำลังล็อก", big: "0/" + plan.length, ring: 0 });
+  const was = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])];
+  // hidden apps can only be told from the company's own hidden ones by our lists: written down first, in case the cable comes out half way
+  if (byHide(d)) { const l = [...new Set([...was, ...plan.map((x) => x.pkg)])]; st.save(lockedKey(d), l); await saveDeviceLockList(d, l); }
   for (const [i, x] of plan.entries()) {
-    const r = await d.sh(`pm disable-user --user 0 ${q(x.pkg)}`);
-    if (/disabled/i.test(r.out + r.err)) done.push(x.pkg); else { fails.push(x.name); why = why || (r.out + r.err).trim().split("\n")[0].slice(0, 200); }
+    const no = await appOff(d, x.pkg);
+    if (!no) done.push(x.pkg); else { fails.push(x.name); why = why || no; }
     setStatus(d, { title: "กำลังล็อก", big: `${i + 1}/${plan.length}`, ring: ((i + 1) / plan.length) * 100 });
   }
-  const all = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d)), ...done])];
+  const all = [...new Set([...was, ...done])];
   st.save(lockedKey(d), all); d.info.locked = all;
   await saveDeviceLockList(d, all);
   if (mode === "suspend") await suspendSettings(d);
   if (all.length || d.info.settingsSuspended) { st.updateRegistry(d.serial, { fieldLock: "ล็อก", fieldLockAt: Date.now() }); d.info.resetSuspect = false; }
   await loadApps(d);
-  setStatus(d, { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
-  log(`${label(d)}: โหมดออกงาน ปิด ${done.length} แอป${fails.length ? " (ปิดไม่ได้: " + fails.join(", ") + " · เครื่องบอกว่า: " + (why || "-") + ")" : ""}`);
+  // not one app switched off is not "locked", whatever else went well (95W, 2026-12-25: a green "locked" with 0 apps)
+  const none = !done.length && !d.info.settingsSuspended;
+  setStatus(d, none ? { title: "ล็อกไม่ได้", big: "0", unit: fails.length ? "เครื่องไม่ยอม · ดู Log" : "ไม่เจอแอปให้ปิด", ring: 100, err: true, done: true } : { title: "ล็อกออกงานแล้ว", big: String(done.length), unit: "แอปถูกปิด", ring: 100, done: true });
+  log(`${none ? "⚠️ " : ""}${label(d)}: โหมดออกงาน ปิด ${done.length} แอป${fails.length ? " (ปิดไม่ได้: " + fails.join(", ") + " · เครื่องบอกว่า: " + (why || "-") + ")" : ""}`);
   return fails;
 }
 /** pm suspend Settings (Android 9+): grey icon, the phone still starts. Returns true when paused */
@@ -2350,7 +2393,7 @@ async function relockReboot(job) {
     await sleep(3000);   // package manager settles after boot
     setStatus(d2, { title: "④ ล็อกกลับ", big: "4/4", ring: 80 });
     const done = [], fails = [];
-    for (const p of x.apps) { const r = await d2.sh(`pm disable-user --user 0 ${q(p)}`); (/disabled/i.test(r.out + r.err) ? done : fails).push(p); }
+    for (const p of x.apps) ((await appOff(d2, p)) ? fails : done).push(p);
     let sNote = "";
     if ((x.off || x.sus) && hubKeyOk(d2)) {
       if (x.off) { const r = await d2.sh(`pm disable-user --user 0 ${SETTINGS_PKG}`); if (/disabled/i.test(r.out + r.err)) { done.push(SETTINGS_PKG); sNote = " + ปิด Settings ทั้งหมด"; } else fails.push("Settings"); }
@@ -2375,16 +2418,19 @@ async function unlockDevice(d) {
   await d.sh(`pm enable ${SETTINGS_PKG}`).catch(() => {});
   // What is known to be locked goes first, in few short questions. Reading every app takes long, and over Wi-Fi the link
   // could break there before one app was back on (NW03, 24 Dec 2026)
-  const said = new Map(), turnOn = async (ps) => { for (const p of ps) { const r = await d.sh(`pm enable ${q(p)}`); said.set(p, (r.out + r.err).trim().split("\n")[0].slice(0, 200)); } };
+  const said = new Map(), turnOn = async (ps) => { for (const p of ps) { const r = await d.sh(appOnCmd(d, p)); said.set(p, pmSaid(r.out + r.err)); } };
   const known = [...new Set([...st.load(lockedKey(d), []), ...(await deviceLockList(d))])];
   await turnOn(known);
   if (!d.info.apps) await loadApps(d).catch((e) => log(`${label(d)}: อ่านรายชื่อแอปไม่ได้ (${e.message}) ปลดเท่าที่รู้`));
   // then anything in today's plan that is still off
-  const isOff = async () => new Set(pkgList((await d.sh("pm list packages -d")).out));
-  const off = await isOff();
-  await turnOn((lockPlan(d) || []).filter((x) => x.block && off.has(x.pkg) && !said.has(x.pkg)).map((x) => x.pkg));
+  const off = await appsOff(d);
+  // (Android 6: only what is on our lists. Another hidden app may be the company's doing and is left alone)
+  if (!byHide(d)) await turnOn((lockPlan(d) || []).filter((x) => x.block && off.has(x.pkg) && !said.has(x.pkg)).map((x) => x.pkg));
+  else if ([...off].some((p) => !said.has(p))) log(`${label(d)}: มีแอปที่ถูกซ่อนหรือถอนไว้ก่อนแล้ว ไม่ได้มาจากเว็บนี้ จึงไม่แตะ: ${[...off].filter((p) => !said.has(p)).slice(0, 8).map((p) => appName(p) || p).join(", ")}`);
   // the device has the last word: an app still off stays on the lists, so that it can be tried again
-  const after = await isOff(), stuck = [...said.keys()].filter((p) => after.has(p)), n = said.size - stuck.length;
+  const after = await appsOff(d), shown = (p) => /hidden state: false/i.test(said.get(p));
+  for (const p of [...said.keys()]) if (after.has(p) && shown(p)) said.delete(p);      // not hidden any more, but removed for the user meanwhile
+  const stuck = [...said.keys()].filter((p) => after.has(p)), n = said.size - stuck.length;
   if (stuck.length) log(`⚠️ ${label(d)}: เครื่องไม่ยอมเปิดคืน ${stuck.length} แอป · ` + stuck.slice(0, 5).map((p) => `${appName(p) || p}: ${said.get(p) || "ไม่บอกเหตุผล"}`).join(" | "));
   st.save(lockedKey(d), stuck); d.info.locked = stuck;
   await saveDeviceLockList(d, stuck);
@@ -3012,7 +3058,7 @@ async function quickSetup(kind) {
       if (all) {
         const off = (d.info.locked || []).includes(SETTINGS_PKG);
         (off ? hidden : kept).push(d);
-        st.addHistory({ serial: d.serial, model: d.info.model, action: off ? "ล็อกออกงาน + ปิด Settings ทั้งหมด" : "ล็อกออกงาน (Settings ไม่ได้ปิด: ยังไม่อนุญาตกุญแจฮับ)", how: name, files: 0, freedKb: 0 });
+        st.addHistory({ serial: d.serial, model: d.info.model, action: off ? "ล็อกออกงาน + ปิด Settings ทั้งหมด" : `ล็อกออกงาน (Settings ไม่ได้ปิด: ${byHide(d) ? "Android รุ่นเก่า" : "ยังไม่อนุญาตกุญแจฮับ"})`, how: name, files: 0, freedKb: 0 });
       }
       setStatus(d, { title: "เสร็จแล้ว", big: "✓", ring: 100, done: true });
     }));
@@ -3024,7 +3070,7 @@ async function quickSetup(kind) {
   if (all && (hidden.length || kept.length)) {
     await confirmBox(`${name}เสร็จ · ${ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0])}\n✓ ลบข้อมูล ✓ Wi-Fi ✓ ลง/ลบแอป` +
       (hidden.length ? ` ✓ ซ่อน Settings: ${hidden.map(label).join(", ")}` : "") +
-      (kept.length ? `\n⚠️ ไม่ได้ปิด Settings (ยังไม่อนุญาตกุญแจฮับ): ${kept.map(label).join(", ")}` : "") +
+      (kept.length ? `\n⚠️ ไม่ได้ปิด Settings (ยังไม่อนุญาตกุญแจฮับ หรือเป็น Android รุ่นเก่า): ${kept.map(label).join(", ")}` : "") +
       "\n\nถ้าต้องเปิด Settings คืน: เสียบสาย แล้วกด \"ปลดล็อก\" ในแท็บ แอป\nดูรายการที่ทำได้ที่ ประวัติ", null, { info: true });
   }
 }
@@ -4749,7 +4795,7 @@ function trkRegDraw() {
 const wfShow = (t, bad) => { const m = $("wfMsg"); if (m) { m.hidden = false; m.textContent = t; m.style.color = bad ? "#ff7a6b" : "#6fd49a"; } };
 const wfSay = (t, bad) => { log(t); wfShow(t, bad); };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
-const wifi = { delWay: new Map(), lockWay: "suspend", drops: [], again: new Set(), ask: new Set(), whyS: new Map(), shut: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { delWay: new Map(), lockWay: "suspend", drops: [], again: new Set(), ask: new Set(), whyS: new Map(), shut: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, s: "", step: 1, msg: "", bad: false, done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", order: localStorage.getItem("wfOrder") === "zone" ? "zone" : "name", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -4896,12 +4942,26 @@ async function wifiAddStep(d) {
     sub("กำลังเช็ก Wi-Fi ที่เครื่อง");
     // older Android (95W) lets Wi-Fi sleep with the screen off once the cable is out: 2 = never (what the Tracker install sets too)
     if ((await inTime(d.sh("getprop ro.sys.safemode"))).out.trim() === "1") return wifiAddSay(s, 2, "เครื่องอยู่ใน Safe mode (มุมล่างซ้ายของจอ) · รีสตาร์ตเครื่อง 1 ครั้งให้หายก่อน แล้วเสียบใหม่ (เพิ่มตอนนี้ พอรีสตาร์ตก็ต้องเพิ่มใหม่อยู่ดี)", true);
-    try {
-      const was = (await inTime(d.sh("settings get global wifi_sleep_policy"))).out.trim();
-      if (was !== "2") { await inTime(d.sh("settings put global wifi_sleep_policy 2")); const is = (await inTime(d.sh("settings get global wifi_sleep_policy"))).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
-    } catch (e) { if (d.closed || e.message === "NO_ANSWER") throw e; }
-    let on = "";
-    try { const a = await inTime(adb.wifiAp(d)); on = (a && a.ssid) || ""; ssidSeen(s, on); await inTime(readWifiMac(d)); } catch (e) { if (d.closed || e.message === "NO_ANSWER") throw e; }
+    // Good to have, not needed for adding. A 95W answered everything else at once but took over 10 s for its Wi-Fi report (log 2026-12-25); that was
+    // called "the cable does not answer" and it could never be added. Late = left out, as long as the cable itself still answers
+    let late = false;
+    const extra = async (what, p, ms) => {
+      try { return await inTime(p, ms); }
+      catch (e) {
+        if (d.closed) throw e;
+        if (e.message !== "NO_ANSWER") return null;
+        await inTime(d.sh("echo ok"), 5000);
+        late = true; log(`${label(d)}: ${what} ช้าเกิน ${ms / 1000} วิ · ข้ามไปก่อน (สายปกติ เพิ่มต่อได้)`); return null;
+      }
+    };
+    await extra("ตั้งไม่ให้ Wi-Fi หลับ", (async () => {
+      const was = (await d.sh("settings get global wifi_sleep_policy")).out.trim();
+      if (was !== "2") { await d.sh("settings put global wifi_sleep_policy 2"); const is = (await d.sh("settings get global wifi_sleep_policy")).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
+    })(), 10000);
+    late = false;
+    const a = await extra("อ่านชื่อ Wi-Fi", adb.wifiAp(d), 6000), on = (a && a.ssid) || "";
+    ssidSeen(s, on);
+    await extra("อ่านเลข MAC", readWifiMac(d, late), 6000);
     if (on) sub("เครื่องเกาะ Wi-Fi " + on);
     const r = await inTime(adb.enableWifiPort(d, 5555, sub), 20000);
     if (!r.ip && on) { const m = registryRows().find((x) => x.serial === s) || {}; return wifiAddSay(s, 2, `เกาะ Wi-Fi ${on} แล้วแต่ยังไม่ได้ IP · ปิด-เปิด Wi-Fi ที่เครื่อง ถ้ายังไม่ได้ ให้ IT เช็กว่าลงทะเบียน MAC นี้แล้วหรือยัง: ${m.wifiMacUsed || m.wifiMac || "อ่าน MAC ไม่ได้"}`, true); }
@@ -4934,7 +4994,7 @@ async function wifiAddStep(d) {
     wifiAddSay(s, 3, wifi.direct ? "ไร้สายผ่านแล้ว ✓ แบบเสียบสายก็จำแล้ว ✓ ถอดสายได้" + (on && ssidUsual() && ssidBase(on) !== ssidUsual() ? " · แต่" + wifiOdd(s) : "") : "จำที่อยู่แล้ว ถอดสายได้ · คอมนี้ยังไม่ได้เปิดตัวกลางรุ่นใหม่ จึงยังไม่ได้ลองต่อ");
     bridgeSync(true).catch(() => {});      // the always-on bridge looks for it at once
     renderAll();
-  } catch (e) { wifiAddSay(s, 2, e.message === "NO_ANSWER" ? "เครื่องไม่ตอบทางสาย · ถอดสายแล้วเสียบใหม่ ถ้ายังไม่ได้ให้รีสตาร์ตเครื่อง" : "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }
+  } catch (e) { if (e.message === "NO_ANSWER") log(`${label(d)}: ค้างตอน "${A.sub}"`); wifiAddSay(s, 2, e.message === "NO_ANSWER" ? "เครื่องไม่ตอบทางสาย · ถอดสายแล้วเสียบใหม่ ถ้ายังไม่ได้ให้รีสตาร์ตเครื่อง" : "ไม่สำเร็จ: " + (e.message || e) + " · เสียบใหม่อีกครั้ง", true); }
   finally { A.run.delete(s); wifiNext(); }
 }
 /** adb started by mistake earlier (see wifiLoad) goes on calling the devices until it is stopped: done once per computer, never while a cable is in use */
@@ -5074,12 +5134,14 @@ function wifiDraw(force) {
   $("wfOldBridge").hidden = !(wifi.up && !wifi.direct); $("wfOldMain").hidden = auth.me.role !== "admin";
   wifiGate();
   $("wfBridgeNote").textContent = wifi.up ? "กดเครื่องเพื่อดูละเอียด · กด ☑ เลือก เพื่อทำหลายเครื่อง" : "";
-  const conn = wifiDevs().sort((a, b) => wifi.isNew.has(b.serial) - wifi.isNew.has(a.serial)), have = new Set(conn.map((d) => d.addr));
+  // by name: AREA01, AREA02 … BULKY01 … stand together (case and spaces do not count). By zone: new ones first, as before
+  const byName = wifi.order === "name", nk = (d) => (st.nameOf(d.serial) || d.info.model || "").toUpperCase().replace(/\s+/g, "");
+  const conn = wifiDevs().sort(byName ? (a, b) => nk(a).localeCompare(nk(b), "en", { numeric: true }) || a.serial.localeCompare(b.serial) : (a, b) => wifi.isNew.has(b.serial) - wifi.isNew.has(a.serial)), have = new Set(conn.map((d) => d.addr));
   for (const x of [...wifi.sel]) if (!conn.some((d) => d.serial === x)) wifi.sel.delete(x);
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, wifi.order, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -5087,6 +5149,7 @@ function wifiDraw(force) {
   document.querySelector("#wifiApp .wfx").classList.toggle("hasdock", ds.length > 0);
   $("wfSelMode").classList.toggle("on", wifi.selMode); $("wfSelMode").textContent = wifi.selMode ? "☑ กำลังเลือก (กดเพื่อปิด)" : "☑ เลือก";
   $("wfDens").textContent = wifi.dens === "big" ? "⊟ ย่อการ์ด" : "⊞ ขยายการ์ด";
+  $("wfOrd").textContent = byName ? "🔤 เรียงตามชื่อ" : "🗺 เรียงตามโซน";
   wfside.draw(force);
   if (!force && sig === wfSig) return;
   wfSig = sig;
@@ -5099,7 +5162,7 @@ function wifiDraw(force) {
     return el("div", { class: "wfdev" + (wifi.sel.has(d.serial) ? " sel" : "") + (wifi.pop === d.serial ? " pop" : "") + (k ? " " + k : ""), "data-serial": d.serial, title: wfAddr(d) + (wifi.selMode ? " · กดเพื่อเลือก/เอาออก" : " · กดเพื่อดูรายละเอียด"),
       onclick: () => wfTileClick(d.serial) },
       el("div", { class: "nm" }, el("span", { text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null, zOf(d) ? el("em", { class: "wfzn", text: "ซ." + zOf(d).n, title: zoneName(zOf(d)) + " · " + pOf(d).ap }) : null),
-      el("div", { class: "mt", title: pOf(d).ap || "" }, wfNeed(d), [zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", b && b.level !== "" ? "🔋" + b.level + "%" : "", d.info.model, d.serial.slice(-6)].filter(Boolean).join(" · ")),
+      el("div", { class: "mt", title: pOf(d).ap || "" }, wfNeed(d), ...wfDots([zOf(d) ? "โซน " + zOf(d).n : "", pOf(d).ap ? (pOf(d).ap.length > 10 ? pOf(d).ap.slice(0, 9) + "…" : pOf(d).ap) : "", wfBatt(b), d.info.model, d.serial.slice(-6)])),
       line ? el("div", { class: "st", text: line }) : null,
       wfBadges(d),
       k ? el("div", { class: "pg" }, el("u", { style: "width:" + pct + "%" })) : null,
@@ -5188,14 +5251,21 @@ function wfLayout(n) {
   if (pick.mid) pick.rows = Math.max(pick.vis, Math.ceil((n + pick.cw * pick.ch) / pick.cols));
   return pick;
 }
+/** the parts of a card's small line (text or element) with " · " between the ones that are there */
+const wfDots = (parts) => parts.filter(Boolean).flatMap((v, i) => (i ? [" · ", v] : [v]));
+/** battery on a card: while it charges a drawn battery fills again and again (CSS .wfchg), so it is seen from a distance */
+const wfBatt = (b) => !b || b.level === "" ? "" : /^กำลังชาร์จ/.test(b.status || "") ? el("span", { class: "wfchg", title: "กำลังชาร์จ" }, el("i"), b.level + "% ⚡") : "🔋" + b.level + "%";
 function wfPlace(tiles, L, want) {
   const c0 = L.mid ? Math.floor((L.cols - L.cw) / 2) + 1 : 0, r0 = L.mid ? Math.floor((Math.min(L.rows, L.vis) - L.ch) / 2) + 1 : 0;
   L.c0 = c0; L.r0 = r0;
   const cells = [];
   for (let r = 1; r <= L.rows; r++) for (let c = 1; c <= L.cols; c++) if (!(L.mid && c >= c0 && c < c0 + L.cw && r >= r0 && r < r0 + L.ch)) cells.push([r, c]);
-  // in the middle layout every card goes to its own zone of the drawing behind it; the ones without a known zone stay near the middle
+  // by name: down one column, then the next, so names that follow each other touch; the cells above and below the hole are filled last
+  // by zone: every card goes to its own zone of the drawing behind it; the ones without a known zone stay near the middle
+  const inHole = (c) => L.mid && c >= c0 && c < c0 + L.cw;
+  if (L.mid && wifi.order === "name") cells.sort((a, b) => inHole(a[1]) - inHole(b[1]) || a[1] - b[1] || a[0] - b[0]);
   const W = $("wfList").clientWidth;
-  const use = L.mid ? placeByZone(cells, want, { tw: (W - (L.cols - 1) * L.gap) / L.cols, th: L.th, gap: L.gap, W, H: L.H }) : cells;
+  const use = L.mid && wifi.order === "zone" ? placeByZone(cells, want, { tw: (W - (L.cols - 1) * L.gap) / L.cols, th: L.th, gap: L.gap, W, H: L.H }) : cells;
   tiles.forEach((t, i) => { const [r, c] = use[i] || cells[cells.length - 1]; t.style.gridRow = String(r); t.style.gridColumn = String(c); });
 }
 function wfPlaceNodes(L) {
@@ -5624,6 +5694,7 @@ const actions = {
   wifiViewAll: () => wifiView("all"),
   wifiHist: () => openHist(),
   wifiSelMode: () => { wifi.selMode = !wifi.selMode; if (wifi.selMode) wifi.pop = ""; wifiDraw(true); if (wifi.view === "all") wifiAllDraw(); },
+  wifiOrder: () => { wifi.order = wifi.order === "name" ? "zone" : "name"; localStorage.setItem("wfOrder", wifi.order); wifiDraw(true); },
   wifiDens: () => { wifi.dens = wifi.dens === "big" ? "auto" : "big"; wifiDraw(true); },
   wifiAll: () => { wifi.selMode = true; wifiDevs().forEach((d) => wifi.sel.add(d.serial)); wifiDraw(true); if (wifi.view === "all") wifiAllDraw(); },
   wifiNone: () => { wifi.sel.clear(); wifiDraw(true); if (wifi.view === "all") wifiAllDraw(); },

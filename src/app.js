@@ -5773,7 +5773,7 @@ function battNow(ticked) {
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
       el("div", { class: "battlv" }, "เตือนเมื่อแบตเหลือ", lvl, "%"),
-      el("div", { class: "battlv battcut" }, el("label", {}, loud, "🔊 มีเสียงเตือนด้วย")),
+      el("div", { class: "battlv battcut" }, el("label", {}, loud, "🔊 มีเสียงเตือน + เสียงพูดอังกฤษ")),
       el("div", { class: "battlv battcut" }, el("label", {}, cutOn, "⛔ ห้ามใช้เมื่อเหลือ"), cut, "%"),
       el("div", { class: "mut battnote", text: "เตือน = จอกะพริบ สั่น ขึ้นข้อความ · ห้ามใช้ = เตือนก่อน 1 นาที แล้วจอดับทุกครั้งที่เปิด จนกว่าจะเสียบชาร์จ (งานและแอปไม่ถูกปิด)" }),
       el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
@@ -5796,7 +5796,7 @@ async function battWarn(ticked) {
         let say = a.op === "on" ? `เตือนที่ ${a.level}% · ${a.sound ? "มีเสียง" : "ไม่มีเสียง"} · ` + (a.block ? `ห้ามใช้ที่ ${a.block}%` : "ไม่ห้ามใช้") : a.op === "free" ? `ใช้ต่อได้ ${batt.FREE_MIN} นาที` : "หยุดแล้ว";
         if (a.op === "on") await batt.start(d, a.level, a.block, { sound: a.sound }); else if (a.op === "off") await batt.stop(d); else if (a.op === "free") await batt.free(d);
         else if (a.op === "tryCut") { const n = await batt.tryBlock(d); if (!n) throw new Error("จอไม่ยอมดับตามคำสั่ง"); say = `ดับจอไป ${n} ครั้ง · ใช้ได้ปกติแล้ว`; }
-        else { const x = await batt.tryNow(d, a.sound); say = `จอกะพริบ 5 ครั้ง · ${x.text ? "สั่งขึ้นข้อความทับหน้าจอแล้ว" : x.note ? "ข้อความอยู่ในแถบแจ้งเตือนเท่านั้น" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${!a.sound ? "ไม่ได้เปิดเสียง" : x.sound ? "ส่งเสียงแล้ว" : "รุ่นนี้ส่งเสียงไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
+        else { const x = await batt.tryNow(d, a.sound); say = `จอกะพริบ 5 ครั้ง · ${x.text ? "สั่งขึ้นข้อความทับหน้าจอแล้ว" : x.note ? "ข้อความอยู่ในแถบแจ้งเตือนเท่านั้น" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${!a.sound ? "ไม่ได้เปิดเสียง" : x.sound === "voice" ? "ส่งเสียงพูดแล้ว" : x.sound ? "ส่งเสียงปี๊บแล้ว (เสียงพูดใช้ไม่ได้)" : "รุ่นนี้ส่งเสียงไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
         log(`${label(d)}: ${BATT_JOB[a.op]} · ${say}`);
         setStatus(d, { title: BATT_JOB[a.op], big: "🪫", done: true });
       } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }

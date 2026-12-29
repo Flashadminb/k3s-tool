@@ -1549,16 +1549,20 @@ function tellDel(serial, on) {
   else if (delTold.get(serial) === 0) delTold.set(serial, setTimeout(() => { delTold.delete(serial); tellJob([serial], ""); }, 40000));
 }
 function progEnd(serial) { tellDel(serial, false); prog.jobs.delete(serial); if (!prog.jobs.size) busyMsg("", "prog"); }
-function progUpdate(serial, done, total, what) {
+/** bulk: this device is in the one-call part of fast delete, where no count comes back: { freed } in KB */
+function progUpdate(serial, done, total, what, bulk) {
   if (!prog.jobs.size && !prog.start) prog.start = Date.now();
   if (!prog.jobs.has(serial)) tellDel(serial, true);
-  prog.jobs.set(serial, { done, total, what, start: (prog.jobs.get(serial) || {}).start || Date.now() });
+  prog.jobs.set(serial, { done, total, what, bulk, start: (prog.jobs.get(serial) || {}).start || Date.now() });
   let D = 0, T = 0, R = 0;
   for (const j of prog.jobs.values()) { D += j.done; T += j.total; const s = (Date.now() - j.start) / 1000; if (s >= 1) R += j.done / s; }
   const rate = Math.round(R);
   const many = prog.jobs.size > 1 ? ` · ${prog.jobs.size} เครื่อง` : "";
   const pct = T ? Math.min(100, Math.round((D / T) * 100)) : 0;
-  busyMsg(`กำลังลบ${prog.jobs.size > 1 ? "" : what}${many} · ${D.toLocaleString()}${T ? " / " + T.toLocaleString() : ""} ไฟล์${T ? ` (${pct}%)` : ""}${rate ? ` · ${rate.toLocaleString()} ไฟล์/วิ` : ""}`, "prog");
+  // say so while the number stands still, or it looks stuck
+  const inBulk = [...prog.jobs.values()].filter((j) => j.bulk), freed = inBulk.reduce((a, j) => a + j.bulk.freed, 0);
+  const wait = inBulk.length ? ` · ⚡ ${prog.jobs.size > 1 ? inBulk.length + " เครื่อง" : ""}กำลังลบรวดเดียว ตัวเลขจะค้างสักพัก ไม่ต้องกดหยุด${freed >= 1024 ? " · คืนพื้นที่แล้ว " + human(freed) : ""}` : "";
+  busyMsg(`กำลังลบ${prog.jobs.size > 1 ? "" : what}${many} · ${D.toLocaleString()}${T ? " / " + T.toLocaleString() : ""} ไฟล์${T ? ` (${pct}%)` : ""}${rate ? ` · ${rate.toLocaleString()} ไฟล์/วิ` : ""}${wait}`, "prog");
   const b = $("busy"); b.classList.toggle("prog", !!T); b.style.setProperty("--pg", pct + "%");
 }
 
@@ -1618,9 +1622,9 @@ async function cleanup(d, kinds, how = "กดเอง") {
     for (const k of kinds) {
       const s = d.info.storage && !d.info.storage.counting ? d.info.storage : null;
       const total = s && s[k] ? s[k][0] : 0, kb = s && s[k] ? s[k][1] : 0;
-      let done = 0, lastPaint = 0;
+      let done = 0, lastPaint = 0, bulk = null;
       const stTitle = KIND[k].short;
-      const showLeft = () => setStatus(d, { title: stTitle, big: Math.max(0, total - done).toLocaleString(), unit: total ? "ไฟล์ที่เหลือ" : "ไฟล์", ring: total ? (done / total) * 100 : 0 });
+      const showLeft = () => setStatus(d, { title: stTitle, big: Math.max(0, total - done).toLocaleString(), unit: bulk ? "ไฟล์ · ⚡ กำลังลบรวดเดียว" + (bulk.freed >= 1024 ? " คืนแล้ว " + human(bulk.freed) : "") : total ? "ไฟล์ที่เหลือ" : "ไฟล์", ring: total ? (done / total) * 100 : 0 });
       progUpdate(d.serial, 0, total, KIND[k].label);
       showLeft();
       const pr = await delProbe(d, k);
@@ -1631,14 +1635,29 @@ async function cleanup(d, kinds, how = "กดเอง") {
         if (denied === 1) await whyDenied(d, k);
         continue;
       }
+      // fast delete: one call for the whole folder first, and its first line comes only when that is over. Until then the used space is what shows it is working
+      let look = 0;
+      if (k !== "trash" && fastDelOn(d)) {
+        const from = k === kinds[0] ? before : (await df(d)).used, mine = bulk = { freed: 0 };
+        const paint = () => { progUpdate(d.serial, done, Math.max(total, done), KIND[k].label, bulk); showLeft(); };
+        const again = () => { look = setTimeout(async () => {
+          const u = await df(d).then((x) => x.used, () => 0);
+          if (bulk !== mine) return;
+          if (u) { mine.freed = Math.max(mine.freed, from - u); paint(); }
+          again();
+        }, 5000); };
+        paint(); again();
+      }
+      const bulkEnd = () => { clearTimeout(look); if (bulk) { bulk = null; progUpdate(d.serial, done, Math.max(total, done), KIND[k].label); showLeft(); } };
       const r = await d.shStream(KIND[k].cmd(d.info.profile, d), (line) => {
+        bulkEnd();
         const n = parseInt(line, 10);
         if (!n) return;
         done += n; files += n;
         // count down the numbers on screen as the files go
         if (s && s[k]) s[k] = [Math.max(0, total - done), total ? Math.round(kb * Math.max(0, total - done) / total) : 0];
         if (Date.now() - lastPaint > 250) { lastPaint = Date.now(); progUpdate(d.serial, done, Math.max(total, done), KIND[k].label); renderDock(); showLeft(); }
-      });
+      }).finally(() => { clearTimeout(look); bulk = null; });
       progUpdate(d.serial, done, Math.max(total, done), KIND[k].label);
       if (r.err && r.err.trim()) errs.push(`${KIND[k].label}: ${r.err.trim().split("\n").slice(0, 3).join(" | ").slice(0, 300)}`);
       if (r.code && r.code !== 123) throw new Error(`ลบ${KIND[k].label}ไม่ครบ: ` + (r.err || r.out).trim().slice(-200));
@@ -6898,7 +6917,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   };
   const setFast = (on) => { st.save("fastDelete", on); showFast(); };
   if ($("fastDelete")) $("fastDelete").addEventListener("change", (e) => setFast(e.target.checked));
-  if ($("fastDock")) $("fastDock").addEventListener("click", () => { const on = !st.load("fastDelete", false); setFast(on); log(on ? "เปิดลบเร็ว (ทดลอง): ลบ success / fail ทั้งโฟลเดอร์ในคำสั่งเดียว เครื่อง Android 11+ · ระหว่างลบตัวเลขจะค้างสักพัก" : "ปิดลบเร็ว: กลับไปลบทีละไฟล์แบบเดิม"); });
+  if ($("fastDock")) $("fastDock").addEventListener("click", () => { const on = !st.load("fastDelete", false); setFast(on); log(on ? "เปิดลบเร็ว (ทดลอง): ลบ success / fail ทั้งโฟลเดอร์ในคำสั่งเดียว เครื่อง Android 11+ · ระหว่างลบตัวเลขจะค้างสักพัก หน้าจอจะบอกให้" : "ปิดลบเร็ว: กลับไปลบทีละไฟล์แบบเดิม"); });
   showFast();
   for (const r of document.querySelectorAll('input[name="lockSet"]')) r.addEventListener("change", (e) => {
     st.save("fieldLock", { ...lockCfg(), settingsMode: e.target.value, settings: e.target.value === "disable", settingsWifi: false });

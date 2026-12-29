@@ -1315,14 +1315,14 @@ await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools
 await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); await page.waitForTimeout(500);
 const stopped0 = await page.evaluate(() => { window.__hub = { mon: true, key: false }; window.__wopen = {}; window.__direct = { "10.0.0.9:5555": "HELD:TESTSERIAL001" }; return window.__stopped || 0; });
 await page.evaluate(() => [...document.querySelectorAll('.satw[data-serial="TESTSERIAL001"] .sat-tag.warn')].find((b) => b.textContent.includes("ยังไม่ได้ต่อ")).click());
-await page.waitForFunction(() => /เพิ่มแล้วรอบนี้/.test(document.querySelector("#wfAdd").textContent), null, { timeout: 25000 });
+await page.waitForFunction(() => !!document.querySelector("#wfAdd .wfac.ok"), null, { timeout: 25000 });
 ok(await page.evaluate(() => window.__forced) && /มีคอม 10\.0\.0\.77 จับอยู่/.test(await page.textContent("#log")), "adding a device another computer holds: says who, restarts the port, goes on by itself");
 ok(/ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ/.test(await page.textContent("#log")), "adding: Wi-Fi is told not to sleep, and the log says what it was");
 ok(!(await page.textContent("#wfAdd")).includes("null"), "no stray \"null\" text while adding");
 ok((await page.evaluate(() => window.__wport)) >= 1 && (await page.evaluate(() => window.__hub.given)) >= 1, "add: opens the port, tries it for real, then says the cable may be pulled; the bridge got the key");
 await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]', { timeout: 15000 });
 // still on the cable and added before: opening "add a device" again, or picking it, must not sit at step 1
-const again = async (go) => { await go(); return page.waitForFunction(() => /TESTSERIAL001|IAL001/.test(document.querySelector("#wfAdd").textContent) && /ถอดสายได้ *$|ผ่านแล้ว ✓/.test(document.querySelector("#wfAdd .wfam").textContent), null, { timeout: 12000 }).then(() => true, () => false); };
+const again = async (go) => { await go(); return page.waitForFunction(() => /TESTSERIAL001|IAL001/.test(document.querySelector("#wfAdd").textContent) && !!document.querySelector("#wfAdd .wfac.ok"), null, { timeout: 12000 }).then(() => true, () => false); };
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "ปิด").click(); });
 const n0 = await page.evaluate(() => window.__wport);
 await again(() => page.click("#wfAddBtn"));
@@ -1338,22 +1338,34 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   await page.evaluate(() => { window.__ssid = ""; window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
   await addAgain(() => { window.__safe = 1; }); { const t0 = Date.now(), y = await says("Safe mode", 15000); ok(y, "adding: a device in safe mode is to be restarted first (" + (Date.now() - t0) + " ms)" + (y ? "" : " " + await page.textContent("#wfAdd") + (await page.textContent("#wfLog")).slice(0, 900))); }
   await addAgain(() => { window.__safe = 0; window.__noAnswer = 1; }); ok(await says("เครื่องไม่ตอบทางสาย", 14000), "adding: no answer over the cable ends after 10 s and says what to do");
-  await addAgain(() => { window.__noAnswer = 0; }); ok(await says("ผ่านแล้ว ✓", 12000), "and it goes on once the device answers");
+  await addAgain(() => { window.__noAnswer = 0; }); ok(await says("✓ ถอดสายได้", 12000), "and it goes on once the device answers");
   // a 95W: everything is answered at once, only the long Wi-Fi report never comes. That is no dead cable: added without it, and the log says what was left out
-  await addAgain(() => { window.__slowWifi = 1; }); ok(await says("กำลังเช็ก Wi-Fi", 3000) && await says("ผ่านแล้ว ✓", 14000) && /อ่านชื่อ Wi-Fi ช้าเกิน 6 วิ · ข้ามไปก่อน/.test(await page.textContent("#log")), "adding: a device slow with its Wi-Fi report (95W) is added all the same");
+  await addAgain(() => { window.__slowWifi = 1; }); ok(await says("กำลังเช็ก Wi-Fi", 3000) && await says("✓ ถอดสายได้", 14000) && /อ่านชื่อ Wi-Fi ช้าเกิน 6 วิ · ข้ามไปก่อน/.test(await page.textContent("#log")), "adding: a device slow with its Wi-Fi report (95W) is added all the same");
   await page.evaluate(() => { window.__slowWifi = 0; });
-  ok(await page.waitForFunction(() => document.querySelectorAll("#wfAdd .wfam").length >= 3, null, { timeout: 5000 }).then(() => true, () => false), "two devices on the cable: each keeps its own line");
+  ok(await page.waitForFunction(() => document.querySelectorAll("#wfAdd .wfac").length >= 2, null, { timeout: 5000 }).then(() => true, () => false), "two devices on the cable: each has its own card");
   // a device this browser knows but that was never allowed, plugged in while adding: asked here, in the box, without "choose device"
   const card = () => page.textContent("#wfAdd"), asks0 = await page.evaluate(() => { window.__opens = 0; window.__authDelay = 3000; window.__direct["10.0.0.9:5555"] = "FAKECABLE1"; window.__known = ["FAKECABLE1"]; navigator.usb.dispatchEvent(new Event("connect")); return 1; });
   ok(asks0 && await says("รอกด Allow ที่เครื่อง", 6000) && (await card()).includes("ยกเลิกการรอ"), "plugged in while adding: the box on the Wi-Fi page asks for Allow and has a way to stop waiting");
   await page.evaluate(() => { window.__pick = "FAKECABLE1"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); });
-  ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfAdd .wfam")].some((x) => /CABLE1.*แบบเสียบสายก็จำแล้ว ✓/.test(x.textContent)), null, { timeout: 25000 }).then(() => true, () => false) && !(await card()).includes("รอกด Allow"), "allowed: works by cable and wireless, the waiting line is gone");
+  ok(await page.waitForFunction(() => !!document.querySelector('#wfAdd .wfac.ok[data-serial="FAKECABLE1"]'), null, { timeout: 25000 }).then(() => true, () => false) && !(await card()).includes("รอกด Allow"), "allowed: works by cable and wireless, the waiting line is gone");
   ok((await page.evaluate(() => window.__opens)) === 1, "choosing it meanwhile does not open the same cable twice (" + await page.evaluate(() => window.__opens) + ")");
+  // three more at the same moment: one works, one has no Wi-Fi address that answers, one waits for Allow that is called off. No card takes over another's words
+  await page.evaluate(() => { window.__authDelay = 0; window.__ips = { FAKECABLE2: "10.0.0.42", FAKECABLE3: "10.0.0.43" }; window.__direct["10.0.0.42:5555"] = "FAKECABLE2"; window.__known = ["FAKECABLE1", "FAKECABLE2", "FAKECABLE3"]; navigator.usb.dispatchEvent(new Event("connect")); });
+  const kinds = (o, ms) => page.waitForFunction((o) => Object.entries(o).every(([s, k]) => { const c = document.querySelector(`#wfAdd .wfac[data-serial="${s}"]`); return k ? c && c.classList.contains(k) : !c; }), o, { timeout: ms }).then(() => true, () => false);
+  ok(await kinds({ FAKECABLE2: "ok", FAKECABLE3: "now" }, 15000), "several at once: one is done while the other still says do not pull");
+  ok(await kinds({ FAKECABLE2: "ok", FAKECABLE3: "bad" }, 30000) && /ไปไม่ถึงเครื่อง \(10\.0\.0\.43\)/.test(await page.textContent('#wfAdd .wfac[data-serial="FAKECABLE3"]')) && !/ไปไม่ถึง/.test(await page.textContent('#wfAdd .wfac[data-serial="FAKECABLE2"]')) && (await page.textContent("#wfAdd .wfasum")).includes("ต้องแก้ " + (await page.$$("#wfAdd .wfac.bad")).length), "several at once: the one that fails says why on its own card, and is counted");
+  if (process.env.SHOT) { await page.locator("#wfAdd").screenshot({ path: process.env.SHOT + "/add.png" }); }
+  await page.evaluate(() => { window.__authDelay = 9000; window.__known.push("FAKECABLE4"); navigator.usb.dispatchEvent(new Event("connect")); });
+  await page.waitForSelector('#wfAdd .wfac[data-serial="FAKECABLE4"] button', { timeout: 8000 }); await page.click('#wfAdd .wfac[data-serial="FAKECABLE4"] button');
+  ok(await kinds({ FAKECABLE4: "", FAKECABLE2: "ok", FAKECABLE3: "bad" }, 5000), "waiting for Allow is called off for that device only");
+  await page.evaluate(() => { window.__known = ["FAKECABLE1", "FAKECABLE3"]; const e = new Event("disconnect"); e.device = { serialNumber: "FAKECABLE2" }; navigator.usb.dispatchEvent(e); });
+  ok(await kinds({ FAKECABLE2: "", FAKECABLE1: "ok", FAKECABLE3: "bad" }, 6000) && /ถอดสายแล้ว \d+ เครื่อง: .*CABLE2/.test(await card()), "cable pulled after it was done: its card goes, the name moves to the list below");
+  await page.evaluate(() => { const e = new Event("disconnect"); e.device = { serialNumber: "FAKECABLE3" }; navigator.usb.dispatchEvent(e); window.__ips = {}; delete window.__direct["10.0.0.42:5555"]; });
   // nothing chosen in the browser's window: said here too
   await page.evaluate(() => { window.__authDelay = 0; window.__known = []; window.__pick = "none"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); });
   ok(await says("ยังไม่ได้เลือกเครื่อง", 5000), "nothing chosen: the box says what to check");
   for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("NO_DEVICE_SELECTED")) errors.splice(i, 1);
-  await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__devs([]); const k = "k3s-tool:registry", r = JSON.parse(localStorage[k]); delete r.FAKECABLE1; localStorage[k] = JSON.stringify(r); document.getElementById("help").hidden = true; }); }
+  await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__devs([]); const k = "k3s-tool:registry", r = JSON.parse(localStorage[k]); delete r.FAKECABLE1; delete r.FAKECABLE2; delete r.FAKECABLE3; localStorage[k] = JSON.stringify(r); document.getElementById("help").hidden = true; }); }
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
 // the pretend cable device was taken away just above: on a busy computer the page needs a moment to drop its tile
 await page.waitForFunction(() => (document.querySelector("#wfList .wfdev") || { dataset: {} }).dataset.serial === "TESTSERIAL001", null, { timeout: 10000 }).catch(() => {});

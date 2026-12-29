@@ -1929,6 +1929,11 @@ async function loadInfo(d) {
   if (i.home) i.homes.add(i.home);
   // iLauncher on the device, in use or not: once left it is no home app any more, and the way back must still be offered
   i.il = [...(await d.sh(`pm list packages -u 2>/dev/null | ${ilGrep()}`)).out.matchAll(/package:([\w.]+)/g)].map((m) => m[1]).filter((p) => IL.test(p));
+  if (i.il.includes(IL_OVER)) {
+    i.homes.add(IL_OVER);      // the work lock leaves it alone, like every home app
+    const [n, top] = (await d.sh(`${IL_OVER_ASK}; echo @@; dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'`)).out.split("@@");
+    i.home = ilHome(i.home, n, ((top || "").match(/([\w.]+)\/[\w.$]+/) || [])[1] || ""); i.kiosk = i.kiosk || IL.test(i.home);
+  }
   // with iLauncher on it: is it the manager of the device, and does the company's rule refuse deleting right now?
   if (i.il.length || i.kiosk) {
     const [n, o] = (await d.sh("dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'")).out.split("@@").map((x) => x.trim());
@@ -3277,8 +3282,13 @@ const quickTaps = (d, x, y, n, gap = "0.12") => d.sh(`for i in ${Array.from({ le
  *  not say iLauncher). The apps shown are the first half of the keys of "ilTeach", so every computer knows them; ilNew = the one being shown right now */
 let ilNew = "";
 const ilShown = () => [...new Set([ilNew, ...Object.keys(st.load("ilTeach", {})).filter((k) => k.includes("|")).map((k) => k.split("|")[0])])].filter((p) => /^[\w.]+$/.test(p));
-const IL = { test: (p) => /ilauncher/i.test(p || "") || (!!p && ilShown().includes(p)) };
-const ilGrep = () => `grep -iE '${["ilauncher", ...ilShown()].join("|")}'`;
+/** "Enterprise Launcher" of the CT48 (NW 07, log of 2026-12-29): it lies on top of Android's own home screen and never becomes the home app itself.
+ *  Inside = it has a screen open (also below Flash Kit) and Android's home screen is not the one in front */
+const IL_OVER = "com.urovo.enterprisemodeldesktop";
+const IL_OVER_ASK = `dumpsys activity activities 2>/dev/null | grep -cE 'Hist +#.*${IL_OVER}/'`;
+const ilHome = (home, open, top) => (+open > 0 && !IL_PLAIN.test(top) ? IL_OVER : home);
+const IL = { test: (p) => /ilauncher/i.test(p || "") || p === IL_OVER || (!!p && ilShown().includes(p)) };
+const ilGrep = () => `grep -iE '${["ilauncher", IL_OVER, ...ilShown()].join("|")}'`;
 /** Android's own home apps: what a device shows once it is out, so never to be taken for a company launcher */
 const IL_PLAIN = /^com\.(android|google|mediatek)\.[\w.]*launcher\d*$|^com\.android\.(settings|provision)$|^android$/i;
 /** the home app of a device without a known launcher, when it may be one the page has not met yet */
@@ -3303,10 +3313,10 @@ async function ilState(d) {
     "dumpsys user 2>/dev/null | grep -c no_usb_file_transfer", `cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | ${g}`,
     `pm list packages 2>/dev/null | ${g}`, `pm list packages -d 2>/dev/null | ${g}`, "dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'",
     "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'", `cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | ${g}`,
-    `pm list packages -u 2>/dev/null | ${g}`].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
-  if (p.length < 9) throw new Error("อ่านสถานะ iLauncher ไม่ครบ · ลองใหม่");
+    `pm list packages -u 2>/dev/null | ${g}`, IL_OVER_ASK].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
+  if (p.length < 10) throw new Error("อ่านสถานะ iLauncher ไม่ครบ · ลองใหม่");
   const pk = (t) => [...t.matchAll(/package:([\w.]+)/g)].map((m) => m[1]).filter((x) => IL.test(x)), cs = (t) => [...t.matchAll(/[\w.]+\/[\w.$]+/g)].map((m) => m[0]).filter((c) => IL.test(c.split("/")[0])), at = (t) => (t.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
-  return { home: at(p[0]), ban: /^\d+$/.test(p[1]) ? +p[1] > 0 : null, comps: cs(p[2]), icons: cs(p[7]), pkgs: pk(p[3]), off: pk(p[4]), had: pk(p[8]),
+  return { home: ilHome(at(p[0]), p[9], at(p[6])), ban: /^\d+$/.test(p[1]) ? +p[1] > 0 : null, comps: cs(p[2]), icons: cs(p[7]), pkgs: pk(p[3]), off: pk(p[4]), had: pk(p[8]),
     owner: (p[5].match(/package=([\w.]+)/) || [])[1] || "", top: at(p[6]) };
 }
 const ilLine = (s) => `หน้าหลัก ${s.home || "-"} · ข้อห้ามลบไฟล์ ${s.ban === null ? "อ่านไม่ได้" : s.ban ? "มี" : "ไม่มี"} · ผู้ดูแลเครื่อง ${s.owner || "ไม่มี"} · บนจอ ${s.top || "-"}`;
@@ -3495,7 +3505,7 @@ async function teachIl(d) {
   const rec = /64/.test((await d.sh("getprop ro.product.cpu.abi")).out) ? 24 : 16;
   say("จอสัมผัส: " + devs.map((v) => `${v.dev} ${v.mx}x${v.my}`).join(" · ") + ` · จอภาพ ${W}x${H} · ${rec} ไบต์`);
   const under = (ns, x, y) => ns.filter((n) => n.w > 0 && nodeKey(n) && n.w < W * 0.95 && Math.abs(n.x - x) <= n.w / 2 && Math.abs(n.y - y) <= Math.max(20, n.h / 2)).sort((p, q) => p.w * p.h - q.w * q.h)[0];
-  const isBox = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && ns.some((n) => /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i.test(n.text)));
+  const isBox = (ns) => ns.some((n) => IL_PW.test(n.text) || n.pass) || (ns.some((n) => /EditText/.test(n.cls)) && ns.some((n) => /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i.test(n.text)));
   const pids = (await d.sh(devs.map((v) => `rm -f ${v.f}; cat ${v.dev} > ${v.f} 2>/dev/null & echo $!`).join("; "))).out.match(/\d+/g) || [];
   setStatus(d, { title: "ทำที่เครื่องเองจนจบ · เว็บกำลังดู", big: "👆" });
   say("เริ่มดู: ทำที่เครื่องเองจนจบ (เปิดกล่องรหัส → พิมพ์รหัส → Confirm → จนออก) · หลังกล่องขึ้น แต่ละขั้นเว้นสัก 2 วิ · รอได้ 3 นาที");
@@ -3629,7 +3639,7 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   // uiautomator gives nothing while the screen is still moving: try again a few times before deciding
   const screen = async () => { for (let i = 0; i < 4; i++) { const n = await readScreen(d); if (n.length) return n; await sleep(700); } return []; };
   const btn = (ns, re) => ns.find((n) => re.test(n.text) && n.w > 0);
-  const has = (ns) => ns.some((n) => IL_PW.test(n.text)) || (ns.some((n) => /EditText/.test(n.cls)) && !!btn(ns, /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i));
+  const has = (ns) => ns.some((n) => IL_PW.test(n.text) || n.pass) || (ns.some((n) => /EditText/.test(n.cls)) && !!btn(ns, /^(confirm|cancel|ยืนยัน|ยกเลิก)$/i));
   await d.sh("input keyevent 224");
   await sleep(600);
   // the taps belong on iLauncher's own home screen, never on the app that happens to be open

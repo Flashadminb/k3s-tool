@@ -5698,13 +5698,13 @@ function battNow(ticked) {
       end({ op, level, serials });
     };
     function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; $("dlgErr").textContent = ""; }
-    $("dlgText").textContent = "🪫 เตือนแบตต่ำบนเครื่อง (ทดลอง)\nถึงกำหนดและไม่ได้ชาร์จ เครื่องจะสั่นและขึ้นข้อความเอง ไม่ต้องลงแอป";
+    $("dlgText").textContent = "🪫 เตือนแบตต่ำบนเครื่อง (ทดลอง)\nถึงกำหนดและไม่ได้ชาร์จ จอจะติดและกะพริบ เครื่องสั่น และขึ้นข้อความ";
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
       el("div", { class: "battlv" }, "เตือนเมื่อแบตเหลือ", lvl, "%"),
       el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
       el("div", { class: "battrows" }, ...rows.map((r) => r.row)),
-      el("div", { class: "battgo" }, el("button", { class: "blue", id: "battOn", text: "🪫 เปิดเตือน", onclick: go("on") }), el("button", { id: "battOff", text: "หยุดเตือน", onclick: go("off") }), el("button", { id: "battTry", text: "ลองเตือนตอนนี้", title: "ให้เครื่องสั่นและขึ้นข้อความทันที", onclick: go("try") })),
+      el("div", { class: "battgo" }, el("button", { class: "blue", id: "battOn", text: "🪫 เปิดเตือน", onclick: go("on") }), el("button", { id: "battOff", text: "หยุดเตือน", onclick: go("off") }), el("button", { id: "battTry", text: "ลองเตือนตอนนี้", title: "ให้จอกะพริบ สั่น และขึ้นข้อความทันที", onclick: go("try") })),
       el("div", { class: "mut battnote", text: "เครื่องที่ไม่ได้ติ๊กจะไม่ถูกเปลี่ยน · รีสตาร์ตเครื่องแล้วต้องเปิดใหม่" })));
     paint(); $("dlg").hidden = false; $("dlgNo").onclick = () => end(null);
   });
@@ -5721,7 +5721,7 @@ async function battWarn(ticked) {
       try {
         let say = a.op === "on" ? `เตือนที่ ${a.level}%` : "หยุดแล้ว";
         if (a.op === "on") await batt.start(d, a.level); else if (a.op === "off") await batt.stop(d);
-        else say = (await batt.tryNow(d)) === "ok" ? "ส่งข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้ จอกะพริบแทน";
+        else { const x = await batt.tryNow(d); say = `จอกะพริบ 5 ครั้ง · ${x.note ? "ส่งข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
         log(`${label(d)}: ${BATT_JOB[a.op]} · ${say}`);
         setStatus(d, { title: BATT_JOB[a.op], big: "🪫", done: true });
       } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }

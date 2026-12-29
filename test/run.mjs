@@ -1109,6 +1109,18 @@ ok(card.includes("WIFISERIAL001") && card.includes("10.0.0.5") && card.includes(
   writeFileSync(join(ROOT, "shot.png"), small);
   ok((await page.textContent("#wfMsg")).includes("ไม่มีใครกดอะไร 3 นาที"), "nobody touched it for 3 minutes: closed by itself");
 }
+{ // low-battery warning: from the card of a device, and from the top bar without ticking anything first
+  const bx = async () => { await page.waitForSelector("#battOn"); await page.waitForFunction(() => !/กำลังอ่าน/.test(document.getElementById("dlgList").textContent)); return page.$$eval(".battrows input:checked", (l) => l.map((x) => x.dataset.s).join()); }, line = () => page.textContent('.battrows label:has([data-s="WIFISERIAL001"])');
+  await page.click("#wfDetail button:has-text('🪫 เตือนแบต')"); ok(await bx() === "WIFISERIAL001", "low battery from the card: the box opens with this device ticked");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-batt-wifi.png" });
+  await page.click("#battOn"); await page.waitForFunction(() => /เปิดเตือนแบต 1 เครื่อง/.test(document.getElementById("wfMsg").textContent), null, { timeout: 8000 }).catch(() => {}); await idle();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-batt-card.png" });
+  await page.click("#wfDetail .wfx2");      // the open card lies over the end of the top bar
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-batt-bar.png" });
+  ok(await page.isVisible("#wfBatt") && await page.isHidden("#wfDock"), "low battery in the top bar too, also with nothing ticked"); await page.click("#wfBatt"); ok(await bx() === "" && (await line()).includes("เปิดเตือนอยู่ที่ 20%"), "low battery is on over Wi-Fi, nothing ticked beforehand");
+  await page.click('[data-s="WIFISERIAL001"]'); await page.click("#battOff"); await page.waitForFunction(() => /หยุดเตือนแบต 1 เครื่อง/.test(document.getElementById("wfMsg").textContent), null, { timeout: 8000 }).catch(() => {}); await idle();
+  await page.click("#wfBatt"); await bx(); ok((await line()).includes("ยังไม่ได้เปิด"), "low battery off again"); await page.click("#dlgNo"); }
+if (await page.isHidden("#wfDetail")) await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.click("#wfDetail .wfx2");
 ok(await page.isHidden("#wfDetail"), "popup closes");
 await click("wifiSelMode");

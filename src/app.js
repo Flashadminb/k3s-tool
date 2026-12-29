@@ -5419,6 +5419,7 @@ function wfCard(d) {
       monBtn(d.serial),
       find.mayFind() ? el("button", { text: find.finding(d.serial) ? "📶 กำลังหาอยู่" : "📶 เดินหา", title: "ให้เครื่องส่งสัญญาณบลูทูธ แล้วเดินหาด้วยมือถือ (ทดลอง)", onclick: () => find.openFind(d) }) : null,
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
+      el("button", { text: "🪫 เตือนแบต", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น และขึ้นข้อความเอง · เลือกได้ว่าเครื่องไหนใช้ (ทดลอง)", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
       el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
       el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })),

@@ -46,7 +46,7 @@ case "$1" in
     t com.oem.desk/.Desk HOME; t com.oem.quiet/.Hidden DEFAULT; printf '\\nReceiver Resolver Table:\\n'; t com.oem.quiet/.Rcv LAUNCHER
   elif [ "$2" = com.oem.home ]; then echo "        android.intent.category.HOME"; elif [ "$2" = com.android.settings ]; then printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n        abc com.android.settings/.Settings filter\\n        abd com.android.settings/.Settings$WifiSettingsActivity filter\\n        abe com.android.settings/.network.NetworkProviderSettings filter\\n        abf com.android.settings/.FallbackHome filter\\n        abg com.android.settings/.SubSettings filter\\n        abh com.android.settings/.Settings$AppInfoActivity filter\\n\\nReceiver Resolver Table:\\n        abi com.android.settings/.SomeReceiver filter\\n'; elif [ "$2" = ${ILP} ]; then echo "    versionName=$(cat "${join(ROOT, "il-ver")}" 2>/dev/null || echo 1.2.5)"; else echo "    versionName=1.2.$RANDOM"; fi;;
  connectivity) P="${join(ROOT, "p-")}$SERIAL"; ps=$(cat "$P" 2>/dev/null); [ -z "$ps" ] && exit 0; [ "$ps" = done ] && echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&VALIDATED}" || echo "  NetworkAgentInfo{ ni{[type: WIFI[]]} Capabilities: INTERNET&NOT_RESTRICTED&CAPTIVE_PORTAL}";;
- activity) [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in dial) echo "  mResumedActivity: ActivityRecord{4 u0 com.google.android.dialer/.Main t4}"; exit 0;; app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 ${ILP}/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
+ activity) [ -f "${join(ROOT, "il-over")}" ] && [ -n "$IL" ] && [ "$IL" != out ] && echo "    * Hist  #0: ActivityRecord{4 u0 ${ILP}/.Main t4}"; [ -n "$IL" ] && [ "$IL" != out ] && { case "$IL" in dial) echo "  mResumedActivity: ActivityRecord{4 u0 com.google.android.dialer/.Main t4}"; exit 0;; app) echo "  mResumedActivity: ActivityRecord{4 u0 com.flashexpress.kit/.Main t4}"; exit 0;; set) echo "  mResumedActivity: ActivityRecord{4 u0 com.android.settings/.Settings t4}"; exit 0;; esac; echo "  mResumedActivity: ActivityRecord{4 u0 ${ILP}/.MainActivity t4}"; exit 0; }; case "$(cat "${join(ROOT, "p-")}$SERIAL" 2>/dev/null)" in open|err) echo "  mResumedActivity: ActivityRecord{3 u0 com.android.captiveportallogin/.CaptivePortalLoginActivity t9}"; exit 0;; esac; [ -f "${join(ROOT, "w-")}$SERIAL" ] && echo "  mResumedActivity: ActivityRecord{1 u0 com.android.wallpaper/.CropActivity t5}" || echo "  mResumedActivity: ActivityRecord{2 u0 com.android.launcher3/.Launcher t1}";;
  account) [ "$(cat "${join(ROOT, "g-")}$SERIAL" 2>/dev/null)" = done ] && echo "  Account {name=hub@example.com, type=com.google}";;
  device_policy) [ -n "$IL" ] && [ -f "${join(ROOT, "il-do")}" ] && { echo "  Device Owner: admin=ComponentInfo{${ILP}/.Admin} package=${ILP}"; exit 0; }; echo "  Device Owner: admin=ComponentInfo{com.mdm.agent/com.mdm.agent.Admin} package=com.mdm.agent";;
  wifi) printf '  mFactoryMacAddress: a0:b1:c2:00:00:0%s\\n  mWifiInfo SSID: "Hub", BSSID: 11:22:33:44:55:66, MAC: da:00:00:00:00:01, Supplicant state: COMPLETED\\n' "\${SERIAL#TESTSERIAL00}";;
@@ -83,10 +83,11 @@ esac`);
 stub("cmd", `[ "$SERIAL" = TESTSERIAL003 ] && { echo "sh: cmd: not found" >&2; exit 127; }
 [ "$1" = package ] && [ "$2" = install-existing ] && { grep -vx "$3" "$PMSTATE" > "$PMSTATE.n"; mv "$PMSTATE.n" "$PMSTATE"; echo "Package $3 installed for user: 0"; }
 IL=$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)
+[ "$2" = resolve-activity ] && [ -f "${join(ROOT, "il-over")}" ] && { echo com.android.launcher3/.Launcher; exit 0; }
 [ "$2" = resolve-activity ] && [ -n "$IL" ] && { case "$IL" in out|open) false;; *) true;; esac || { echo com.oem.home/.Home; exit 0; }; echo ${ILP}/.MainActivity; exit 0; }
 [ "$2" = set-home-activity ] && { echo "cmd $*" >> "${join(ROOT, "calls.log")}"; [ -f "${join(ROOT, "il-noback")}" ] && { echo "Error: refused"; exit 1; }; echo home > "${join(ROOT, "il-")}$SERIAL"; echo Success; exit 0; }
 if [ "$2" = query-activities ]; then
-  case "$*" in *category.HOME*) echo "com.oem.home/.Home"; [ -n "$IL" ] && [ "$IL" != out ] && echo "${ILP}/.MainActivity"; exit 0;; *category.LAUNCHER*) [ -n "$IL" ] && echo "${ILP}/.Entry";; esac
+  case "$*" in *category.HOME*) echo "com.oem.home/.Home"; [ -f "${join(ROOT, "il-over")}" ] && exit 0; [ -n "$IL" ] && [ "$IL" != out ] && echo "${ILP}/.MainActivity"; exit 0;; *category.LAUNCHER*) [ -n "$IL" ] && echo "${ILP}/.Entry";; esac
   for p in com.flashexpress.kit jp.naver.line.android com.android.chrome com.android.settings; do grep -qx "$p" "$PMSTATE.dis" 2>/dev/null || echo "$p/.Main"; done
 fi
 if [ "$1" = statusbar ]; then P="${join(ROOT, "p-")}$SERIAL"; [ "$2" = expand-notifications ] && [ "$(cat "$P" 2>/dev/null)" = need ] && echo shade > "$P"; [ "$2" = collapse ] && [ "$(cat "$P" 2>/dev/null)" = shade ] && echo need > "$P"; exit 0; fi
@@ -709,6 +710,17 @@ console.log("iLauncher: out with today's code, and back in");
     await page.evaluate((e) => localStorage.setItem("k3s-tool:ilTeach", JSON.stringify({ [e + "|480x800"]: { menu: [], after: [] } })), ent);
     await click("ilAdvanced"); await idle();
     ok(at() === "home" && (await res()).includes("ยังไม่เคยสอนวิธีออก"), "not shown for this screen: left alone, says to show it: " + (await res()));
+    // the CT48's Enterprise Launcher lies on top of Android's own home screen (log of 2026-12-29): known by name, nothing guessed before it was shown
+    const urovo = "com.urovo.enterprisemodeldesktop"; writeFileSync(join(ROOT, "il-pkg"), urovo); writeFileSync(join(ROOT, "il-over"), "");
+    writeFileSync(il, "app"); await click("ilAdvanced"); await idle();
+    ok((await page.textContent("#log")).includes("ก่อนออก: หน้าหลัก " + urovo) && (await res()).includes("ยังไม่เคยสอนวิธีออก"), "on top of the home screen, below Flash Kit: seen as inside: " + (await res()));
+    { const p = person(); await wait(200); await click("ilTeach"); await idle(); await p; }
+    ok((await res()).includes("✓ จำแล้ว"), "its way out can be shown: " + (await res()));
+    writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
+    ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว") && (await page.textContent("#log")).includes("หลังออก: หน้าหลัก com.android.launcher3"), "left by the page: " + (await res()));
+    await click("ilBack"); await accept(); await idle();
+    ok(at() === "open" && (await res()).includes("✓ กลับเข้า iLauncher แล้ว"), "and opened again: " + (await res()));
+    rmSync(join(ROOT, "il-over"));
     rmSync(join(ROOT, "il-pkg")); await page.evaluate((v) => localStorage.setItem("k3s-tool:ilTeach", v), kept); quiet(); await page.evaluate(() => { document.getElementById("help").hidden = true; });
     writeFileSync(il, "out");
   }

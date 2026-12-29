@@ -1904,12 +1904,12 @@ async function loadInfo(d) {
     // Android 6 has no `cmd`: an installed iLauncher/kiosk app is taken as the home screen
     : ((await d.sh("pm list packages 2>/dev/null | grep -iE 'ilauncher|kiosk'")).out.match(/package:([\w.]+)/) || ["", ""])[1] + "/";
   i.home = (home.match(/^([\w.]+)\//) || [])[1] || "";
-  i.kiosk = /ilauncher|kiosk/i.test(i.home);
+  i.kiosk = /kiosk/i.test(i.home) || IL.test(i.home);
   // every app that can be the home screen: never switched off by the field lock (no home app = stuck on the logo)
   i.homes = await homeApps(d).catch(() => new Set());
   if (i.home) i.homes.add(i.home);
   // iLauncher on the device, in use or not: once left it is no home app any more, and the way back must still be offered
-  i.il = [...(await d.sh("pm list packages -u 2>/dev/null | grep -i ilauncher")).out.matchAll(/package:([\w.]+)/g)].map((m) => m[1]);
+  i.il = [...(await d.sh(`pm list packages -u 2>/dev/null | ${ilGrep()}`)).out.matchAll(/package:([\w.]+)/g)].map((m) => m[1]).filter((p) => IL.test(p));
   // with iLauncher on it: is it the manager of the device, and does the company's rule refuse deleting right now?
   if (i.il.length || i.kiosk) {
     const [n, o] = (await d.sh("dumpsys user 2>/dev/null | grep -c no_usb_file_transfer; echo @@; dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'")).out.split("@@").map((x) => x.trim());
@@ -3254,7 +3254,16 @@ function renderIlBoard(code, left, now) {
  * sendevent / raw touch writes were refused or too slow there, so they are gone.
  */
 const quickTaps = (d, x, y, n, gap = "0.12") => d.sh(`for i in ${Array.from({ length: n }, (_, i) => i).join(" ")}; do input tap ${x} ${y} & sleep ${gap}; done; wait`);
-const IL = /ilauncher/i;
+/** Is this app a company launcher? By its name, or because somebody showed the way out of it (CT48 "Enterprise Launcher", owner 2026-12-29: its name does
+ *  not say iLauncher). The apps shown are the first half of the keys of "ilTeach", so every computer knows them; ilNew = the one being shown right now */
+let ilNew = "";
+const ilShown = () => [...new Set([ilNew, ...Object.keys(st.load("ilTeach", {})).filter((k) => k.includes("|")).map((k) => k.split("|")[0])])].filter((p) => /^[\w.]+$/.test(p));
+const IL = { test: (p) => /ilauncher/i.test(p || "") || (!!p && ilShown().includes(p)) };
+const ilGrep = () => `grep -iE '${["ilauncher", ...ilShown()].join("|")}'`;
+/** Android's own home apps: what a device shows once it is out, so never to be taken for a company launcher */
+const IL_PLAIN = /^com\.(android|google|mediatek)\.[\w.]*launcher\d*$|^com\.android\.(settings|provision)$|^android$/i;
+/** the home app of a device without a known launcher, when it may be one the page has not met yet */
+const ilMaybe = ({ info: i }) => (!i.kiosk && !(i.il || []).length && i.home && !IL_PLAIN.test(i.home) ? i.home : "");
 /** which iLauncher a device used last: a device can have both apps, and only its own one is to be opened again */
 const ilWas = (serial, pkg) => { const m = st.load("ilWas", {}); if (pkg && m[serial] !== pkg) st.save("ilWas", { ...m, [serial]: pkg }); return m[serial] || ""; };
 /** Must this device leave iLauncher before anything can be deleted? The iLauncher that is also the manager of the device (Device Owner) sets the
@@ -3270,18 +3279,19 @@ const delMust = (d) => ilNeed(d) === "in" || delOut(d);
 const IL_FIND = "ต้องออก iLauncher";
 /** Where the device stands with iLauncher, reading only: the home app, the file restriction, who manages it, what is in front */
 async function ilState(d) {
+  const g = ilGrep();
   const p = (await d.sh(["cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1",
-    "dumpsys user 2>/dev/null | grep -c no_usb_file_transfer", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -i ilauncher",
-    "pm list packages 2>/dev/null | grep -i ilauncher", "pm list packages -d 2>/dev/null | grep -i ilauncher", "dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'",
-    "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | grep -i ilauncher",
-    "pm list packages -u 2>/dev/null | grep -i ilauncher"].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
+    "dumpsys user 2>/dev/null | grep -c no_usb_file_transfer", `cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | ${g}`,
+    `pm list packages 2>/dev/null | ${g}`, `pm list packages -d 2>/dev/null | ${g}`, "dumpsys device_policy 2>/dev/null | grep -A 5 'Device Owner'",
+    "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|ResumedActivity:'", `cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | ${g}`,
+    `pm list packages -u 2>/dev/null | ${g}`].join("; echo @@; "))).out.split("@@").map((x) => x.trim());
   if (p.length < 9) throw new Error("อ่านสถานะ iLauncher ไม่ครบ · ลองใหม่");
-  const pk = (t) => [...t.matchAll(/package:([\w.]+)/g)].map((m) => m[1]), cs = (t) => [...t.matchAll(/[\w.]+\/[\w.$]+/g)].map((m) => m[0]), at = (t) => (t.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
+  const pk = (t) => [...t.matchAll(/package:([\w.]+)/g)].map((m) => m[1]).filter((x) => IL.test(x)), cs = (t) => [...t.matchAll(/[\w.]+\/[\w.$]+/g)].map((m) => m[0]).filter((c) => IL.test(c.split("/")[0])), at = (t) => (t.match(/([\w.]+)\/[\w.$]+/) || [])[1] || "";
   return { home: at(p[0]), ban: /^\d+$/.test(p[1]) ? +p[1] > 0 : null, comps: cs(p[2]), icons: cs(p[7]), pkgs: pk(p[3]), off: pk(p[4]), had: pk(p[8]),
     owner: (p[5].match(/package=([\w.]+)/) || [])[1] || "", top: at(p[6]) };
 }
 const ilLine = (s) => `หน้าหลัก ${s.home || "-"} · ข้อห้ามลบไฟล์ ${s.ban === null ? "อ่านไม่ได้" : s.ban ? "มี" : "ไม่มี"} · ผู้ดูแลเครื่อง ${s.owner || "ไม่มี"} · บนจอ ${s.top || "-"}`;
-const ilKeep = (d, s) => { if (s.ban !== null) d.info.ban = s.ban; d.info.ilOwner = IL.test(s.owner); if (IL.test(s.home)) ilWas(d.serial, s.home); if (s.had.length) d.info.il = s.had; if (s.home) { d.info.home = s.home; d.info.kiosk = /ilauncher|kiosk/i.test(s.home); } };
+const ilKeep = (d, s) => { if (s.ban !== null) d.info.ban = s.ban; d.info.ilOwner = IL.test(s.owner); if (IL.test(s.home)) ilWas(d.serial, s.home); if (s.had.length) d.info.il = s.had; if (s.home) { d.info.home = s.home; d.info.kiosk = /kiosk/i.test(s.home) || IL.test(s.home); } };
 /** Outside for sure: another home app, or the file restriction is gone. A home app that cannot be read (Android 6) proves nothing */
 const ilOutside = (s, before) => (!!s.home && !IL.test(s.home)) || (!!before.ban && s.ban === false);
 const ilInside = (s) => IL.test(s.home || s.top);
@@ -3443,7 +3453,12 @@ async function ilMenuPress(d, nodes, screen, path, exit, W, H, say) {
  */
 async function teachIl(d) {
   const say = (t) => log(`${label(d)}: สอนจุดแตะ · ${t}`);
-  const first = await ilState(d), pkg = ilPkgOf(first), ver = await ilVer(d, pkg);
+  let first = await ilState(d);
+  if (!ilPkgOf(first) && first.home) {
+    if (IL_PLAIN.test(first.home)) throw new Error(`หน้าหลักของเครื่องนี้เป็นของ Android เอง (${first.home}) ไม่มีอะไรให้ออก · ถ้าเคยออกไว้ ให้กลับเข้าที่เครื่องก่อน แล้วสอนใหม่`);
+    ilNew = first.home; say(`หน้าหลักที่เว็บยังไม่รู้จัก: ${ilNew}`); first = await ilState(d);
+  }
+  const pkg = ilPkgOf(first), ver = await ilVer(d, pkg);
   say(`ก่อนเริ่ม: ${ilLine(first)} · iLauncher รุ่น ${ver || "-"}`);
   const sz = [...(await d.sh("wm size")).out.matchAll(/(\d+)x(\d+)/g)].pop();
   const W = sz ? +sz[1] : 480, H = sz ? +sz[2] : 854;
@@ -3606,6 +3621,8 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   const own = st.load("ilWay", {})[d.serial] === "auto";      // here the page found the place itself: do that again, not what was shown elsewhere
   if (own) ways.length = 0;
   state.way = ways[0];
+  // a launcher known only from being shown: nothing is tried by guessing on it
+  if (!ways.length && pkg && !/ilauncher/i.test(pkg)) throw new Error("ยังไม่เคยสอนวิธีออกของจอขนาดนี้ · กด 👆 สอนวิธีออก 1 ครั้ง");
   let wrong = false;      // a spot that is an app on this device
   /** Did the taps open an app? Then back to iLauncher at once: more taps would only land in that app. Returns its name */
   const strayed = async () => {
@@ -3655,7 +3672,7 @@ async function ilauncherAdvanced(d, pass, state, exit) {
       if (!why) break;
       say(why);
     }
-    const auto = !ways.length || (why && (wrong || pkg === "com.idata.ilauncher"));
+    const auto = !ways.length || (why && /ilauncher/i.test(pkg) && (wrong || pkg === "com.idata.ilauncher"));
     if (why && !auto) throw new Error(`${why} · เครื่องนี้น่าจะเป็น iLauncher อีกแบบ (รุ่น ${ver || "?"}) · กด 👆 สอนวิธีออก 1 ครั้ง เว็บจำแยกให้ ไม่ทับแบบเดิม`);
     if (!ways.length && (ilMenu(nodes) || (pkg && pkg !== "com.idata.ilauncher")) && (await menuWay([]))) return "";
     if (has(nodes)) say("หน้าใส่รหัสขึ้นแล้ว");
@@ -3723,10 +3740,13 @@ async function ilAfterTaps(d, after) {
 const ilTeachRun = (ask) => run("สอนจุดแตะ iLauncher", async () => {
   const d = targets()[0];
   if (!d) return false;
-  if (ask && !(await confirmBox(`สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. ทำให้กล่องรหัสขึ้น แบบที่ทำทุกวัน\n2. พิมพ์รหัส กด Confirm (สลับแป้นเป็นตัวเลขได้ ไม่มีผล)\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่เป็นแบบเดียวกัน\nK3S ที่ iLauncher คนละแบบ สอนแยกได้ ไม่ทับแบบเดิม`))) return false;
+  const odd = ilMaybe(d);
+  if (ask && !(await confirmBox(`${odd ? `หน้าหลักของเครื่องนี้คือ ${odd} เว็บยังไม่รู้จัก\nสอนเฉพาะเมื่อเครื่องอยู่ในหน้าล็อกของบริษัท (เช่น Enterprise Launcher)\n\n` : ""}สอนวิธีออกจาก iLauncher · ${label(d)}\nกดยืนยันแล้วไปทำที่เครื่องเองจนออก (มีเวลา 3 นาที):\n1. ทำให้กล่องรหัสขึ้น แบบที่ทำทุกวัน\n2. พิมพ์รหัส กด Confirm (สลับแป้นเป็นตัวเลขได้ ไม่มีผล)\n3. กดต่อจนออกจาก iLauncher\n\nเว้นแต่ละขั้นราว 2 วินาที · เว็บแค่ดูแล้วจำ ไม่จดรหัส · ทำครั้งเดียวใช้ได้กับทุกเครื่องที่เป็นแบบเดียวกัน\nK3S ที่ iLauncher คนละแบบ สอนแยกได้ ไม่ทับแบบเดิม`))) return false;
   setStatus(d, { title: "สอนจุดแตะ: ทำที่เครื่องเอง", big: "👆" });
   try {
     const t = await teachIl(d);
+    // the same launcher on the other devices connected now: known from here on, without reading them again
+    if (ilNew) for (const o of devices.values()) if (o.info.home === ilNew || o === d) { o.info.il = [ilNew]; o.info.kiosk = IL.test(o.info.home); }
     setStatus(d, { title: "จำจุดแตะแล้ว", big: "✓", done: true });
     $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "ok", text: `✓ จำแล้ว · ${t.open ? `เปิดกล่อง ${t.open.n} ครั้ง` : "เปิดเมนู แล้วกด Exit"} · หลัง Confirm ${t.after.length} จุด` })));
     wfShow(`${label(d)} ✓ จำวิธีออกแล้ว${t.kinds > 1 ? ` (จำไว้ ${t.kinds} แบบ เว็บเลือกให้เอง)` : ""} · ครั้งหน้ากด 🚪 ออก iLauncher ได้เลย`);
@@ -3736,7 +3756,7 @@ const ilTeachRun = (ask) => run("สอนจุดแตะ iLauncher", async (
     $("ilResult").replaceChildren(el("div", { class: "item" }, el("span", { text: label(d) }), el("span", { class: "bad", text: "✗ " + e.message })));
     wfShow(`${label(d)} ✗ ${e.message}`, true);
     throw e;
-  }
+  } finally { ilNew = ""; }
 }, "UNKNOWN");
 /** The iLauncher code of today: typed in its box, kept for the day, or asked for now. null = not given, nothing was done to any device */
 async function ilAsk() {
@@ -5397,7 +5417,7 @@ function wfCard(d) {
       ...(i.boot ? [...kv("ดับครั้งล่าสุด", bootText(i.boot)), ...kv("เปิดกลับมาเมื่อ", i.bootAt ? fmtTime(i.bootAt) : "-")] : []),
       ...kv("หน้าจอ", i.screenOn === false ? "ดับอยู่" : i.screenOn ? "เปิดอยู่" : "-"),
       ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
-      ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : "ไม่มี"),
+      ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : ilMaybe(d) ? "ยังไม่รู้จัก" : "ไม่มี"), ...(hasIl || !i.home ? [] : kv("แอปหน้าหลัก", i.home)),
       ...kv("ตำแหน่งล่าสุด", r && r.apBssid ? wfWhere(r) : "ยังไม่รู้")),
     grp("ลบไฟล์", 2, "",
       hasIl ? el("select", { class: "wfsel wide", title: "วิธีลบ", onchange: (e) => wifi.delWay.set(d.serial, e.target.value) },
@@ -5411,6 +5431,7 @@ function wfCard(d) {
       el("button", { text: "🚪 ออก", title: "ออก iLauncher · ใช้รหัสวันนี้", onclick: only(() => actions.ilOut()) }),
       el("button", { text: "↩ กลับเข้า", title: "กลับเข้า iLauncher", onclick: only(() => actions.ilBack()) }),
       canShare() ? el("button", { text: "👆 สอนวิธีออก", title: "ทำที่เครื่องเอง 1 ครั้ง เว็บดูแล้วจำ", onclick: only(() => ilTeachRun(true)) }) : null) : null,
+    ilMaybe(d) && canShare() ? grp("iLauncher", 1, "ยังไม่รู้จัก", el("button", { text: "👆 สอนวิธีออก", title: `หน้าหลัก ${i.home} · ทำที่เครื่องเอง 1 ครั้ง เว็บดูแล้วจำ แล้วปุ่ม ออก / กลับเข้า จะขึ้นให้`, onclick: only(() => ilTeachRun(true)) })) : null,
     grp("ล็อกออกงาน", 3, locked ? "ล็อกอยู่" : "ไม่ล็อก", mode,
       el("button", { class: "blue", text: "🔒 ล็อก", onclick: () => wifiLockDo(mode.value, [d.serial]) }),
       el("button", { class: "lime", text: "🔓 ปลดล็อก", onclick: only(() => actions.lockRelease()) })),

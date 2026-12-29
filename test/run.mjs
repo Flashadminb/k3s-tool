@@ -412,10 +412,19 @@ ok(trashCount() === "3", "trash kept after cancel");
 
 console.log("fail: confirm only, no typing (fast delete on: media store first, then the rest)");
 put(join(SD, "imagePath/fail", "note.txt"), 1);   // not a photo: the media store does not know it, the normal delete removes it
+put(join(SD, "imagePath/fail", "big.jpg"), 200 * 1024);
 await page.check("#fastDelete");
 await click("fail"); await page.waitForSelector("#dlg:not([hidden])");
 ok(await page.isHidden("#dlgInput"), "no DELETE text box");
-await page.click("#dlgOk"); await idle();
+await page.evaluate(() => { window.__lineDelay = 7000; });      // the first line (the one-call part) comes late, as on a real device
+await page.click("#dlgOk");
+await page.waitForFunction(() => /กำลังลบรวดเดียว ตัวเลขจะค้างสักพัก/.test(document.getElementById("busy").textContent), null, { timeout: 15000 });
+ok(true, "fast delete says that the number stands still for a while");
+await page.waitForFunction(() => { const t = document.getElementById("busy").textContent; return /คืนพื้นที่แล้ว/.test(t); }, null, { timeout: 7000 }).then(() => ok(true, "and shows the space that came back"), async () => ok(false, "no space shown: " + (await page.textContent("#busy"))));
+await page.waitForFunction(() => { const t = document.getElementById("busy").textContent; return /กำลังลบ/.test(t) && !/รวดเดียว/.test(t); }, null, { timeout: 15000 });
+ok(true, "the note goes away once the files are counted again");
+await page.evaluate(() => { window.__lineDelay = 0; });
+await idle();
 ok(count("imagePath/fail") === "0", "fail emptied (names with spaces and quotes)");
 const mediaCall = readFileSync(join(ROOT, "calls.log"), "utf8").split("\n").filter((l) => l.startsWith("content delete")).pop() || "";
 ok(/_data LIKE '\/storage\/emulated\/0\/imagePath\/fail\/%' ESCAPE/.test(mediaCall), "fast delete asks the media store for exactly that folder: " + mediaCall.slice(0, 160));

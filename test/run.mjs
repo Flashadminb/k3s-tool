@@ -127,8 +127,8 @@ if [ -n "$il" ]; then
    tap:home) if [ -f "${join(ROOT, "il-icons")}" ]; then [ "$3" -gt 1000 ] && [ "$3" -lt 1140 ] && { echo dial > "$I"; exit 0; }; [ "$3" -gt 1140 ] || exit 0; fi
     [ -f "${join(ROOT, "il-old")}" ] && { [ "$2,$3" = 670,70 ] && echo apps > "$I"; exit 0; }; echo t >> "$I.n"; [ "$(wc -l < "$I.n")" -ge "$([ "$SERIAL" = WIFISERIAL001 ] && echo 3 || echo 4)" ] && { echo box > "$I"; rm -f "$I.n"; };;
    text:box) printf '%s' "$2" > "$I.pw";;
-   tap:box) [ "$3" = 850 ] && { [ "$(cat "$I.pw" 2>/dev/null)" = 765432 ] && { [ -f "${join(ROOT, "il-old")}" ] && echo out > "$I" || echo menu > "$I"; }; }; [ "$3" -lt 500 ] && echo home > "$I";;
-   tap:apps) [ "$3" = 240 ] && echo box > "$I";;
+   tap:box) [ "$3" = 850 ] && { [ "$(cat "$I.pw" 2>/dev/null)" = 765432 ] && { [ -f "${join(ROOT, "il-old")}" ] && [ ! -f "${join(ROOT, "il-over")}" ] && echo out > "$I" || echo menu > "$I"; }; }; [ "$3" -lt 500 ] && echo home > "$I";;
+   tap:apps) [ -f "${join(ROOT, "il-over")}" ] && { [ "$3" = 150 ] && echo box > "$I"; exit 0; }; [ "$3" = 240 ] && echo box > "$I";;
    tap:menu) [ "$3" = 1050 ] && [ ! -f "${join(ROOT, "il-stuck")}" ] && echo out > "$I";;
   esac
   exit 0
@@ -172,8 +172,10 @@ case "$gs" in
  ilhome) [ -f "${join(ROOT, "il-old")}" ] && n='<node text="" resource-id="com.android.app.ilauncher:id/more" class="android.widget.ImageView" clickable="true" bounds="[640,40][700,100]" /><node text="12:45" bounds="[100,200][600,300]" />' || n='<node text="12:45" bounds="[100,200][600,300]" />';;
  ildial) n='<node text="Search contacts" bounds="[60,60][660,140]" />';;
  ilbox) n='<node text="Please enter the password for advanced settings" bounds="[60,500][660,600]" /><node text="" class="android.widget.EditText" focused="true" bounds="[60,620][660,720]" /><node text="Cancel" bounds="[60,800][300,900]" /><node text="Confirm" bounds="[400,800][660,900]" />';;
- ilapps) n='<node text="Setting" bounds="[420,110][700,190]" /><node text="Exit" bounds="[420,200][700,280]" /><node text="765432" bounds="[60,300][400,350]" />';;
- ilmenu) n='<node text="iLauncher Settings" bounds="[60,800][660,900]" /><node text="Exit iLauncher" bounds="[60,1000][660,1100]" />';;
+ ilapps) n='<node text="Setting" bounds="[420,110][700,190]" /><node text="Exit" bounds="[420,200][700,280]" /><node text="765432" bounds="[60,300][400,350]" />'
+  [ -f "${join(ROOT, "il-over")}" ] && n='<node text="Admin settings" bounds="[420,110][700,190]" /><node text="Device information" bounds="[420,200][700,280]" /><node text="Launched" bounds="[420,290][700,370]" />';;
+ ilmenu) n='<node text="iLauncher Settings" bounds="[60,800][660,900]" /><node text="Exit iLauncher" bounds="[60,1000][660,1100]" />'
+  [ -f "${join(ROOT, "il-over")}" ] && n='<node text="Launcher settings" bounds="[60,800][660,900]" /><node text="Exit" bounds="[60,1000][660,1100]" />';;
  pshade) n='<node text="BPLBHUB#Warehouse5G" bounds="[0,40][720,90]" /><node text="Sign in to Wi-Fi network" bounds="[0,100][720,200]" />';;
  pform) n="$F";;
  perr) n="$F"'<node text="Invalid password" bounds="[40,500][680,560]" />';;
@@ -232,7 +234,7 @@ const count = (d) => existsSync(join(SD, d)) ? execFileSync("sh", ["-c", `find "
 
 // a person leaves the iLauncher with "Setting · Exit" by hand while the page watches the touch screen
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const person = async (fast) => {
+const person = async (fast, more) => {
   writeFileSync(join(ROOT, "il-TESTSERIAL001"), "home"); execFileSync("mkfifo", [join(ROOT, "touch")]);
   const f = await open(join(ROOT, "touch"), "w"); let t = 100;
   const ev = (type, code, val) => { const b = Buffer.alloc(16); b.writeInt32LE(Math.floor(t), 0); b.writeInt32LE(Math.round((t % 1) * 1e6), 4); b.writeUInt16LE(type, 8); b.writeUInt16LE(code, 10); b.writeInt32LE(val, 12); return b; };
@@ -242,7 +244,7 @@ const person = async (fast) => {
   else { await next(670, 70, "apps"); await next(560, 240, "box"); }
   // typing: the keyboard is switched to numbers first, and one key lies where Confirm was
   await wait(3000); for (const [x, y] of [[61, 1381], [111, 1111], [530, 850], [222, 1222], [333, 1133]]) await tap(x, y, 0.4);
-  await next(530, 850, "out");
+  await next(530, 850, more ? "menu" : "out"); if (more) await next(360, 1050, "out");
   await wait(4000); await f.close(); rmSync(join(ROOT, "touch"), { force: true });
 };
 
@@ -716,10 +718,16 @@ console.log("iLauncher: out with today's code, and back in");
     const urovo = "com.urovo.enterprisemodeldesktop"; writeFileSync(join(ROOT, "il-pkg"), urovo); writeFileSync(join(ROOT, "il-over"), "");
     writeFileSync(il, "app"); await click("ilAdvanced"); await idle();
     ok((await page.textContent("#log")).includes("ก่อนออก: หน้าหลัก " + urovo) && (await res()).includes("ยังไม่เคยสอนวิธีออก"), "on top of the home screen, below Flash Kit: seen as inside: " + (await res()));
-    { const p = person(); await wait(200); await click("ilTeach"); await idle(); await p; }
+    { const p = person(false, true); await wait(200); await click("ilTeach"); await idle(); await p; }
+    const way = await page.evaluate((k) => JSON.parse(localStorage.getItem("k3s-tool:ilTeach"))[k], urovo + "|720x1440");
+    ok(way && way.menu[0].x === 670 && way.after.map((p) => p.name).join() === "Exit" && !/1381|1111|1222|1133/.test(JSON.stringify(way)), "kept: what opened its menu and Exit after the code, nothing typed: " + JSON.stringify(way));
     ok((await res()).includes("✓ จำแล้ว"), "its way out can be shown: " + (await res()));
     writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
     ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว") && (await page.textContent("#log")).includes("หลังออก: หน้าหลัก com.android.launcher3"), "left by the page: " + (await res()));
+    // shown before this was known (NW 07): no taps after the code were kept, Exit is found by its name
+    await page.evaluate((k) => { const t = JSON.parse(localStorage.getItem("k3s-tool:ilTeach")); t[k].after = []; localStorage.setItem("k3s-tool:ilTeach", JSON.stringify(t)); }, urovo + "|720x1440");
+    writeFileSync(il, "home"); await click("ilAdvanced"); await idle();
+    ok(at() === "out" && (await res()).includes("✓ ออกจาก iLauncher แล้ว"), "also with what was shown before that: " + (await res()));
     await click("ilBack"); await accept(); await idle();
     ok(at() === "open" && (await res()).includes("✓ กลับเข้า iLauncher แล้ว"), "and opened again: " + (await res()));
     rmSync(join(ROOT, "il-over"));

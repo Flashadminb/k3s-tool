@@ -5459,7 +5459,7 @@ function wfCard(d) {
       monBtn(d.serial),
       find.mayFind() ? el("button", { text: find.finding(d.serial) ? "📶 กำลังหาอยู่" : "📶 เดินหา", title: "ให้เครื่องส่งสัญญาณบลูทูธ แล้วเดินหาด้วยมือถือ (ทดลอง)", onclick: () => find.openFind(d) }) : null,
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
-      el("button", { text: "🪫 เตือนแบต", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น และขึ้นข้อความเอง · เลือกได้ว่าเครื่องไหนใช้ (ทดลอง)", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
+      el("button", { text: "🪫 เตือนแบต / ห้ามใช้", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น ขึ้นข้อความ และดับจอจนกว่าจะชาร์จได้ (ถ้าเปิดไว้) · เลือกได้ว่าเครื่องไหนใช้ (ทดลอง)", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
       el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
       el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })),
@@ -5701,6 +5701,8 @@ function battNow(ticked) {
   return new Promise((resolve) => {
     const ds = all().sort((a, b) => label(a).localeCompare(label(b), "th", { numeric: true }));
     const count = el("b", {}), lvl = el("input", { type: "number", id: "battLevel", min: String(batt.LEVEL.min), max: String(batt.LEVEL.max), value: String(st.load("battLevel", batt.LEVEL.def)) });
+    const cut = el("input", { type: "number", id: "battCut", min: String(batt.BLOCK.min), max: String(batt.LEVEL.max - 1), value: String(st.load("battCut", batt.BLOCK.def)) }), cutOn = el("input", { type: "checkbox", id: "battCutOn" });
+    cutOn.addEventListener("change", paint);
     const rows = ds.map((d) => {
       const c = el("input", { type: "checkbox", "data-s": d.serial }), s = el("small", { text: "กำลังอ่าน ..." }), b = d.info.battery && d.info.battery.level;
       c.checked = ticked.includes(d.serial); c.addEventListener("change", paint);
@@ -5711,25 +5713,28 @@ function battNow(ticked) {
     allBox.addEventListener("change", () => { rows.forEach((r) => (r.c.checked = allBox.checked)); paint(); });
     const end = (v) => { $("dlg").hidden = true; $("dlgOk").hidden = false; $("dlgList").replaceChildren(); $("dlgErr").textContent = ""; $("dlgNo").onclick = null; resolve(v); };
     const go = (op) => () => {
-      const serials = rows.filter((r) => r.c.checked).map((r) => r.d.serial), level = batt.cleanLevel(lvl.value);
+      const serials = rows.filter((r) => r.c.checked).map((r) => r.d.serial), level = batt.cleanLevel(lvl.value), block = cutOn.checked ? batt.cleanBlock(cut.value, level) : 0;
       if (!serials.length) { $("dlgErr").textContent = "ติ๊กเครื่องที่ต้องการก่อน"; return; }
       if (op === "on" && !level) { $("dlgErr").textContent = `ใส่ตัวเลข ${batt.LEVEL.min} ถึง ${batt.LEVEL.max}`; lvl.focus(); return; }
-      if (op === "on") st.save("battLevel", level);
-      end({ op, level, serials });
+      if (op === "on" && cutOn.checked && !block) { $("dlgErr").textContent = `ห้ามใช้ต้องเป็นตัวเลข ${batt.BLOCK.min} ถึง ${level - 1} (ต่ำกว่าที่เตือน)`; cut.focus(); return; }
+      if (op === "on") { st.save("battLevel", level); if (block) st.save("battCut", block); }
+      end({ op, level, block, serials });
     };
-    function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; $("dlgErr").textContent = ""; }
-    $("dlgText").textContent = "🪫 เตือนแบตต่ำบนเครื่อง (ทดลอง)\nถึงกำหนดและไม่ได้ชาร์จ จอจะติดและกะพริบ เครื่องสั่น และขึ้นข้อความ";
+    function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; cut.disabled = !cutOn.checked; $("dlgErr").textContent = ""; }
+    $("dlgText").textContent = "🪫 แบตต่ำ: เตือน / ห้ามใช้งาน (ทดลอง)";
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
       el("div", { class: "battlv" }, "เตือนเมื่อแบตเหลือ", lvl, "%"),
+      el("div", { class: "battlv battcut" }, el("label", {}, cutOn, "⛔ ห้ามใช้เมื่อเหลือ"), cut, "%"),
+      el("div", { class: "mut battnote", text: "เตือน = จอกะพริบ สั่น ขึ้นข้อความ · ห้ามใช้ = เตือนก่อน 1 นาที แล้วจอดับทุกครั้งที่เปิด จนกว่าจะเสียบชาร์จ (งานและแอปไม่ถูกปิด)" }),
       el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
       el("div", { class: "battrows" }, ...rows.map((r) => r.row)),
-      el("div", { class: "battgo" }, el("button", { class: "blue", id: "battOn", text: "🪫 เปิดเตือน", onclick: go("on") }), el("button", { id: "battOff", text: "หยุดเตือน", onclick: go("off") }), el("button", { id: "battTry", text: "ลองเตือนตอนนี้", title: "ให้จอกะพริบ สั่น และขึ้นข้อความทันที", onclick: go("try") })),
+      el("div", { class: "battgo" }, el("button", { class: "blue", id: "battOn", text: "🪫 เปิดใช้", onclick: go("on") }), el("button", { id: "battOff", text: "หยุดทั้งหมด", title: "หยุดทั้งเตือนและห้ามใช้ในเครื่องที่ติ๊ก", onclick: go("off") }), el("button", { id: "battFree", text: `🔓 ปลด ${batt.FREE_MIN} นาที`, title: "ให้ใช้ต่อได้ชั่วคราวทั้งที่แบตต่ำ", onclick: go("free") }), el("button", { id: "battTry", text: "🔔 ลองเตือน", title: "ให้จอกะพริบ สั่น และขึ้นข้อความทันที", onclick: go("try") }), el("button", { id: "battTryCut", text: "⛔ ลองห้ามใช้", title: `จอดับทุกครั้งที่กดเปิด ครบ ${batt.TRY_S} วินาทีแล้วใช้ได้ปกติเอง`, onclick: go("tryCut") })),
       el("div", { class: "mut battnote", text: "เครื่องที่ไม่ได้ติ๊กจะไม่ถูกเปลี่ยน · รีสตาร์ตเครื่องแล้วต้องเปิดใหม่" })));
     paint(); $("dlg").hidden = false; $("dlgNo").onclick = () => end(null);
   });
 }
-const BATT_JOB = { on: "เปิดเตือนแบต", off: "หยุดเตือนแบต", try: "ลองเตือนแบต" };
+const BATT_JOB = { on: "เปิดเตือนแบต", off: "หยุดเตือนแบต", try: "ลองเตือนแบต", tryCut: "ลองห้ามใช้", free: "ปลดชั่วคราว" };
 async function battWarn(ticked) {
   if (!all().length) throw new Error("NOT_CONNECTED");
   const a = await battBox(ticked);
@@ -5739,9 +5744,10 @@ async function battWarn(ticked) {
     const ts = targets(), fails = [];
     await Promise.all(ts.map(async (d) => {
       try {
-        let say = a.op === "on" ? `เตือนที่ ${a.level}%` : "หยุดแล้ว";
-        if (a.op === "on") await batt.start(d, a.level); else if (a.op === "off") await batt.stop(d);
-        else { const x = await batt.tryNow(d); say = `จอกะพริบ 5 ครั้ง · ${x.note ? "ส่งข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
+        let say = a.op === "on" ? `เตือนที่ ${a.level}% · ` + (a.block ? `ห้ามใช้ที่ ${a.block}%` : "ไม่ห้ามใช้") : a.op === "free" ? `ใช้ต่อได้ ${batt.FREE_MIN} นาที` : "หยุดแล้ว";
+        if (a.op === "on") await batt.start(d, a.level, a.block); else if (a.op === "off") await batt.stop(d); else if (a.op === "free") await batt.free(d);
+        else if (a.op === "tryCut") { const n = await batt.tryBlock(d); if (!n) throw new Error("จอไม่ยอมดับตามคำสั่ง"); say = `ดับจอไป ${n} ครั้ง · ใช้ได้ปกติแล้ว`; }
+        else { const x = await batt.tryNow(d); say = `จอกะพริบ 5 ครั้ง · ${x.text ? "สั่งขึ้นข้อความทับหน้าจอแล้ว" : x.note ? "ข้อความอยู่ในแถบแจ้งเตือนเท่านั้น" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
         log(`${label(d)}: ${BATT_JOB[a.op]} · ${say}`);
         setStatus(d, { title: BATT_JOB[a.op], big: "🪫", done: true });
       } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }

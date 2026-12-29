@@ -813,7 +813,7 @@ async function publicApi(req, env, url, body) {
 }
 
 const FT = (req) => ({ one, many, exec, json, bad, html, clip, limited, over, randToken, sha, display, logEv, req });      // helpers for find.js
-const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/sw.js"]);
+const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/sw.js", "/version.txt"]);
 
 export default {
   // once a minute (wrangler.toml [triggers]): Telegram alerts

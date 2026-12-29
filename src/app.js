@@ -6,6 +6,7 @@ import * as mon from "./monitor.js";
 import * as find from "./find.js";
 import { initLive, startLive, stopLive, liveDev, mayLive, capture, drawLiveSet } from "./live.js";
 import { initDoctor, startDoctor, mayAi, drawAiSet } from "./doctor.js";
+import { watchVersion } from "./newver.js";
 import * as wall from "./wall.js";
 import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
@@ -6919,6 +6920,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))) });
   initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));
+  watchVersion({ el, confirmBox, busy: () => { const n = [...devices.values()].filter((d) => d.busy).length; return n ? `มี ${n} เครื่องกำลังทำงานอยู่` : queue.length ? "มีงานรอคิวอยู่" : wifi.add.on ? "กำลังเพิ่มเครื่องอยู่" : ""; } });
   applyRole(await auth.initAuth());
   keyMigration();
   find.resumeFinds();

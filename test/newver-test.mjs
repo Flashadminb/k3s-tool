@@ -1,0 +1,28 @@
+// "A newer version is online" (src/newver.js): a pretend site whose version.txt changes while the page is open. The clock is moved by hand.
+import { createRequire } from "node:module"; import { readFileSync } from "node:fs"; import http from "node:http";
+const { chromium } = createRequire(import.meta.url)("playwright");
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("  FAIL " + m); } };
+const A = "aaaaaaaaaaaa", B = "bbbbbbbbbbbb", raw = readFileSync(new URL("../dist/test.html", import.meta.url), "utf8");
+let online = A, looks = 0, opened = 0, broken = false;
+const srv = http.createServer((q, r) => {
+  if (q.url === "/version.txt") { looks++; if (broken) { r.writeHead(500); return r.end("<html>"); } return r.end(online + "\n"); }
+  if (q.url !== "/") { r.writeHead(404); return r.end(); }
+  opened++; r.setHeader("content-type", "text/html; charset=utf-8"); r.end(raw.replace("__BUILD__", online));
+}).listen(0);
+const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await ctx.newPage(), errs = []; page.on("pageerror", (e) => errs.push(e.stack));
+await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); } catch (e) {} });
+await page.exposeFunction("__sh", () => ({ out: "", err: "", code: 0 })); await page.exposeFunction("__push", () => {}); await page.exposeFunction("__pull", () => []);
+await page.clock.install(); await page.goto(`http://localhost:${srv.address().port}/`); await page.waitForFunction(() => document.querySelector("#homeTiles button, .tabs button.on"));
+const shown = () => page.locator("#newVer").count(), later = async (min) => { const n = looks; await page.clock.fastForward(min * 60e3); for (let i = 0; i < 20 && looks === n; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 150)); };
+const back = async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await new Promise((r) => setTimeout(r, 300)); };
+ok(looks === 0, "just opened: nothing to ask"); await later(10); ok(looks === 1 && !(await shown()), "10 minutes later it looks once: still the newest, no bar");
+await back(); ok(looks === 1, "back at the tab a moment later: does not ask again"); await later(10.1); broken = true; online = B; await later(10); ok(!(await shown()), "an answer that is no version is not taken for one"); broken = false;
+await later(10); ok(await shown() === 1 && (await page.textContent("#newVer")).includes("เว็บมีรุ่นใหม่"), "a newer one online: the bar says so"); const n = looks; await later(10); ok(looks === n && opened === 1, "no more questions after that, and it never reloads by itself");
+const fit = () => page.evaluate(() => { const b = document.getElementById("newVer").getBoundingClientRect(), over = [...document.querySelectorAll(".top>*:not(#newVer)")].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.height && r.bottom > b.top + 1 && r.top < b.bottom - 1; }), g = document.getElementById("newVerGo").getBoundingClientRect(); return !over.length && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && document.getElementById("newVerGo").contains(document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2)); });
+for (const m of ["tools", "wifi"]) { await page.evaluate((x) => document.querySelector(`#modeSw [data-mode=${x}]`).click(), m); await new Promise((r) => setTimeout(r, 400)); ok(await fit(), "covers nothing of the header and can be pressed: " + m); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-nv-${m}.png` }); }
+await page.setViewportSize({ width: 390, height: 844 }); ok(await fit(), "on a phone too"); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-nv-phone.png` }); await page.setViewportSize({ width: 1440, height: 900 });
+await page.click("#newVerLater"); ok(!(await shown()), "put off: gone"); await later(30); ok(!(await shown()), "quiet for an hour"); await later(31); await later(10); ok(await shown() === 1, "then it says so again");
+await page.evaluate(() => window.__devs([{ serial: "FAKE1", info: {}, busy: "ลบไฟล์", via: "usb", close() {} }])); await page.click("#newVerGo"); await page.waitForSelector("#dlg:not([hidden])"); ok((await page.textContent("#dlgText")).includes("1 เครื่องกำลังทำงาน"), "a device is working: asks first"); await page.click("#dlgNo"); await new Promise((r) => setTimeout(r, 200)); ok(opened === 1, "no: stays");
+await page.evaluate(() => window.__devs([])); await page.click("#newVerGo"); await page.waitForFunction((v) => document.querySelector('meta[name="idt-build"]').content === v, B); ok(opened === 2, "reload: the new page is there"); await page.waitForFunction(() => document.querySelector(".tabs button.on")); await later(10.1); ok(!(await shown()), "and the bar is gone");
+const other = await ctx.newPage(); let asked = 0; other.on("request", (q) => { if (/version/.test(q.url())) asked++; }); await other.route("**/*", (r) => (/version/.test(r.request().url()) ? r.continue() : r.fulfill({ contentType: "text/html; charset=utf-8", body: raw }))); await other.clock.install(); await other.goto(`http://localhost:${srv.address().port}/`); await other.clock.fastForward(11 * 60e3); await new Promise((r) => setTimeout(r, 300)); ok(asked === 0, "a page without a number (test page, saved file) never asks");
+ok(errs.length === 0, "no page errors " + errs.join(" | ")); await browser.close(); srv.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

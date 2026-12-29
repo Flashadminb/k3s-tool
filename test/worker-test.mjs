@@ -4,7 +4,7 @@
 import { unstable_dev } from "wrangler";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { rmSync } from "node:fs";
+import { rmSync, readFileSync } from "node:fs";
 const require0 = createRequire(import.meta.url);
 
 execFileSync("node", ["build.mjs"], { stdio: "ignore" });
@@ -43,6 +43,7 @@ try {
   for (const f of ["/index.html", "/classic.html", "/preview.html"]) ok((await req(f)).status === 302, `${f} not served without login`);
   ok((await req("/api/settings")).status === 401 && (await req("/api/users")).status === 401, "internal APIs refuse anonymous calls");
   ok((await req("/manifest.webmanifest")).status === 200, "install-as-app files stay public");
+  const ver = await req("/version.txt"); ok(ver.status === 200 && /^[0-9a-f]{12}\n$/.test(ver.text) && readFileSync("dist/k3s-tool.html", "utf8").includes(`content="${ver.text.trim()}"`) && readFileSync("dist/classic.html", "utf8").includes(`content="${ver.text.trim()}"`), "the number of the page online is public, says nothing else, and is the one in both pages");
 
   console.log("first owner");
   ok((await req("/login")).text.includes("สร้างบัญชีเจ้าของระบบ"), "first visit offers owner setup");

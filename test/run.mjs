@@ -1306,7 +1306,9 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("NO_DEVICE_SELECTED")) errors.splice(i, 1);
   await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__devs([]); const k = "k3s-tool:registry", r = JSON.parse(localStorage[k]); delete r.FAKECABLE1; localStorage[k] = JSON.stringify(r); document.getElementById("help").hidden = true; }); }
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
-ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first");
+// the pretend cable device was taken away just above: on a busy computer the page needs a moment to drop its tile
+await page.waitForFunction(() => (document.querySelector("#wfList .wfdev") || { dataset: {} }).dataset.serial === "TESTSERIAL001", null, { timeout: 10000 }).catch(() => {});
+ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first (" + (await page.$$eval("#wfList .wfdev", (l) => l.map((x) => x.dataset.serial).join())) + ")");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=tools]").click());
 await page.waitForTimeout(700);
 ok((await page.evaluate(() => window.__stopped || 0)) === stopped0, "leaving the page: nothing to let go, adb is not touched");

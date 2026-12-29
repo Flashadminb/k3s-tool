@@ -3,7 +3,7 @@ import { createRequire } from "node:module"; import { readFileSync, writeFileSyn
 import { start, stop, tryNow, tryBlock, free, state, startCmd, cleanLevel, cleanBlock, readState, stateText } from "../src/battwarn.js";
 const { chromium } = createRequire(import.meta.url)("playwright");
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("  FAIL " + m); } }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(40)) if (await f()) return true; return false; };
+const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(40)) if (await f()) return true; return false; };
 const ROOT = mkdtempSync(join(tmpdir(), "batt-")), BIN = join(ROOT, "bin"); mkdirSync(BIN);
 const stub = (n, b) => { writeFileSync(join(BIN, n), "#!/bin/sh\n" + b + "\n"); chmodSync(join(BIN, n), 0o755); };
 stub("sleep", `[ "$1" = 60 ] && exec /bin/sleep 0.2; exec /bin/sleep 0.02`);      // not faster: every round starts programs, and the other suites run at the same time
@@ -64,7 +64,8 @@ const html = readFileSync(new URL("../dist/test.html", import.meta.url)), srv = 
 const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: process.env.SHOT ? 2 : 1 }), errs = []; page.on("pageerror", (e) => errs.push(e.stack));
 await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); } catch (e) {} });
 await page.exposeFunction("__sh", async (s, c) => (/idata-batt/.test(c) ? dev[s].sh(c) : { out: /getprop ro.product.model/.test(c) ? "K3S" : /ro.build.version.release/.test(c) ? "12" : /version.sdk/.test(c) ? "31" : "", err: "", code: 0 }));
-const sent = []; await page.exposeFunction("__push", (s, p, u) => { sent.push([p.split(".").pop(), u.length]); }); await page.exposeFunction("__pull", () => []);
+// only the size of what is sent leaves the page: half a million numbers as text took longer than the test waits when all suites run at once
+const sent = []; await page.exposeFunction("__pushed", (s, p, n) => { sent.push([p.split(".").pop(), n]); }); await page.addInitScript(() => { window.__push = (s, p, u) => window.__pushed(s, p, u.length); }); await page.exposeFunction("__pull", () => []);
 const shot = async (n) => { if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${n}.png` }); }, act = (k) => page.evaluate((x) => document.querySelector(`button[data-act=${x}]`).click(), k);
 await page.goto(`http://localhost:${srv.address().port}/`);
 for (let i = 1; i <= 3; i++) { await act("connect"); await page.waitForFunction((n) => document.body.innerText.includes(`เชื่อมต่อ ${n} เครื่อง`), i, { timeout: 60000 }); await wait(1500); }      // really connected: under load this takes longer

@@ -43,7 +43,7 @@ export const setSharedKeys = () => {};
 export async function localKeys() { return []; }
 export const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 export const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-export const authTrace = { local: 0, shared: 0, made: false, prompted: false };
+export const authTrace = new Map();
 export const sharedKeyCount = () => 0;
 export async function makeKey() { return ""; }
 
@@ -58,7 +58,7 @@ export async function connectWifi(addr) { window.__connected = addr; }
 export async function stopServer() { window.__stopped = (window.__stopped || 0) + 1; }
 
 export async function portPeers() { return ["10.0.0.77"]; }
-export async function enableWifiPort(dev, port, say, force) { window.__wport = (window.__wport || 0) + 1; if (force) window.__forced = true; if (window.__noIp) return { ip: "", port, restarted: false }; return { ip: "10.0.0.9", port: 5555, restarted: false }; }
+export async function enableWifiPort(dev, port, say, force) { window.__wport = (window.__wport || 0) + 1; if (force) window.__forced = true; if (window.__noIp) return { ip: "", port, restarted: false }; return { ip: (window.__ips || {})[dev.serial] || "10.0.0.9", port: 5555, restarted: false }; }
 
 export const WIFI_INFO = "(dumpsys wifi </dev/null 2>/dev/null &) | grep -m1 mWifiInfo";
 export async function wifiAp(dev) { if (window.__slowWifi && !dev.via) return new Promise(() => {}); if (window.__ssid && !dev.via) return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: window.__ssid }; return { bssid: "AA:BB:CC:00:00:07", rssi: -58, ssid: "Hub" }; }

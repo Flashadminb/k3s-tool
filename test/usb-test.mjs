@@ -71,5 +71,9 @@ adb.setSharedKeys([pkcs8]);
 { const u = plug({ allowMs: 2200 }); let asked = 0; ok(await end(adb.openUsb(u.dev(), () => asked++, { muteMs: 1500 }), 6000) === "in" && asked === 1 && u.st.allow === 1 && u.st.hello === 1, "Allow may take as long as it likes: asked once, never called again"); }
 { const u = plug(); ok(await end(adb.openUsb(u.dev(), null, { noPrompt: true }), 3000) === "NEEDS_ALLOW" && u.st.allow === 0, "by itself: a new device is not asked for Allow"); }
 { const u = plug(), p = end(adb.openUsb(u.dev(), () => {}), 4000); await sleep(300); await adb.cancelWait("USB1"); ok(await p === "CANCELLED", "a wait for Allow can be ended (" + await p + ")"); }
+// two cables at the same moment: which key each one took is counted per device (a shared count once called a hub device "this computer only")
+{ const x = plug({ trust: hub.publicKey, serial: "TWO1" }), y = plug({ allowMs: 300, serial: "TWO2" }), r = await Promise.all([x, y].map((u) => end(adb.openUsb(u.dev(), () => {}), 5000)));
+  const a = adb.authTrace.get("TWO1"), b = adb.authTrace.get("TWO2");
+  ok(r.join() === "in,in" && a.shared === 1 && !a.local && !a.prompted && b.prompted, "two at once: each has its own count of keys (" + JSON.stringify([a, b]) + ")"); }
 console.log(fails ? fails + " failed" : "all passed");
 process.exit(fails ? 1 : 0);

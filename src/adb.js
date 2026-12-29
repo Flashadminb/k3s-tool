@@ -9,16 +9,17 @@ const webStore = new AdbWebCredentialStore("K3S Tool");
 // of them connects without asking again. This browser's own key is tried first; new keys are still made here.
 let sharedKeys = [];
 export const setSharedKeys = (list) => { sharedKeys = list; };
-// what the last connection tried (shown in the log when a device still asks for "Allow")
-export const authTrace = { local: 0, shared: 0, made: false, prompted: false };
+// what the last connection of each device tried: serial -> counts. One per device: several cables open at the same moment
+export const authTrace = new Map();
+const newTrace = () => ({ local: 0, shared: 0, prompted: false });
 const store = {
-  generateKey: () => { authTrace.made = true; return webStore.generateKey(); },
-  async *iterateKeys() {
+  generateKey: () => webStore.generateKey(),
+  async *iterateKeys(t = newTrace()) {
     // shared keys first: the first one is the hub's main key, and a device that asks for "Allow" is shown the
     // first key tried, so allowing once works from every computer and phone logged in to the site
     const seen = new Set();
-    for (const b of sharedKeys) { seen.add(b64u(b)); authTrace.shared++; yield { buffer: b, name: "IDATA-TOOLS-HUB" }; }
-    for await (const k of webStore.iterateKeys()) { if (seen.has(b64u(k.buffer))) continue; authTrace.local++; yield k; }
+    for (const b of sharedKeys) { seen.add(b64u(b)); t.shared++; yield { buffer: b, name: "IDATA-TOOLS-HUB" }; }
+    for await (const k of webStore.iterateKeys()) { if (seen.has(b64u(k.buffer))) continue; t.local++; yield k; }
   }
 };
 export const sharedKeyCount = () => sharedKeys.length;
@@ -267,6 +268,7 @@ async function openOnce(usbDev, onAuth, opts) {
   // a public key, and that is when the device shows "Allow USB debugging?". Tell the page then, not before.
   // Not one word from the device before that (or after a signature) = the first packet was lost: close and call again (USB_MUTE).
   // Once "Allow" is on its screen there is no limit
+  const trace = newTrace(); authTrace.set(usbDev.serial, trace);
   let rounds = 0, timer = 0, mute = false, fail;
   const silent = new Promise((ok, no) => { fail = no; });
   const arm = () => { clearTimeout(timer); if (rounds < 2) timer = setTimeout(async () => { mute = true; await hangUp(usbDev); fail(new Error("USB_MUTE")); }, opts.muteMs || 6000); };
@@ -278,10 +280,10 @@ async function openOnce(usbDev, onAuth, opts) {
         // noPrompt (plug-in auto-connect): a device that knows none of our keys is new; leave the first "Allow"
         // to the + add-device button instead of popping it up on its screen
         if (opts.noPrompt) return (async function* () { throw new Error("NEEDS_ALLOW"); })();
-        authTrace.prompted = true;   // the device was shown the first key (the hub's main key when it is loaded)
+        trace.prompted = true;   // the device was shown the first key (the hub's main key when it is loaded)
         if (onAuth) onAuth(usbDev.serial);
       }
-      return store.iterateKeys();
+      return store.iterateKeys(trace);
     }
   };
   waiting.set(usbDev.serial, usbDev.raw);

@@ -1,0 +1,26 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ม็อกอัป: เพิ่มหลายเครื่องพร้อมกัน</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#060a16;color:#e8f4ff;font:16px/1.45 "Anuphan","Leelawadee UI","Noto Sans Thai",system-ui,sans-serif}
+.box{max-width:1460px;margin:auto;border:1px solid rgba(34,230,255,.28);border-radius:14px;padding:14px 16px;background:rgba(6,14,28,.92)}
+.h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.h b{font-size:17px;flex:1}
+button{font:600 15px inherit;font-family:inherit;color:#e8f4ff;background:#0b2030;border:1px solid rgba(34,230,255,.28);border-radius:12px;padding:8px 14px}button.go{border-color:#22e6ff;color:#22e6ff}
+.sum{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.sum span{padding:5px 14px;border-radius:99px;font-weight:700;border:1px solid}
+.g{color:#35e0a0}.y{color:#ffd23f}.r{color:#ff8f9b}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.c{border:1px solid #1b3048;border-radius:12px;padding:12px 14px;background:#081222}
+.c .n{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.c .n b{font-size:19px}.c .n i{font:14px inherit;font-family:inherit;color:#8aa3c2}
+.c .s{font-size:18px;font-weight:700;margin-top:4px}.c p{margin:4px 0 0;color:#a9bfd8;font-size:15px}
+.bar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:10px}.bar u{height:5px;border-radius:3px;background:#1b3048}
+.ok{border-color:#35e0a0;background:rgba(53,224,160,.1)}.ok .bar u{background:#35e0a0}
+.now{border-color:rgba(255,210,63,.6)}.bad{border-color:#ff5c6c;background:rgba(255,92,108,.09)}
+.now .bar .a{background:#35e0a0}.now .bar .b{background:#ffd23f}.bad .bar .a{background:#35e0a0}.bad .bar .b{background:#ff5c6c}
+.d{margin-top:12px;color:#8aa3c2}.d b{color:#9fe9e0}
+</style>
+<div class="box"><div class="h"><b>เพิ่มเครื่องเข้าระบบไร้สาย · เสียบพร้อมกันหลายเครื่องได้</b><button class="go">เลือกเครื่อง</button><button>ปิด</button></div>
+<div class="sum"><span class="g">✓ ถอดได้ 2</span><span class="y">⏳ กำลังทำ 3</span><span class="r">! ต้องแก้ 1</span></div>
+<div class="grid" id="g"></div>
+<div class="d">ถอดสายแล้ว <b>4</b> เครื่อง: <b>สำรอง03, AREA06, Area08, AREA01</b></div></div>
+<script>
+const D=[["AREA05","482913","ok","✓ ถอดสายได้","ใช้ได้ทั้งไร้สายและเสียบสาย"],["สำรอง 04","118204","ok","✓ ถอดสายได้","ใช้ได้ทั้งไร้สายและเสียบสาย"],["AREA10","730551","now","⏳ อย่าเพิ่งถอด","กำลังเช็ก Wi-Fi ที่เครื่อง"],["AREA12","294117","now","⏳ อย่าเพิ่งถอด","ลองต่อผ่าน Wi-Fi ครั้งที่ 1 จาก 5"],["เครื่อง 660372","","now","👆 กด Allow ที่เครื่อง","ติ๊ก อนุญาตเสมอ แล้วกด Allow",1],["BULKY03","905218","bad","! ต้องแก้","เครื่องยังไม่ได้ต่อ Wi-Fi ของฮับ · ต่อ Wi-Fi ที่เครื่องก่อน แล้วเสียบใหม่"]];
+g.innerHTML=D.map(([n,s,k,t,p,one])=>`<div class="c ${k}"><div class="n"><b>${n}</b><i>${s}</i></div><div class="s ${{ok:"g",now:"y",bad:"r"}[k]}">${t}</div><p>${p}</p><div class="bar"><u class="${one?"b":"a"}"></u><u class="${one?"":"b"}"></u><u></u></div></div>`).join("")
+</script></html>

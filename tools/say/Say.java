@@ -1,30 +1,58 @@
+import android.app.Application;
+import android.content.AttributionSource;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.pm.ApplicationInfo;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.os.Binder;
+import android.os.Build;
 import android.os.IBinder;
-import java.lang.reflect.InvocationTargetException;
+import android.os.Looper;
+import android.os.Process;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Shows a short text on top of whatever is on the screen: Android's own "toast". Not an app: nothing is installed. The low-battery watchman
- * (src/battwarn.js) runs it as the shell user:
- *   CLASSPATH=/data/local/tmp/idata-batt.jar app_process / Say TEXT SECONDS
+ * Shows a short text on top of whatever is on the screen (Android's own "toast") and sounds an alarm. Not an app: nothing is installed. The
+ * low-battery watchman (src/battwarn.js) runs it as the shell user:
+ *   CLASSPATH=/data/local/tmp/idata-batt.jar app_process / Say TEXT SECONDS [RINGS]
  * A message in the notification list is not seen on a device whose home app hides that list. This leaves the home app as it is and asks the
- * notification service in the ordinary way, which says no when messages of the shell are switched off. Prints SAID, or NONE and why
- * (Android 10 and older: only a real app can show one).
+ * notification service in the ordinary way, which says no when messages of the shell are switched off. Prints one line for each:
+ *   SAID, or NONE and why (Android 10 and older: only a real app can show one)
+ *   RANG, or NORING and why. The alarm volume goes up for these seconds and is put back
  */
 public class Say {
-    public static void main(String[] a) {
-        String say;
+    public static void main(final String[] a) {
+        Looper.prepareMainLooper();
+        final int rings = a.length > 2 ? Integer.parseInt(a[2]) : 0;
+        Thread t = new Thread(new Runnable() { @Override public void run() { ring(rings); } });
+        if (rings > 0) t.start();
         try {
             long end = System.currentTimeMillis() + Integer.parseInt(a[1]) * 1000L;
-            say = show(a[0]);
-            System.out.println(say);
+            show(a[0]);
+            line("SAID");
             // one stays for 3.5 s; the next one follows it
-            while (say.equals("SAID") && System.currentTimeMillis() + 3500 < end) { Thread.sleep(3400); say = show(a[0]); }
-        } catch (InvocationTargetException e) { System.out.println(("NONE " + e.getCause()).replace('\n', ' ')); } catch (Throwable e) { System.out.println(("NONE " + e).replace('\n', ' ')); }
+            while (System.currentTimeMillis() + 3500 < end) { Thread.sleep(3400); show(a[0]); }
+        } catch (Throwable e) { line("NONE " + why(e)); }
+        try { t.join(); } catch (InterruptedException e) { /* ends below */ }
         System.exit(0);
     }
 
-    static String show(String text) throws Exception {
+    static synchronized void line(String s) { System.out.println(s); }
+
+    static String why(Throwable e) {
+        while (e.getCause() != null) e = e.getCause();
+        return String.valueOf(e).replace('\n', ' ');
+    }
+
+    static void show(String text) throws Exception {
         IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "notification");
         Object svc = Class.forName("android.app.INotificationManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
         for (Method m : svc.getClass().getMethods()) {
@@ -41,9 +69,72 @@ public class Say {
                 else if (t[i] == boolean.class) v[i] = false;
                 else v[i] = null;                                            // nobody to call back
             }
-            Object r = m.invoke(svc, v);
-            return Boolean.FALSE.equals(r) ? "NONE refused" : "SAID";
+            if (Boolean.FALSE.equals(m.invoke(svc, v))) throw new Exception("refused");
+            return;
         }
-        return "NONE this Android has no such way";
+        throw new Exception("this Android has no such way");
+    }
+
+    static String sh(String cmd) throws Exception {
+        StringBuilder b = new StringBuilder();
+        java.lang.Process p = new ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start();
+        BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+        for (String l; (l = r.readLine()) != null; ) b.append(l).append('\n');
+        p.waitFor();
+        return b.toString();
+    }
+    static void volume(String v) throws Exception { sh("cmd media_session volume --stream 4 --set " + v + " 2>/dev/null || media volume --stream 4 --set " + v); }
+
+    /** Three short high tones and a pause, n times, as an alarm: heard also when the device is on silent. Another sound than the one of a lost device */
+    static void ring(int n) {
+        String back = null;
+        try {
+            Looper.prepare();
+            if (Build.VERSION.SDK_INT >= 31) name();
+            int rate = 22050;
+            short[] s = new short[rate * 14 / 10];
+            for (int i = 0; i < s.length; i++) {
+                double t = i / (double) rate, v = t < .9 && t % .3 < .2 ? Math.sin(2 * Math.PI * 2700 * t) : 0;
+                s[i] = (short) (Math.signum(v) * Math.pow(Math.abs(v), .5) * 30000);
+            }
+            AudioTrack t = new AudioTrack(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+                new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(), s.length * 2, AudioTrack.MODE_STATIC, 0);
+            t.write(s, 0, s.length);
+            t.setLoopPoints(0, s.length, n - 1);
+            String now = sh("cmd media_session volume --stream 4 --get 2>/dev/null || media volume --stream 4 --get");
+            Matcher is = Pattern.compile("volume is (\\d+) in range \\[\\d+\\.\\.(\\d+)\\]").matcher(now);
+            if (is.find()) { back = is.group(1); volume(is.group(2)); }
+            t.play();
+            line("RANG");
+            Thread.sleep(n * 1400L);
+            t.stop();
+            t.release();
+        } catch (Throwable e) { line("NORING " + why(e)); }
+        if (back != null) try { volume(back); } catch (Exception e) { /* it stays loud */ }
+    }
+
+    /** from Android 12 on the sound calls ask who is playing. A program started this way has no app behind it: it is the ADB shell, and says so */
+    static void name() throws Exception {
+        Class<?> at = Class.forName("android.app.ActivityThread"), bind = Class.forName("android.app.ActivityThread$AppBindData");
+        Constructor<?> c = at.getDeclaredConstructor(), bc = bind.getDeclaredConstructor();
+        c.setAccessible(true); bc.setAccessible(true);
+        Object thread = c.newInstance(), bound = bc.newInstance();
+        set(at, "sCurrentActivityThread", null, thread);
+        ApplicationInfo info = new ApplicationInfo();
+        info.packageName = "com.android.shell"; info.uid = Process.myUid();
+        set(bind, "appInfo", bound, info);
+        set(at, "mBoundApplication", thread, bound);
+        Application app = new Application();
+        set(ContextWrapper.class, "mBase", app, new Shell((Context) at.getDeclaredMethod("getSystemContext").invoke(thread)));
+        set(at, "mInitialApplication", thread, app);
+    }
+    static void set(Class<?> c, String field, Object on, Object v) throws Exception { Field f = c.getDeclaredField(field); f.setAccessible(true); f.set(on, v); }
+
+    static final class Shell extends ContextWrapper {
+        Shell(Context base) { super(base); }
+        @Override public String getPackageName() { return "com.android.shell"; }
+        @Override public String getOpPackageName() { return "com.android.shell"; }
+        @Override public Context getApplicationContext() { return this; }
+        @Override public AttributionSource getAttributionSource() { return new AttributionSource.Builder(Process.myUid()).setPackageName("com.android.shell").build(); }
     }
 }

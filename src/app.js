@@ -5711,7 +5711,8 @@ function battNow(ticked) {
   return new Promise((resolve) => {
     const ds = all().sort((a, b) => label(a).localeCompare(label(b), "th", { numeric: true }));
     const count = el("b", {}), lvl = el("input", { type: "number", id: "battLevel", min: String(batt.LEVEL.min), max: String(batt.LEVEL.max), value: String(st.load("battLevel", batt.LEVEL.def)) });
-    const cut = el("input", { type: "number", id: "battCut", min: String(batt.BLOCK.min), max: String(batt.LEVEL.max - 1), value: String(st.load("battCut", batt.BLOCK.def)) }), cutOn = el("input", { type: "checkbox", id: "battCutOn" });
+    const cut = el("input", { type: "number", id: "battCut", min: String(batt.BLOCK.min), max: String(batt.LEVEL.max - 1), value: String(st.load("battCut", batt.BLOCK.def)) }), cutOn = el("input", { type: "checkbox", id: "battCutOn" }), loud = el("input", { type: "checkbox", id: "battLoud" });
+    loud.checked = st.load("battLoud", true); loud.addEventListener("change", () => st.save("battLoud", loud.checked));
     cutOn.addEventListener("change", paint);
     const rows = ds.map((d) => {
       const c = el("input", { type: "checkbox", "data-s": d.serial }), s = el("small", { text: "กำลังอ่าน ..." }), b = d.info.battery && d.info.battery.level;
@@ -5728,13 +5729,14 @@ function battNow(ticked) {
       if (op === "on" && !level) { $("dlgErr").textContent = `ใส่ตัวเลข ${batt.LEVEL.min} ถึง ${batt.LEVEL.max}`; lvl.focus(); return; }
       if (op === "on" && cutOn.checked && !block) { $("dlgErr").textContent = `ห้ามใช้ต้องเป็นตัวเลข ${batt.BLOCK.min} ถึง ${level - 1} (ต่ำกว่าที่เตือน)`; cut.focus(); return; }
       if (op === "on") { st.save("battLevel", level); if (block) st.save("battCut", block); }
-      end({ op, level, block, serials });
+      end({ op, level, block, sound: loud.checked, serials });
     };
     function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; cut.disabled = !cutOn.checked; $("dlgErr").textContent = ""; }
     $("dlgText").textContent = "🪫 แบตต่ำ: เตือน / ห้ามใช้งาน (ทดลอง)";
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
       el("div", { class: "battlv" }, "เตือนเมื่อแบตเหลือ", lvl, "%"),
+      el("div", { class: "battlv battcut" }, el("label", {}, loud, "🔊 มีเสียงเตือนด้วย")),
       el("div", { class: "battlv battcut" }, el("label", {}, cutOn, "⛔ ห้ามใช้เมื่อเหลือ"), cut, "%"),
       el("div", { class: "mut battnote", text: "เตือน = จอกะพริบ สั่น ขึ้นข้อความ · ห้ามใช้ = เตือนก่อน 1 นาที แล้วจอดับทุกครั้งที่เปิด จนกว่าจะเสียบชาร์จ (งานและแอปไม่ถูกปิด)" }),
       el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
@@ -5754,10 +5756,10 @@ async function battWarn(ticked) {
     const ts = targets(), fails = [];
     await Promise.all(ts.map(async (d) => {
       try {
-        let say = a.op === "on" ? `เตือนที่ ${a.level}% · ` + (a.block ? `ห้ามใช้ที่ ${a.block}%` : "ไม่ห้ามใช้") : a.op === "free" ? `ใช้ต่อได้ ${batt.FREE_MIN} นาที` : "หยุดแล้ว";
-        if (a.op === "on") await batt.start(d, a.level, a.block); else if (a.op === "off") await batt.stop(d); else if (a.op === "free") await batt.free(d);
+        let say = a.op === "on" ? `เตือนที่ ${a.level}% · ${a.sound ? "มีเสียง" : "ไม่มีเสียง"} · ` + (a.block ? `ห้ามใช้ที่ ${a.block}%` : "ไม่ห้ามใช้") : a.op === "free" ? `ใช้ต่อได้ ${batt.FREE_MIN} นาที` : "หยุดแล้ว";
+        if (a.op === "on") await batt.start(d, a.level, a.block, { sound: a.sound }); else if (a.op === "off") await batt.stop(d); else if (a.op === "free") await batt.free(d);
         else if (a.op === "tryCut") { const n = await batt.tryBlock(d); if (!n) throw new Error("จอไม่ยอมดับตามคำสั่ง"); say = `ดับจอไป ${n} ครั้ง · ใช้ได้ปกติแล้ว`; }
-        else { const x = await batt.tryNow(d); say = `จอกะพริบ 5 ครั้ง · ${x.text ? "สั่งขึ้นข้อความทับหน้าจอแล้ว" : x.note ? "ข้อความอยู่ในแถบแจ้งเตือนเท่านั้น" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
+        else { const x = await batt.tryNow(d, a.sound); say = `จอกะพริบ 5 ครั้ง · ${x.text ? "สั่งขึ้นข้อความทับหน้าจอแล้ว" : x.note ? "ข้อความอยู่ในแถบแจ้งเตือนเท่านั้น" : "รุ่นนี้ขึ้นข้อความไม่ได้"} · ${!a.sound ? "ไม่ได้เปิดเสียง" : x.sound ? "ส่งเสียงแล้ว" : "รุ่นนี้ส่งเสียงไม่ได้"} · ${x.buzz ? "สั่งสั่นแล้ว" : "รุ่นนี้สั่งสั่นไม่ได้"}`; }
         log(`${label(d)}: ${BATT_JOB[a.op]} · ${say}`);
         setStatus(d, { title: BATT_JOB[a.op], big: "🪫", done: true });
       } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }

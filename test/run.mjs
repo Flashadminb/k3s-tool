@@ -304,8 +304,10 @@ ok((await page.$$eval("#tab-home .htile", (b) => b.filter((x) => !x.hidden).leng
 await page.fill("#homeSearch", "zzzz");
 ok(await page.isVisible("#homeNone"), "no match says so");
 await page.fill("#homeSearch", "ค้างโลโก้");
+// the glow lasts 2.4 s: noted when it starts, as a busy computer may look too late
+await page.evaluate(() => { const b = document.querySelector("button[data-act=bootFix]"); new MutationObserver(() => { if (b.classList.contains("hflash")) window.__glow = true; }).observe(b, { attributes: true, attributeFilter: ["class"] }); });
 await page.click("#tab-home .htile:not([hidden])");
-ok(await page.isVisible("#tab-apps") && await page.$eval("button[data-act=bootFix]", (b) => b.classList.contains("hflash")), "tile goes to the apps tab and makes the boot fix button glow");
+ok(await page.isVisible("#tab-apps") && await page.evaluate(() => window.__glow === true), "tile goes to the apps tab and makes the boot fix button glow");
 // the apps tab may start loading its app list by itself: only the boot fix (or any question) would be wrong here
 ok(!(await page.isVisible("#dlg:not([hidden])")) && !(await page.textContent("#busy")).includes("ซ่อมเครื่องค้างโลโก้"), "tile only navigates, starts no job");
 await idle();

@@ -3428,6 +3428,7 @@ async function ilauncherExit(d) {
     const set = row(/ilauncher\s*settings/i), conf = row(/configuration|import\s*\/?\s*export/i);
     if (set && conf && conf.y > set.y) ex = { x: set.x, y: Math.round(conf.y + (conf.y - set.y)), text: "(แถวใต้ Configuration)" };
   }
+  if (!ex && d.info.home === IL_OVER) ex = nodes.find((n) => /^\s*(exit|quit|ออกจาก|ออก\s*$)/i.test(n.text || n.desc) && n.w > 0);
   if (!ex) { say("ไม่เจอเมนู Exit iLauncher · บนจอ: " + (ilWords(nodes) || "-")); throw new Error("เข้าได้แล้ว แต่ไม่เจอเมนู Exit iLauncher · กด 👆 สอนวิธีออก แล้วออกที่เครื่องเอง 1 ครั้งให้เว็บจำ"); }
   // the row is wider than its text: tap the middle of the text, which is inside the row whatever the screen size
   say(`กด Exit iLauncher ที่ ${ex.x},${ex.y}`);
@@ -3446,18 +3447,22 @@ async function ilauncherExit(d) {
    com.android.app.ilauncher (AREA12, log of 2026-12-24 14:17): its menu "Setting · Exit" comes first, Exit asks for the code, and Confirm leaves at once */
 const ilItem = (ns, exit) => ns.find((n) => (exit ? /^(exit|ออก)$/i : /^(settings?|ตั้งค่า)$/i).test(n.text || n.desc) && n.w > 0);
 const ilMenu = (ns) => !!(ilItem(ns, true) && ilItem(ns, false));
+/** The CT48's Enterprise Launcher has another menu (log of 2026-12-29 13:01): Admin settings · Device information · Launched. Admin settings asks for the code */
+const ilAdmin = (ns) => ns.find((n) => /^admin(istrator)?\s*settings?$/i.test((n.text || n.desc).trim()) && n.w > 0);
 const ilOn = (n, p) => n.w > 0 && Math.abs(n.x - p.x) <= n.w / 2 && Math.abs(n.y - p.y) <= n.h / 2;
 /** Open that menu and press Exit (or Setting): the way a person showed, else the Menu key, else a button without a name at the top. Returns what is on screen then */
-async function ilMenuPress(d, nodes, screen, path, exit, W, H, say) {
-  const press = async (cmd) => { await d.sh(cmd); await sleep(1000); nodes = await screen(); return ilMenu(nodes); };
+async function ilMenuPress(d, nodes, screen, path, exit, W, H, say, over) {
+  const open = over ? (ns) => !!ilAdmin(ns) : ilMenu;
+  const press = async (cmd) => { await d.sh(cmd); await sleep(1000); nodes = await screen(); return open(nodes); };
   const go = async () => {
-    if (ilMenu(nodes)) return true;
+    if (open(nodes)) return true;
     for (const p of path) {
       const named = p.name && nodes.find((n) => n.w > 0 && nodeKey(n).slice(0, 40) === p.name), other = !named && nodes.find((n) => (n.text || n.desc) && n.w < W * 0.6 && ilOn(n, p)), at = named || p;
       if (other) { say(`จุดที่สอนไว้ ${p.x},${p.y} ตอนนี้เป็น "${(other.text || other.desc).slice(0, 30)}" · ไม่จิ้ม กันเปิดแอปผิด`); break; }
       say(`เปิดเมนูตามที่สอน: ${p.hold ? "กดค้าง" : "แตะ"} ${at.x},${at.y}`);
       if (await press(p.hold ? `input swipe ${at.x} ${at.y} ${at.x} ${at.y} ${p.hold}` : `input tap ${at.x} ${at.y}`)) return true;
     }
+    if (over) return false;      // only what was shown, no guessing
     say("เปิดเมนู: กดปุ่ม Menu");
     if (await press("input keyevent 82")) return true;
     const bare = nodes.filter((n) => n.click && !n.text && !n.desc && n.w > 0 && n.w < W * 0.25 && n.y < H * 0.25 && !nodes.some((m) => (m.text || m.desc) && ilOn(n, m))).sort((a, b) => b.x - a.x).slice(0, 3);
@@ -3468,8 +3473,8 @@ async function ilMenuPress(d, nodes, screen, path, exit, W, H, say) {
     }
     return false;
   };
-  if (!(await go())) { say("ไม่เจอเมนู Setting · Exit · บนจอ: " + (ilWords(nodes) || "-")); return nodes; }
-  const it = ilItem(nodes, exit);
+  if (!(await go())) { say(`ไม่เจอเมนู ${over ? "Admin settings" : "Setting · Exit"} · บนจอ: ` + (ilWords(nodes) || "-")); return nodes; }
+  const it = over ? ilAdmin(nodes) : ilItem(nodes, exit);
   say(`เมนูขึ้นแล้ว · กด ${it.text || it.desc} ที่ ${it.x},${it.y}`);
   await d.sh(`input tap ${it.x} ${it.y}`); await sleep(1200);
   return screen();
@@ -3605,7 +3610,9 @@ async function teachIl(d) {
   const lead = taps.filter((p) => p.k < kb), quick = lead.some((p, i) => i > 1 && p.t - lead[i - 2].t < 3 && Math.hypot(p.x - lead[i - 2].x, p.y - lead[i - 2].y) < 70);
   if (pkg && pkg !== "com.idata.ilauncher" && kb > 0 && lead.length > 1 && !quick) {
     const { x, y, name, held } = lead[0], ok = taps.filter((p) => p.box && /^(confirm|ยืนยัน|ok|ตกลง)$/i.test(p.name)).pop(), hold = held > 450 ? { hold: Math.min(3000, held) } : {};
-    return keep({ menu: [{ x, y, name, ...hold }], ok: ok ? { x: ok.x, y: ok.y, name: ok.name } : null, after: [], at: new Date().toISOString().slice(0, 10) }, `เมนูปิดไวกว่าที่เว็บอ่านจอ · เปิดด้วย ${hold.hold ? "กดค้าง" : "แตะ"} ${x},${y}${name ? " " + name : ""}`);
+    // Enterprise Launcher is not left by the code itself: what was tapped after the box had closed is kept too (nothing typed: the box was still there then)
+    const end = ok || taps.filter((p) => p.box).pop(), after = pkg === IL_OVER && end ? waits(taps.slice(taps.indexOf(end) + 1).filter((p) => !p.box), end.t) : [];
+    return keep({ menu: [{ x, y, name, ...hold }], ok: ok ? { x: ok.x, y: ok.y, name: ok.name } : null, after, at: new Date().toISOString().slice(0, 10) }, `${pkg === IL_OVER ? "เมนู Admin settings" : "เมนูปิดไวกว่าที่เว็บอ่านจอ"} · เปิดด้วย ${hold.hold ? "กดค้าง" : "แตะ"} ${x},${y}${name ? " " + name : ""}`);
   }
   // The screen is read only every 1–2 s, so "was the box showing" is late: sort the taps by what they look like.
   //   exit    — the first tap on Exit iLauncher / ออกจาก iLauncher (by the name under the finger)
@@ -3689,8 +3696,8 @@ async function ilauncherAdvanced(d, pass, state, exit) {
   };
   /** the menu "Setting · Exit"; true = left without asking for the code */
   const menuWay = async (path) => {
-    nodes = await ilMenuPress(d, nodes, screen, path, exit, W, H, say);
-    state.viaExit = exit && has(nodes);
+    nodes = await ilMenuPress(d, nodes, screen, path, exit, W, H, say, pkg === IL_OVER);
+    state.viaExit = exit && has(nodes) && pkg !== IL_OVER;      // that one still has to be left after the code
     return !has(nodes) && exit && ilOutside(await ilState(d), state) && (state.viaExit = true);
   };
   if (!has(nodes)) {

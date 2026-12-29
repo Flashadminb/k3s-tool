@@ -1,5 +1,6 @@
 import * as adb from "./adb.js";
 import { powerMenu } from "./pwr.js";
+import * as batt from "./battwarn.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
 import * as find from "./find.js";
@@ -5650,7 +5651,68 @@ const powerMenuRun = (block) => run(block ? "ปิดเมนูปุ่ม�
   if (fails.length) throw new Error(fails.join("\n"));
 });
 
+/**
+ * Low-battery warning on the device: the box where the owner ticks which devices get it (cable and Wi-Fi together), each with what it does now.
+ * -> { op: "on" | "off" | "try", level, serials } or null
+ */
+function battBox(ticked) { return oneDialog(() => battNow(ticked)); }
+function battNow(ticked) {
+  return new Promise((resolve) => {
+    const ds = all().sort((a, b) => label(a).localeCompare(label(b), "th", { numeric: true }));
+    const count = el("b", {}), lvl = el("input", { type: "number", id: "battLevel", min: String(batt.LEVEL.min), max: String(batt.LEVEL.max), value: String(st.load("battLevel", batt.LEVEL.def)) });
+    const rows = ds.map((d) => {
+      const c = el("input", { type: "checkbox", "data-s": d.serial }), s = el("small", { text: "กำลังอ่าน ..." }), b = d.info.battery && d.info.battery.level;
+      c.checked = ticked.includes(d.serial); c.addEventListener("change", paint);
+      Promise.race([batt.state(d).catch(() => null), sleep(8000).then(() => null)]).then((x) => { s.textContent = batt.stateText(x); });
+      return { d, c, row: el("label", {}, c, el("span", {}, label(d) + (d.info.model && st.nameOf(d.serial) ? " · " + d.info.model : ""), s), el("em", { text: b != null && b !== "" ? "🔋 " + b + "%" : "" })) };
+    });
+    const allBox = el("input", { type: "checkbox", id: "battAll" });
+    allBox.addEventListener("change", () => { rows.forEach((r) => (r.c.checked = allBox.checked)); paint(); });
+    const end = (v) => { $("dlg").hidden = true; $("dlgOk").hidden = false; $("dlgList").replaceChildren(); $("dlgErr").textContent = ""; $("dlgNo").onclick = null; resolve(v); };
+    const go = (op) => () => {
+      const serials = rows.filter((r) => r.c.checked).map((r) => r.d.serial), level = batt.cleanLevel(lvl.value);
+      if (!serials.length) { $("dlgErr").textContent = "ติ๊กเครื่องที่ต้องการก่อน"; return; }
+      if (op === "on" && !level) { $("dlgErr").textContent = `ใส่ตัวเลข ${batt.LEVEL.min} ถึง ${batt.LEVEL.max}`; lvl.focus(); return; }
+      if (op === "on") st.save("battLevel", level);
+      end({ op, level, serials });
+    };
+    function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; $("dlgErr").textContent = ""; }
+    $("dlgText").textContent = "🪫 เตือนแบตต่ำบนเครื่อง (ทดลอง)\nถึงกำหนดและไม่ได้ชาร์จ เครื่องจะสั่นและขึ้นข้อความเอง ไม่ต้องลงแอป";
+    $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
+    $("dlgList").replaceChildren(el("div", { class: "battbox" },
+      el("div", { class: "battlv" }, "เตือนเมื่อแบตเหลือ", lvl, "%"),
+      el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
+      el("div", { class: "battrows" }, ...rows.map((r) => r.row)),
+      el("div", { class: "battgo" }, el("button", { class: "blue", id: "battOn", text: "🪫 เปิดเตือน", onclick: go("on") }), el("button", { id: "battOff", text: "หยุดเตือน", onclick: go("off") }), el("button", { id: "battTry", text: "ลองเตือนตอนนี้", title: "ให้เครื่องสั่นและขึ้นข้อความทันที", onclick: go("try") })),
+      el("div", { class: "mut battnote", text: "เครื่องที่ไม่ได้ติ๊กจะไม่ถูกเปลี่ยน · รีสตาร์ตเครื่องแล้วต้องเปิดใหม่" })));
+    paint(); $("dlg").hidden = false; $("dlgNo").onclick = () => end(null);
+  });
+}
+const BATT_JOB = { on: "เปิดเตือนแบต", off: "หยุดเตือนแบต", try: "ลองเตือนแบต" };
+async function battWarn(ticked) {
+  if (!all().length) throw new Error("NOT_CONNECTED");
+  const a = await battBox(ticked);
+  if (!a) return;
+  const wf = document.body.classList.contains("mode-wifi");
+  await wifiOnTicked(() => run(BATT_JOB[a.op], async () => {
+    const ts = targets(), fails = [];
+    await Promise.all(ts.map(async (d) => {
+      try {
+        let say = a.op === "on" ? `เตือนที่ ${a.level}%` : "หยุดแล้ว";
+        if (a.op === "on") await batt.start(d, a.level); else if (a.op === "off") await batt.stop(d);
+        else say = (await batt.tryNow(d)) === "ok" ? "ส่งข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้ จอกะพริบแทน";
+        log(`${label(d)}: ${BATT_JOB[a.op]} · ${say}`);
+        setStatus(d, { title: BATT_JOB[a.op], big: "🪫", done: true });
+      } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }
+    }));
+    if (wf) wfShow(`${BATT_JOB[a.op]} ${ts.length - fails.length} เครื่อง` + (fails.length ? ` · ไม่สำเร็จ ${fails.length} เครื่อง: ` + fails.join(" / ") : ""), !!fails.length);
+    if (fails.length) throw new Error(fails.join("\n"));
+  }), a.serials);
+}
+
 const actions = {
+  battWarn: () => battWarn(groupDevs().length ? groupDevs().map((d) => d.serial) : selected ? [selected] : []).catch((e) => showHelp(codeOf(e), e.message)),
+  wifiBatt: () => battWarn([...wifi.sel]).catch(() => wfSay("ยังไม่มีเครื่องต่ออยู่", true)),
   pwrBlock: () => powerMenuRun(true),
   pwrAllow: () => powerMenuRun(false),
   // copy every device + MAC as text, to paste into a message to Flash IT

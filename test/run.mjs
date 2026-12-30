@@ -39,7 +39,7 @@ stub("dumpsys", `IL=$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)
 case "$1" in
  wallpaper) [ -f "${join(ROOT, "wall-stuck")}" ] && n=1 || n=$(grep -c "^$SERIAL" "${join(ROOT, "wall-done")}" 2>/dev/null); printf 'System wallpaper state:\n User 0: id=%s\n' "\${n:-0}";;
  user) echo "        mDefaultRestrictions:"; echo "            no_wallpaper"; [ -n "$IL" ] && [ "$IL" != out ] && [ "$IL" != open ] && echo "    no_usb_file_transfer";;
- battery) printf '  AC powered: false\\n  USB powered: true\\n  status: 2\\n  health: 2\\n  level: %s\\n  temperature: 312\\n' "$(cat "${join(ROOT, "bat-")}$SERIAL" 2>/dev/null || echo 76)";;
+ battery) [ -f "${join(ROOT, "unplugged-")}$SERIAL" ] && { p=false; c=3; } || { p=true; c=2; }; printf "  AC powered: false\\n  USB powered: $p\\n  status: $c\\n"; printf '  health: 2\\n  level: %s\\n  temperature: 312\\n' "$(cat "${join(ROOT, "bat-")}$SERIAL" 2>/dev/null || echo 76)";;
  package) if [ "$2 $3" = "-f r" ]; then [ "$SERIAL" = TESTSERIAL003 ] || exit 0
     t() { printf '        1a2b %s filter 3c4d\\n          Action: "android.intent.action.MAIN"\\n          Category: "android.intent.category.%s"\\n' "$1" "$2"; }
     printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n'; for x in com.flashexpress.kit jp.naver.line.android com.idata.iscan com.android.settings com.android.chrome com.oem.bloat com.oem.desk; do t $x/.Main LAUNCHER; done
@@ -1086,6 +1086,12 @@ ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#w
   const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
 }
 ok(await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev .wfchg i").length === 2, null, { timeout: 10000 }).then(() => true, () => false), "a charging device shows the moving battery on its card");
+{
+  // taken off the charger and put back while the page is open: the card follows (it used to say "charging" until the device was connected anew)
+  const off = join(ROOT, "unplugged-WIFISERIAL001"), bolt = (on) => page.waitForFunction((on) => { const x = document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL001"]'); return !!x && !!x.querySelector(".wfchg") === on; }, on, { timeout: 25000 }).then(() => true, () => false);
+  writeFileSync(off, ""); const a = await bolt(false); rmSync(off); const b = await bolt(true);
+  ok(a && b, "off the charger and back on it: the card follows by itself: " + [a, b]);
+}
 { const ord = () => page.textContent("#wfOrd"), a = await ord(); await page.click("#wfOrd"); const b = await ord(); await page.click("#wfOrd"); ok(a.includes("ตามชื่อ") && b.includes("ตามโซน") && (await ord()) === a, "cards stand by name, one button switches to the zone map and back"); }
 ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing selected: the bottom bar and the popup stay hidden");
 {
@@ -1391,6 +1397,8 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("NO_DEVICE_SELECTED")) errors.splice(i, 1);
   await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__devs([]); const k = "k3s-tool:registry", r = JSON.parse(localStorage[k]); delete r.FAKECABLE1; delete r.FAKECABLE2; delete r.FAKECABLE3; localStorage[k] = JSON.stringify(r); document.getElementById("help").hidden = true; }); }
 ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
+const zapNow = () => page.evaluate(() => { const c = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"]'); return [!!c && c.classList.contains("zap"), document.querySelectorAll('#wfNet path.zl.bolt[data-s="TESTSERIAL001"]').length].join(); });
+ok((await zapNow()) === "true,1", "on the cable: a yellow line runs to it (" + (await zapNow()) + ")");
 // the pretend cable device was taken away just above: on a busy computer the page needs a moment to drop its tile
 await page.waitForFunction(() => (document.querySelector("#wfList .wfdev") || { dataset: {} }).dataset.serial === "TESTSERIAL001", null, { timeout: 10000 }).catch(() => {});
 ok((await page.getAttribute("#wfList .wfdev", "data-serial")) === "TESTSERIAL001", "new devices come first (" + (await page.$$eval("#wfList .wfdev", (l) => l.map((x) => x.dataset.serial).join())) + ")");
@@ -1455,11 +1463,18 @@ await outBtn(); ok(await page.waitForFunction(() => /กำลังต่อ|�
 await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(!!(await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]:not(.off)', { timeout: 25000 }).catch(() => null)), "and it comes back by itself within seconds");
+ok((await zapNow()) === "false,0", "cable out and Wi-Fi back: the usual line again (" + (await zapNow()) + ")");
 // the link breaks for a moment: "being called again", not "lost", and it is back without anybody pressing
 await page.evaluate(() => { [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click(); delete window.__direct["10.0.0.9:5555"]; window.__wdevs.TESTSERIAL001.close(); });
 ok(await rowOf("กำลังต่อ ...", "ลองต่อเลย"), "a link that just broke says that it is being called again, not lost");
 await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; });
 ok(await page.waitForFunction(() => [...document.querySelectorAll("#wfTb tr")].some((r) => r.textContent.includes("TESTSERIAL001") && r.textContent.includes("Wi-Fi ต่ออยู่")), null, { timeout: 14000 }).then(() => true, () => false), "and it is back within seconds");
+await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click());
+await page.waitForTimeout(500);
+ok((await zapNow()) === "true,1" && (await page.textContent('#wfList .wfdev[data-serial="TESTSERIAL001"] .nm')).match(/กลับมา|NEW/), "back after a dropped link: the yellow line again (" + (await zapNow()) + ")");
+await page.waitForTimeout(8500);
+ok((await zapNow()) === "false,0", "and after a few seconds it is the usual line (" + (await zapNow()) + ")");
+await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click());
 // a device that answers late (screen off) is not cut by the page itself, however many rounds go by; one that never answers is
 await page.evaluate(() => { const d = window.__wdevs.TESTSERIAL001, sh = d.sh.bind(d), now = Date.now.bind(Date); window.__asked = 0; window.__late = []; window.__skip = 0; Date.now = () => now() + window.__skip;
   d.sh = (c) => (/grep -m1 mWakefulness/.test(c) ? (window.__asked++, new Promise((r) => window.__late.push(() => sh(c).then(r)))) : sh(c)); });
@@ -1611,13 +1626,14 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   await page.click("#wfRkB"); ok(await page.evaluate(() => [...document.querySelectorAll("#wfRkM [aria-checked=true]")].map((b) => b.textContent).join()) === "★มากสุด", "the star stands at what is chosen"); await page.keyboard.press("Escape"); ok(await page.isHidden("#wfRkM"), "Esc closes the list");
   await page.click("#wfDetail .wfx2"); await page.click('#wfRkT tr[data-serial="TESTSERIAL001"]'); ok(await page.isVisible("#wfDetail") && !!(await page.$("#wfRkT tr.sel")), "a line of the table opens the card of its device");
   const balls = () => page.evaluate(() => ["wfOrbTop", "wfOrbLow", "wfOrbBad"].map((k) => { const b = document.getElementById(k); return b.className.replace("orb ", "") + ":" + b.querySelector("b").textContent; }).slice(1).join()), b0 = await balls();
-  writeFileSync(join(ROOT, "bat-TESTSERIAL001"), "8");      // the device says so too: the page may read the battery again at this very moment
-  await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "8" }; i.bannedFound = ["com.odd.app"]; }); await page.waitForTimeout(700); const b1 = await balls(); rmSync(join(ROOT, "bat-TESTSERIAL001"));
+  writeFileSync(join(ROOT, "unplugged-TESTSERIAL001"), ""); writeFileSync(join(ROOT, "bat-TESTSERIAL001"), "8");      // the device says so too: the page may read the battery again at this very moment
+  await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "8", on: false, status: "ไม่ได้ชาร์จ" }; i.bannedFound = ["com.odd.app"]; }); await page.waitForTimeout(700); const b1 = await balls(); rmSync(join(ROOT, "bat-TESTSERIAL001"));
   ok(b0 === "ok:0,ok:0" && b1 === "bad:1,bad:1", "balls: calm, then a battery running out and an app that does not belong: " + b0 + " -> " + b1);
   // (set again in the same step: the page asks this device for its battery every few seconds)
-  const seen = await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "8", status: "ไม่ได้ชาร์จ" }; i.bannedFound = ["com.odd.app"]; document.getElementById("wfOrbBad").click(); return document.querySelector("#wfRkB span").textContent + " | " + document.querySelector("#wfRkT").textContent; });
+  const seen = await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "8", on: false, status: "ไม่ได้ชาร์จ" }; i.bannedFound = ["com.odd.app"]; document.getElementById("wfOrbBad").click(); return document.querySelector("#wfRkB span").textContent + " | " + document.querySelector("#wfRkT").textContent; });
   ok(seen.startsWith("⚠ ต้องเฝ้าระวัง") && seen.includes("แอปแปลก 1 · แบต 8%"), "pressing the ball shows who and why in the table: " + seen);
   await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "76" }; i.bannedFound = []; });
+  rmSync(join(ROOT, "unplugged-TESTSERIAL001"));
   // the other iLauncher manages nothing and refuses nothing: no mark. Opening the card asks the device again
   rmSync(join(ROOT, "il-do")); await page.click("#wfDetail .wfx2"); await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); ok(await tileIs("") && await page.waitForFunction(() => !document.querySelector("#wfDetail .wfil") && document.getElementById("wfIl").hidden, null, { timeout: 6000 }).then(() => true, () => false), "an iLauncher that refuses nothing: no mark anywhere");
   // two devices ticked, one has to leave and the other has no iLauncher: the page tells them apart by itself

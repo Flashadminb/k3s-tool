@@ -96,9 +96,9 @@ public class MainActivity extends Activity {
     }
     @JavascriptInterface public void call(String addr) {
       if (addr == null || !BluetoothAdapter.checkBluetoothAddress(addr)) return;
-      ui.post(() -> { hang(); number = addr; askedCall = false; dial(); });
+      ui.post(() -> { hangUp(); number = addr; askedCall = false; dial(); });
     }
-    @JavascriptInterface public void hang() { ui.post(MainActivity.this::hang); }
+    @JavascriptInterface public void hang() { ui.post(MainActivity.this::hangUp); }
     @JavascriptInterface public void stop() { ui.post(MainActivity.this::quit); }
   }
   void js(String code) { web.evaluateJavascript("window.__find&&__find." + code, null); }
@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
         listening = true;
       }
       if (a.getRemoteDevice(number).fetchUuidsWithSdp()) { ringing = true; ui.postDelayed(noAnswer, RING); if (linked) done(true); return; }
+      js("called(-2)");                         // the phone itself would not start the call
     } catch (SecurityException e) { js("called(-1)"); }
     ui.postDelayed(dialAgain, REST);
   }
@@ -190,9 +191,10 @@ public class MainActivity extends Activity {
     ringing = false; linked = false; ui.removeCallbacks(dialAgain); ui.removeCallbacks(noAnswer);
     if (listening) { listening = false; try { unregisterReceiver(line); } catch (Exception e) { /* gone already */ } }
   }
-  void hang() { number = null; hush(); }
+  /** not called hang(): inside Bridge that name is the page's own order, which runs a moment later and ended every call at once */
+  void hangUp() { number = null; hush(); }
 
-  void quit() { hang(); want = null; told = ""; ui.removeCallbacks(look); halt(); }
+  void quit() { hangUp(); want = null; told = ""; ui.removeCallbacks(look); halt(); }
 
   @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) { listen(); dial(); }
   @Override protected void onResume() { super.onResume(); front = true; web.onResume(); listen(); dial(); }

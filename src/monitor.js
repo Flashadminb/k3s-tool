@@ -55,7 +55,7 @@ export const watches = (s) => !!data && !data.silent && !err && data.devs.some((
 function hint(d) {
   if (mute(d, nowT())) return `อ่านค่าไม่ได้มา ${dur(nowT() - d.at)} · มีคอมอื่นใช้อยู่ หรือสายค้าง (ปิดเปิด USB debugging ที่เครื่อง)`;
   if (d.up) return d.fl ? `หลุดแล้วกลับ ${d.fl} ครั้งใน 1 ชม.` : "";
-  if (d.e === "ref") return "เครื่องเปิดอยู่ แต่โหมดไร้สายปิด · เสียบสายเชื่อมใหม่";
+  if (d.e === "ref") return "โหมดไร้สายปิด · มักเกิดหลังรีสตาร์ตหรือถอดแบต · เสียบสายเชื่อมใหม่";
   if (d.e === "key") return "เครื่องยังไม่รู้จักกุญแจของฮับ · เสียบสายเชื่อมใหม่";
   if (d.b != null && d.b <= 10 && !d.c) return "น่าจะแบตหมด";
   const z = zoneOf(d.a);

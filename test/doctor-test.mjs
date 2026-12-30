@@ -42,11 +42,13 @@ ok(worst("best", 60000, 0, 16000) > costOf("claude-opus-5-6", { cache_creation_i
 
 console.log("the exam window");
 const html = readFileSync(new URL("../dist/test.html", import.meta.url)), asked = [], st = { on: true, ready: true, pin: true, open: 0, day: { n: 1, cap: 10 }, month: { baht: 38, cap: 200 }, list: [{ at: Date.now() - 9e5, serial: "TESTSERIAL07", name: "ทดสอบ 07", model: "best", sum: "<b>สัญญาณอ่อน</b>", baht: 4.2 }], lock: 0 };
+let main = null;
 const next = [], srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
   const J = (o, s = 200) => { r.writeHead(s, { "content-type": "application/json" }); r.end(JSON.stringify(o)); }, u = q.url.split("?")[0], body = b ? JSON.parse(b) : {};
   if (u === "/api/me") return J({ role: "admin", name: "เจ้าของ", username: "boss", live: true });
   if (u === "/api/settings") return J({});
   if (u === "/api/mon/diag") return J({ now: Date.now(), l: [{ s: "TESTSERIAL001", at: Date.now() - 4e6, k: "down", v: { b: 33, r: -61 } }, { s: "TESTSERIAL001", at: Date.now() - 39e5, k: "up", v: {} }, { s: "TESTSERIAL001", at: Date.now() - 39e5, k: "boot", v: {} }] });
+  if (u === "/api/mon" && main) return J({ now: Date.now(), at: Date.now(), silent: false, quiet: 0, jobs: [], ready: true, base: {}, store: { on: false }, cfg: { app: true, lost: 5, silent: 5, low: 15, hot: 45, full: 10, read: 30, keep: 30 }, devs: [{ s: "WIFISERIAL001", m: "K3S", up: 1, st: "ok", t: Date.now() - 6e5, at: Date.now() - 1000, w: [], od: [], fl: 0, ...main }] });
   if (u === "/api/ai") return J({ ...st, now: Date.now() });
   if (u === "/api/ai/open") { asked.push([u, body]); if (body.pin !== "482913") return J({ error: "PIN ไม่ถูกต้อง (เหลืออีก 4 ครั้ง)" }, 422); st.open = Date.now() + 15 * 60000; return J({ ok: true, open: st.open, now: Date.now() }); }
   if (u === "/api/ai/pin") { asked.push([u, body]); st.pin = true; return J({ ok: true }); }
@@ -106,6 +108,9 @@ await page.evaluate(() => { window.__bridge = true; window.__wifi = [{ serial: "
 await page.waitForSelector('#wfList .wfdev:not(.off)[data-serial="WIFISERIAL001"]', { timeout: 30000 }); await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]'); await page.waitForSelector("#wfDetail .wfai"); await shot("wifi");
 await page.click("#wfDetail .wfai"); await page.waitForSelector("#aiGo"); ok((await T("#aiCard h3")).includes("ไร้สาย") && (await page.inputValue("#aiText")) === "", "the owner's card of a wireless device has the button; each device has its own talk");
 await page.click("#aiPv"); await page.waitForSelector("#aiPvBox"); ok((await T("#aiPvBox pre")).includes("connected by Wi-Fi") && !(await T("#aiPvBox pre")).includes("WIFISERIAL001"), "read over Wi-Fi the same way"); await page.keyboard.press("Escape"); await page.click("#wfDetail .wfx2");
+// the page itself asks a sleeping device seldom: what the main computer read later is shown
+{ const card = '#wfList .wfdev[data-serial="WIFISERIAL001"]', has = (on, t) => page.waitForFunction(([c, on, t]) => { const x = document.querySelector(c); return !!x && !!x.querySelector(".wfchg") === on && x.textContent.includes(t); }, [card, on, t], { timeout: 45000 }).then(() => true, () => false);
+  const a = await has(true, "41%"); main = { b: 40, c: 0, h: 33 }; const b = await has(false, "40%"); main = { b: 42, c: 1, h: 33 }; ok(a && b && await has(true, "42%"), "off the charger and on it again, told by the main computer: " + [a, b]); main = null; }
 
 console.log("settings"); st.ready = false;
 await page.click("#modeSw button[data-mode=set]"); await page.waitForSelector("#aiSet #aiSave");

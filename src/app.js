@@ -13,6 +13,7 @@ import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
 import { findNames, wayTo, round } from "./wffind.js";
 import * as wfside from "./wfside.js";
+import * as wfzap from "./wfzap.js";
 import { whyKind, WHY, SAY } from "./wfwhy.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
@@ -22,6 +23,7 @@ import * as applan from "./applan.js";
 import { WHY_CMD, readWhy, whyText } from "./dropwhy.js";
 import { BOOT_CMD, readBoot, bootText } from "./bootwhy.js";
 import { WALL_JAR } from "./walljar.js";
+import { BATT_ASK, readBatt, putBatt, putMain } from "./batt.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -654,7 +656,7 @@ async function addDevice(d) {
   if (d.closed) throw new Error("UNPLUGGED");
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : { usbAt: Date.now() })); } catch (e) {}
-  if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
+  if (typeof wifi !== "undefined") { if (d.via === "wifi" && wifi.lost.has(d.serial)) wfzap.cameBack(d.serial); else wfzap.forget(d.serial); wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
   let adding = null;
   if (d.via !== "wifi") { d.wifiPort = await adb.wifiPortOpen(d).catch(() => null); if (wifi.add.on && !addedNow(d.serial)) adding = wifiAddStep(d); }
   if (d.usbIds) {
@@ -1213,13 +1215,19 @@ async function wakeScreen(d) {
 
 /* ---------- Light status poll: screen on/off and battery, every 15 s ---------- */
 async function pollStatus(d) {
-  const r = await d.sh("dumpsys power | grep -m1 mWakefulness=; dumpsys battery | grep -m1 ' level:'");
+  const r = await d.sh("dumpsys power | grep -m1 mWakefulness=; " + BATT_ASK);
   const wake = (r.out.match(/mWakefulness=(\w+)/) || [])[1];
-  const lvl = (r.out.match(/level:\s*(\d+)/) || [])[1];
   let changed = false;
   if (wake) { const on = wake === "Awake"; if (d.info.screenOn !== on) { d.info.screenOn = on; changed = true; } }
-  if (lvl && d.info.battery && d.info.battery.level !== lvl) { d.info.battery.level = lvl; changed = true; }
+  if (d.info.battery && putBatt(d.info.battery, readBatt(r.out))) changed = true;
   return changed;
+}
+/** the main computer reads every device twice a minute, also those this page asks seldom (screen off, resting): what it read later than this page counts */
+function battFromMain() {
+  const M = mon.monData(); if (!M || M.silent || mon.monErr()) return;
+  let changed = false;
+  for (const m of M.devs) { const d = devices.get(m.s); if (d && !d.closed && d.info.battery && m.at && putMain(d.info.battery, m, Date.now() - (M.now - m.at))) changed = true; }
+  if (changed) renderDevices();
 }
 // One question at a time per device, all devices side by side. A device on Wi-Fi with its screen off may answer late: that is not a
 // dead link. (Before, the rounds ran into each other and one slow moment counted twice, so the page itself cut devices that were fine)
@@ -1894,8 +1902,6 @@ async function autoTick() {
 /* =====================================================================
    Device info + tools
    ===================================================================== */
-const HEALTH = { 1: "ไม่ทราบ", 2: "ดี", 3: "ร้อนเกิน", 4: "เสื่อม/เสีย", 5: "แรงดันเกิน", 6: "ผิดปกติ", 7: "เย็นเกิน" };
-const STATUS = { 1: "ไม่ทราบ", 2: "กำลังชาร์จ", 3: "ไม่ได้ชาร์จ", 4: "ไม่ได้ชาร์จ", 5: "เต็ม" };
 
 async function flashPackages(d) {
   const out = (await d.sh("pm list packages | grep -i flash")).out;
@@ -1917,9 +1923,7 @@ async function loadInfo(d) {
   i.frp = { pst: await g("ro.frp.pst"), oem: (await g("sys.oem_unlock_allowed")) === "1",
     wizard: /setupwizard/.test((await d.sh("pm list packages com.google.android.setupwizard 2>/dev/null")).out),
     account: await hasGoogle(d).catch(() => false) };
-  const bat = (await d.sh("dumpsys battery")).out;
-  const bv = (k) => { const m = bat.match(new RegExp("^\\s*" + k + ":\\s*(.+)$", "m")); return m ? m[1].trim() : ""; };
-  i.battery = { level: bv("level"), health: HEALTH[bv("health")] || bv("health"), status: STATUS[bv("status")] || "", temp: bv("temperature") ? (parseInt(bv("temperature"), 10) / 10).toFixed(1) : "" };
+  i.battery = { ...readBatt((await d.sh("dumpsys battery")).out), at: Date.now() };
   const mem = (await d.sh("cat /proc/meminfo")).out;
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
@@ -4938,6 +4942,7 @@ async function wifiRemove(s) {
   const now = Date.now(), reg = st.registry(), c = cloudDevs.find((x) => x.serial === s);
   reg[s] = { serial: s, ...(reg[s] || {}), wifiWas: a, wifiAddrAt: now }; delete reg[s].wifiAddr; st.save("registry", reg);
   if (c) { c.wifi_addr = null; c.wifi_at = now; }
+  wfzap.forget(s);
   for (const m of [wifi.lost, wifi.miss, wifi.why, wifi.whyS, wifi.shut, wifi.soon, wifi.fails, wifi.ask, wifi.denied, wifi.again]) m.delete(s);
   wifiKnown(); wfSay("เอา " + nm + " ออกจากระบบไร้สายแล้ว"); wifiDraw(true); wifiAllDraw(); mon.load();
 }
@@ -5237,7 +5242,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, wifi.order, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, wifi.order, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, battSig(d), st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -5349,6 +5354,7 @@ function wfLayout(n) {
 }
 /** the parts of a card's small line (text or element) with " · " between the ones that are there */
 const wfDots = (parts) => parts.filter(Boolean).flatMap((v, i) => (i ? [" · ", v] : [v]));
+const battSig = ({ serial, info: { battery: b } }) => (b ? [b.level, b.status, wifi.pop === serial && Math.round(b.temp)] : 0);      // the heat is only on the open card
 /** battery on a card: while it charges a drawn battery fills again and again (CSS .wfchg), so it is seen from a distance */
 const wfBatt = (b) => !b || b.level === "" ? "" : /^กำลังชาร์จ/.test(b.status || "") ? el("span", { class: "wfchg", title: "กำลังชาร์จ" }, el("i"), b.level + "% ⚡") : "🔋" + b.level + "%";
 function wfPlace(tiles, L, want) {
@@ -5430,7 +5436,7 @@ function wifiAllDraw() {
     el("td", { text: x.seen ? fmtTime(x.seen) : "-" }),
     el("td", {}, x.r && x.r.apBssid ? el("div", { class: "wfwh" }, el("span", { text: wfWhere(x.r) }), el("button", { class: "wfpin", text: "📍", title: "ดูบนแผนที่ Tracker", onclick: () => wifiLocate([x.r.serial]) })) : el("span", { class: "sub", text: "ยังไม่รู้ตำแหน่ง" })),
     el("td", {}, x.net && x.net.state === "device" ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.net.serial) }) : null, wfGone(x) && x.r && !wifi.ask.has(x.r.serial) && wifi.direct && wifi.addrs.has(x.r.serial) ? el("button", { class: "wftry", text: "🔄 ลองต่อเลย", onclick: (e) => { e.stopPropagation(); wifiTry(x.r.serial); } }) : null, x.r && !(x.net && x.net.state === "device") ? monBtn(x.r.serial) : null,
-      wfGone(x) && x.r && find.mayCall(x.r.serial) ? el("button", { class: "wfcall", text: "📞 เรียกเบอร์", title: "เครื่องหลุดหรือเปิดใหม่ ใช้มือถือ Android เดินเรียกเบอร์บลูทูธ (ทดลอง)", onclick: (e) => { e.stopPropagation(); find.openCall(x.r.serial, x.r.apBssid ? { t: wfWhere(x.r).split(" · ")[0], n: "เห็นล่าสุด " + fmtTime(x.r.apAt), go: wfWhere(x.r).split(" · ")[0], at: x.r.apAt || 0, dots: [] } : null, x.name); } }) : null,
+      wfGone(x) && x.r && find.mayCall(x.r.serial) ? el("button", { class: "wfcall", text: "📞 เรียกเบอร์", title: "เครื่องหลุดหรือเปิดใหม่ ใช้มือถือ Android เดินเรียกเบอร์บลูทูธ (ทดลอง)", onclick: (e) => { e.stopPropagation(); find.openCall(x.r.serial, x.r.apBssid && trkAp(x.r.apBssid) ? { t: wfWhere(x.r).split(" · ")[0], n: "เห็นล่าสุด " + fmtTime(x.r.apAt), go: wfWhere(x.r).split(" · ")[0], at: x.r.apAt || 0, dots: [] } : null, x.name); } }) : null,
       x.r && (auth.me.role === "admin" || auth.me.role === "local") ? wfGone(x) && wifi.addrs.has(x.r.serial) ? el("button", { class: "wfout", text: "✕ เอาออก", title: "เลิกต่อและเลิกเตือนเครื่องนี้ ประวัติไม่ถูกลบ", onclick: (e) => { e.stopPropagation(); wifiRemove(x.r.serial); } })
         : wifiOut(x.r) && x.r.wifiWas ? el("button", { class: "wfout", text: "↩ เอากลับ", onclick: (e) => { e.stopPropagation(); wifiPutBack(x.r); } }) : null : null))) :
     [el("tr", {}, el("td", { colspan: "7", class: "wnote", text: all2.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน" }))]));
@@ -5466,6 +5472,7 @@ function wfCard(d) {
   const locked = (i.locked || []).length || i.settingsLocked;
   const k = wfKind(d), r = registryRows().find((x) => x.serial === d.serial);
   const only = (fn) => () => wifiOnTicked(fn, [d.serial]);
+  const only1 = (fn) => (e) => { const b = e.currentTarget; b.disabled = true; fn().finally(() => { b.disabled = false; }); };
   const mode = el("select", { class: "wfsel", title: "วิธีล็อก Settings", onchange: (e) => { wifi.lockWay = e.target.value; } }, ...[["suspend", "พัก Settings"], ["disable", "ปิด Settings"]].map(([v, t]) => el("option", { value: v, text: t, ...(v === wifi.lockWay ? { selected: "" } : {}) })));
   // one frame per kind of tool: heading, how it stands now, buttons of one size
   const grp = (t, n, now, ...kids) => el("div", { class: "wfg" }, el("h4", {}, el("span", { text: t }), now ? el("em", { text: now }) : null), el("div", { class: "g n" + n }, ...kids));
@@ -5493,6 +5500,7 @@ function wfCard(d) {
       ...kv("หน้าจอ", i.screenOn === false ? "ดับอยู่" : i.screenOn ? "เปิดอยู่" : "-"),
       ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
       ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : ilMaybe(d) ? "ยังไม่รู้จัก" : "ไม่มี"), ...(hasIl || !i.home ? [] : kv("แอปหน้าหลัก", i.home)),
+      ...(find.mayFind() ? kv("เบอร์บลูทูธ", find.btText(d.serial)) : []),
       ...kv("ตำแหน่งล่าสุด", r && r.apBssid ? wfWhere(r) : "ยังไม่รู้")),
     grp("ลบไฟล์", 2, "",
       hasIl ? el("select", { class: "wfsel wide", title: "วิธีลบ", onchange: (e) => wifi.delWay.set(d.serial, e.target.value) },
@@ -5514,6 +5522,7 @@ function wfCard(d) {
       el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([d.serial]) }),
       monBtn(d.serial),
       find.mayFind() ? el("button", { text: find.finding(d.serial) ? "📶 กำลังหาอยู่" : "📶 เดินหา", title: "ให้เครื่องส่งสัญญาณบลูทูธ แล้วเดินหาด้วยมือถือ (ทดลอง)", onclick: () => find.openFind(d) }) : null,
+      find.mayFind() ? el("button", { class: "bt1", text: find.btOn(d.serial) ? "ปิดบลูทูธ" : "🔵 เปิดบลูทูธ", title: "เปิดบลูทูธค้างไว้ เผื่อเครื่องหายแล้วเรียกเบอร์ได้ (ทดลอง)", onclick: only1(() => find.btSwitch(d)) }) : null,
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
       el("button", { text: "🪫 เตือนแบต / ห้ามใช้", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น ขึ้นข้อความ และดับจอจนกว่าจะชาร์จได้ (ถ้าเปิดไว้) · เลือกได้ว่าเครื่องไหนใช้", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
       el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),
@@ -5550,6 +5559,12 @@ function wifiLines() {
   svg.replaceChildren(); const found = wfFindMark();
   const tg = $("wfTarget");
   svg.setAttribute("height", String(stage.scrollHeight)); svg.setAttribute("width", String(stage.scrollWidth));
+  // just plugged in, or back after a drop: marked on its card, and a yellow line to it
+  const zaps = new Map();
+  for (const r of document.querySelectorAll("#wfList .wfdev:not(.off)")) {
+    const s = r.dataset.serial, d = devices.get(s), z = wfzap.zapOf(s, !!d && d.via !== "wifi", r.getClientRects().length > 0, wifiLines);
+    wfzap.zapMark(r, z); if (z) zaps.set(r, s);
+  }
   if (tg.hidden || getComputedStyle(tg).display === "none") return;
   const sr = stage.getBoundingClientRect(), NS = "http://www.w3.org/2000/svg";
   const off = (r) => ({ l: r.left - sr.left + stage.scrollLeft, r: r.right - sr.left + stage.scrollLeft, t: r.top - sr.top + stage.scrollTop, b: r.bottom - sr.top + stage.scrollTop });
@@ -5572,6 +5587,9 @@ function wifiLines() {
     else if (a.l >= n.r - 4) { x1 = a.l; y1 = (a.t + a.b) / 2; x2 = n.r; y2 = (n.t + n.b) / 2; const dx = Math.max(30, (x1 - x2) / 2); dp = `M${x1} ${y1} C ${x1 - dx} ${y1} ${x2 + dx} ${y2} ${x2} ${y2}`; }
     else if (a.b <= n.t + 4) { x1 = (a.l + a.r) / 2; y1 = a.b; x2 = (n.l + n.r) / 2; y2 = n.t; const dy = Math.max(24, (y2 - y1) / 2); dp = `M${x1} ${y1} C ${x1} ${y1 + dy} ${x2} ${y2 - dy} ${x2} ${y2}`; }
     else { x1 = (a.l + a.r) / 2; y1 = a.t; x2 = (n.l + n.r) / 2; y2 = n.b; const dy = Math.max(24, (y1 - y2) / 2); dp = `M${x1} ${y1} C ${x1} ${y1 - dy} ${x2} ${y2 + dy} ${x2} ${y2}`; }
+    // the yellow line takes the place of the quiet one; a line of work that runs is kept
+    if (zaps.has(r)) wfzap.zapLine(svg, zaps.get(r), n, off(tg.getBoundingClientRect()), a);
+    if (zaps.has(r) && !k) return;
     const p = document.createElementNS(NS, "path"); p.setAttribute("d", dp);
     p.setAttribute("class", "fl" + (k ? " " + k : r.classList.contains("sel") ? " selc" : " idle"));
     svg.append(p);
@@ -5681,7 +5699,7 @@ function monBtn(serial) {
 }
 const openHist = async () => { if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); };
 function trkInit() {
-  mon.initMonitor({ dropNotes: () => st.load("dropWhy", []), linked: (s) => { const d = devices.get(s); return !!d && !d.closed && !d.resting; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
+  mon.initMonitor({ dropNotes: () => st.load("dropWhy", []), linked: (s) => { const d = devices.get(s); return !!d && !d.closed && !d.resting; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { battFromMain(); wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
     openPane: openHist,
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
   wall.initWall({ el, files: (s) => filesOf.get(s) || (devices.get(s) && devices.get(s).info.storage) || null, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },

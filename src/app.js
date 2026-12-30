@@ -5514,7 +5514,7 @@ function wfCard(d) {
       monBtn(d.serial),
       find.mayFind() ? el("button", { text: find.finding(d.serial) ? "📶 กำลังหาอยู่" : "📶 เดินหา", title: "ให้เครื่องส่งสัญญาณบลูทูธ แล้วเดินหาด้วยมือถือ (ทดลอง)", onclick: () => find.openFind(d) }) : null,
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
-      el("button", { text: "🪫 เตือนแบต / ห้ามใช้", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น ขึ้นข้อความ และดับจอจนกว่าจะชาร์จได้ (ถ้าเปิดไว้) · เลือกได้ว่าเครื่องไหนใช้ (ทดลอง)", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
+      el("button", { text: "🪫 เตือนแบต / ห้ามใช้", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น ขึ้นข้อความ และดับจอจนกว่าจะชาร์จได้ (ถ้าเปิดไว้) · เลือกได้ว่าเครื่องไหนใช้", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
       el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),
       el("button", { text: "✎ ตั้งชื่อ", onclick: () => nameDevice(d).then(() => wifiDraw(true)) }),
       el("button", { text: "🔄 นับไฟล์", onclick: () => refreshStorage(d).then(() => wifiDraw(true)).catch(() => {}) })),
@@ -5777,7 +5777,7 @@ function battNow(ticked) {
       end({ op, level, block, sound: loud.checked, serials });
     };
     function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; cut.disabled = !cutOn.checked; $("dlgErr").textContent = ""; }
-    $("dlgText").textContent = "🪫 แบตต่ำ: เตือน / ห้ามใช้งาน (ทดลอง)";
+    $("dlgText").textContent = "🪫 แบตต่ำ: เตือน / ห้ามใช้งาน";
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
       el("div", { class: "battlv" }, "เตือนเมื่อแบตเหลือ", lvl, "%"),

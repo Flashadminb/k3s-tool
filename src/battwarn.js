@@ -8,7 +8,8 @@ import { SAY_JAR } from "./sayjar.js";
 import { VOICE_WARN, VOICE_BLOCK } from "./voice.js";
 const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const FILE = "/data/local/tmp/idata-batt";
-export const LEVEL = { def: 20, min: 5, max: 50 }, BLOCK = { def: 10, min: 3, up: 5 }, FREE_MIN = 30, TRY_S = 30, TIMES = 2;
+// any level can be chosen (owner's order 2026-12-30): a high one is how it is tried on a device whose battery is not low
+export const LEVEL = { def: 20, min: 2, max: 100 }, BLOCK = { def: 10, min: 1, up: 5 }, FREE_MIN = 30, TRY_S = 30, TIMES = 2;
 export const cleanLevel = (v) => { const n = Math.round(Number(v)); return n >= LEVEL.min && n <= LEVEL.max ? n : 0; };
 /** the block has to come after the warning */
 export const cleanBlock = (v, level) => { const n = Math.round(Number(v)); return n >= BLOCK.min && n < level ? n : 0; };
@@ -32,11 +33,11 @@ const FN = [
   `shut() { say "$1" 3 & sleep 4; batt; { [ $p = 1 ] || [ -z "$l" ]; } && [ -z "$2" ] || input keyevent 223; }`
 ].join("; ");
 
-/** the watchman: ends when its file is gone or belongs to a newer one. File: warn level, token, block level (0 = only warn), how often it speaks (0 = silent). o.grace: seconds before the first block */
+/** the watchman: ends when its file is gone or belongs to a newer one. File: warn level, token, block level (0 = only warn), how often it speaks (0 = silent). $e = from this level on the block is over, a full battery always is. o.grace: seconds before the first block */
 export const watcher = (token, { grace = 60 } = {}) => `${FN}
 h=; w=0; k=0; g=0; ph() { [ "$h" = "$1" ] || { h=$1; echo "$$ ${token} $1" > ${FILE}.on; }; }; ph on
-while read v t c a < ${FILE} && [ "$t" = ${token} ]; do batt; now; n=60; s=0; f=0; [ -f ${FILE}.free ] && read f x < ${FILE}.free
-if [ -n "$l" ] && [ $p = 0 ] && [ $c -gt 0 ]; then if [ $l -le $c ] || { [ $k = 1 ] && [ $l -lt $((c+${BLOCK.up})) ]; }; then s=1; fi; fi
+while read v t c a < ${FILE} && [ "$t" = ${token} ]; do e=$((c+${BLOCK.up})); [ $e -gt 100 ] && e=100; batt; now; n=60; s=0; f=0; [ -f ${FILE}.free ] && read f x < ${FILE}.free
+if [ -n "$l" ] && [ $p = 0 ] && [ $c -gt 0 ]; then if [ $l -le $c ] || { [ $k = 1 ] && [ $l -lt $e ]; }; then s=1; fi; fi
 if [ $s = 1 ] && [ $u -lt $f ]; then ph free; g=0; n=20
 elif [ $s = 1 ]; then w=1
   if [ $g = 0 ]; then g=$((u+${grace})); ph soon; tell "⛔ แบตเหลือ $l% จอจะดับใน 1 นาที" "เก็บงานแล้วเสียบชาร์จ เสียบแล้วใช้ต่อได้ทันที" "⛔ แบตเหลือ $l% จอจะดับใน 1 นาที · เสียบชาร์จก่อน" block; n=1
@@ -45,7 +46,7 @@ elif [ $s = 1 ]; then w=1
 else
   [ "$h" = block ] && [ $p = 1 ] && say "⚡ กำลังชาร์จ ใช้งานได้แล้ว" 6 &
   ph on; g=0
-  if [ -n "$l" ]; then [ $l -ge $((c+${BLOCK.up})) ] && k=0
+  if [ -n "$l" ]; then [ $l -ge $e ] && k=0
     if [ $p = 1 ] || [ $l -gt $((v+2)) ]; then w=0; elif [ $l -le $v ] && [ $w = 0 ]; then w=1; tell "⚠️ แบตเหลือ $l%" "กรุณานำเครื่องไปชาร์จ" "⚠️ แบตเหลือ $l% · กรุณานำเครื่องไปชาร์จ" warn; fi; fi
 fi; sleep $n; done`;
 // only a process that really is the watchman is ended: after a restart its number may belong to something else

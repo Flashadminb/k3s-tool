@@ -1,6 +1,7 @@
 // Find mode with Bluetooth (docs/ideas/find-mode.md): the commands on the lost device (really run, with dash and a stand-in
 // for the signal program), the computer's window with pretend devices and a pretend server, and the walking page of the phone.
 import { createRequire } from "node:module"; import { readFileSync, writeFileSync, existsSync, mkdtempSync, mkdirSync, chmodSync } from "node:fs"; import { execFile } from "node:child_process"; import { tmpdir } from "node:os"; import { join } from "node:path"; import http from "node:http";
+import { openCmd } from "../src/finder.js";
 import * as plan from "../src/applan.js";
 import { startCmd, ringCmd, stopCmd, lookCmd, readLog, readScan, areaOf, readNum, btCmd } from "../src/beacon.js";
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -39,7 +40,7 @@ await run(stopCmd(B)); ok(await until(async () => (await look(B)).st === "stop")
 await run(startCmd(A)); await until(async () => (await look(A)).st === "send"); await run(stopCmd(A)); await run(startCmd(B)); await until(async () => (await look(B)).st === "send"); await wait(900);
 ok((await look(B)).st === "send" && bt() === "on", "stopped and looked for again at once: the old one does not switch the new one off"); await run(stopCmd(B));
 for (const [m, re] of [["off NullPointer", /Flash IT/], ["off SecurityException: Need BLUETOOTH ADMIN permission", /Android 12/], ["none", /ไม่มีบลูทูธ/], ["lost", /ถูกปิดระหว่างหา/], ["cannot", /ส่งสัญญาณแบบนี้ไม่ได้/], ["start 2", /ไม่ยอมส่ง/]]) { mode(m); await run(startCmd(A)); await until(async () => (await look(A)).st === "fail"); const r = await look(A); ok(r.st === "fail" && re.test(r.why), `"${m.slice(0, 30)}" is said plainly: ${r.why}`); await run(stopCmd(A)); }
-let threw = 0; for (const f of [() => startCmd("x; reboot"), () => ringCmd("$(id)", 1), () => stopCmd("")]) try { f(); } catch (e) { threw++; } ok(threw === 3, "only a real code ever reaches the device's shell");
+let threw = 0; for (const f of [() => startCmd("x; reboot"), () => ringCmd("$(id)", 1), () => stopCmd(""), () => openCmd("x'; reboot; '")]) try { f(); } catch (e) { threw++; } ok(threw === 4, "only a real code ever reaches the device's shell");
 mode("ok");
 
 const browser = await chromium.launch(), SHOT = process.env.SHOT, errs = [];
@@ -49,6 +50,7 @@ const srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += 
   const J = (o, s = 200) => { r.writeHead(s, { "content-type": "application/json" }); r.end(JSON.stringify(o)); }, u = q.url.split("?")[0], body = b ? JSON.parse(b) : {};
   if (u === "/api/me") return J({ role, name: "ทดสอบ", username: "boss", live: true }); if (u === "/api/settings") return J({});
   if (u === "/api/tracker/map") return J({ zones: [], alias: {}, aps: [{ name: "21AP 15", mac: "AA:BB:CC:00:00:07", zone: 1 }, { name: "21AP 16", mac: "AA:BB:CC:10:00:08", zone: 1 }] });
+  if (u === "/f/app.apk") { r.setHeader("content-type", "application/vnd.android.package-archive"); return r.end(Buffer.alloc(9000)); }
   if (u === "/api/find/num") { if (q.method === "POST") asked.push(["num", body]); return J({ ok: true, list: [{ serial: "KLOST00009", bt: 0, at: 1 }] }); }
   if (u.startsWith("/api/find/")) { asked.push([u.slice(10), body]); const s = srvS[body.id];
     if (u.endsWith("start")) { n++; const id = "f" + n; srvS[id] = { open: true, found: 0, ring: false, look: null }; return J({ id, token: "tok" + n + "x".repeat(18), uuid: n === 1 ? A : B, end: Date.now() + 36e5 }); }
@@ -56,8 +58,8 @@ const srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += 
   if (u.startsWith("/api/")) return J({ error: "not in this test" }, 500); r.setHeader("content-type", "text/html; charset=utf-8"); r.end(html); }); }).listen(0);
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: SHOT ? 2 : 1 }); page.on("pageerror", (e) => errs.push(e.stack));
 await page.addInitScript(() => { try { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); } catch (e) {} });
-await page.exposeFunction("__sh", async (s, c) => (/idata-find/.test(c) ? run(c) : { out: /svc bluetooth (en|dis)able/.test(c) ? "C4:12:AB:00:11:22\nON=" + (/svc bluetooth enable/.test(c) ? 1 : 0) + "\n" : /bluetooth_address/.test(c) ? "C4:12:AB:00:11:2" + s.length % 10 + "\nON=1\n" : /list-scan-results/.test(c) ? "aa:bb:cc:00:00:07 5180 -52 0.5 Hub [ESS]\naa:bb:cc:10:00:08 5180 -55 0.5 Hub [ESS]\n" : /getprop ro.product.model/.test(c) ? "K3S" : /ro.build.version.release/.test(c) ? "12" : "", err: "", code: 0 }));
-const pushed = []; await page.exposeFunction("__push", (s, p, b) => { pushed.push([p, b.length]); writeFileSync(p.replace("/data/local/tmp", TMP), Buffer.from(b)); }); await page.exposeFunction("__pull", () => []);
+await page.exposeFunction("__sh", async (s, c) => (/idatafind|pm install/.test(c) ? (fdr.push([s, c]), { out: fdrSay(c), err: "", code: 0 }) : /idata-find/.test(c) ? run(c) : { out: /svc bluetooth (en|dis)able/.test(c) ? "C4:12:AB:00:11:22\nON=" + (/svc bluetooth enable/.test(c) ? 1 : 0) + "\n" : /bluetooth_address/.test(c) ? "C4:12:AB:00:11:2" + s.length % 10 + "\nON=1\n" : /list-scan-results/.test(c) ? "aa:bb:cc:00:00:07 5180 -52 0.5 Hub [ESS]\naa:bb:cc:10:00:08 5180 -55 0.5 Hub [ESS]\n" : /getprop ro.product.model/.test(c) ? "K3S" : /ro.build.version.release/.test(c) ? "12" : "", err: "", code: 0 }));
+const fdr = []; let fdrNo = ""; const fdrSay = (c) => (/pm (un)?install/.test(c) ? fdrNo || "Success" : "Starting: Intent"); const pushed = []; await page.exposeFunction("__push", (s, p, b) => { pushed.push([p, b.length]); writeFileSync(p.replace("/data/local/tmp", TMP), Buffer.from(b)); }); await page.exposeFunction("__pull", () => []);
 const T = (s, p = page) => p.textContent(s), has = (s, re, p = page, ms = 12000) => p.waitForFunction(([x, y]) => { const e = document.querySelector(x); return e && new RegExp(y).test(e.textContent); }, [s, re], { timeout: ms }).then(() => true, () => false), shot = (p, k) => (SHOT ? p.screenshot({ path: `${SHOT}-${k}.png` }) : null);
 const B64 = `http://localhost:${srv.address().port}/`;
 await page.goto(B64); await page.waitForSelector("#who:not([hidden])"); await page.evaluate(() => { window.__wifi = [{ serial: "10.0.0.5:5555", state: "device", model: "K3S" }, { serial: "10.0.0.6:5555", state: "device", model: "K3S" }]; window.__wifiMap = { "10.0.0.5:5555": "KLOST00001", "10.0.0.6:5555": "KLOST00002" }; });
@@ -65,6 +67,9 @@ const find = (i) => page.evaluate((k) => window.__find1(k), i);
 await page.evaluate(async () => { for (const a of ["10.0.0.5:5555", "10.0.0.6:5555"]) await window.__open(a); });
 await find("KLOST00001"); ok(await has("#fdSend b", "กำลังส่งอยู่") && pushed.some(([p, l]) => p.endsWith("idata-beacon.dex") && l > 5000), "one press: the program goes to the device and it sends");
 ok(await has("#fdArea b", "AP 15 - AP 16") && await until(() => asked.some(([k, b]) => k === "beat" && b.st === "send" && b.area && b.area.t === "AP 15 - AP 16")), "the area comes from what the device hears, and goes to the phone's page");
+ok(await has("#fdUse", "ลงแอปใส่เครื่องนี้") && (await page.$$eval("#fdUse option", (l) => l.map((o) => o.value))).join() === "KLOST00002", "another connected iData can be the phone; never the lost one itself"); await shot(page, "pc-use");
+fdrNo = "Failure [INSTALL_FAILED_USER_RESTRICTED]"; await page.click("#fdUse .go"); ok(await has("#fdUse", "ถาม Flash IT") && !(await page.$("#fdUse .out")) && !fdr.some(([, c]) => /am start/.test(c)), "a device that refuses the app: said, nothing else tried"); fdrNo = "";
+await page.click("#fdUse .go"); ok(await has("#fdUse", "เปิดหน้าหาบนเครื่องแล้ว") && fdr.every(([s]) => s === "10.0.0.6:5555" || s === "KLOST00002") && fdr.some(([, c]) => c.includes("idatafind://f/tok1" + "x".repeat(18))), "one press: put on, and this search opens on it"); await shot(page, "pc-used");
 srvS.f1.look = { lv: 4 }; ok(await has("#fdLook b", "แรง 4 จาก 10"), "shows that a phone hears it");
 const qrOk = await page.evaluate(() => { const p = document.querySelector("#fdQr path"); return !!p && p.getAttribute("d").length > 2000; }); ok(qrOk, "a QR code for the phone"); await shot(page, "pc");
 srvS.f1.ring = true; ok(await until(() => rd("idata-find").includes(" 1")) && await has("#fdRing", "หยุดร้อง"), "the phone asked for the ring: the device rings"); await page.click("#fdRing"); ok(await until(() => rd("idata-find").trim().endsWith(" 0")), "stopped from the computer");
@@ -78,6 +83,8 @@ ok((await page.evaluate(() => window.__bt("KLOST00002"))) === false && (await pa
 await page.evaluate(() => window.__call1("KLOST00009", { t: "AP 3", n: "x", go: "AP 3", at: 1, dots: [] })); ok(await has("#fdSend b", "เรียกเบอร์") && await has("#fdSend", "ปิดอยู่") && await has("#fdArea b", "AP 3") && await page.isDisabled("#fdRing") && asked.some(([k, b]) => k === "start" && b.call), "called by number: said so, with the last place, and nothing it cannot do"); await shot(page, "pc-call");
 srvS["f" + n].look = { lv: 0 }; ok(await has("#fdLook b", "เครื่องตอบ"), "the computer sees that it answered"); await page.click("#fdStop");
 await find("KLOST00001"); await has("#fdSend b", "กำลังส่งอยู่"); await page.keyboard.press("Escape"); const nn = n; writeFileSync(F("idata-find.boot"), "another-boot\n"); ok(await until(() => rd("idata-find.boot").length > 30, 15000) && n === nn && await page.isHidden("#findCard"), "restarted and back on Wi-Fi: told to send again by itself, same search, no window in the way");
+ok(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("k3s-tool:finderOn"))).join()) === "KLOST00002", "remembers which device has the app"); await find("KLOST00001"); await page.click("#fdStop"); ok(await has("#fdUse", "อย่าลืมถอนแอป") && !(await page.$("#fdUse .go")), "when the search is over: reminds to take it off"); await page.click("#fdUse .out");
+ok(await has("#fdUse", "ถอนแอปออกแล้ว") && fdr.some(([, c]) => /pm uninstall th\.flashbpl\.idatafind/.test(c)), "taken off again");
 await page.close(); role = "staff"; const p2 = await browser.newPage(); await p2.goto(B64); await p2.waitForSelector("#who:not([hidden])"); ok(await p2.evaluate(() => window.__find1 && !window.__mayFind()), "a member does not get it while it is being tried"); await p2.close();
 
 console.log("the phone's page");

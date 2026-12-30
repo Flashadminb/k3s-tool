@@ -6,6 +6,7 @@ import qrcode from "qrcode-generator";
 import DEX from "./beacon.dex";
 import * as plan from "./applan.js";
 import { startBeacon, lookBeacon, ringBeacon, stopBeacon, readArea, numOf, btSet } from "./beacon.js";
+import { putFinder, openFinder, dropFinder } from "./finder.js";
 let X = null; const runs = new Map(), $ = (id) => document.getElementById(id);      // serial -> run
 const BEAT = 3000, AREA = 45000, GIVE_UP = 45000;
 let shown = "";
@@ -20,6 +21,7 @@ const CSS = `#findCard{position:fixed;inset:0;z-index:70;display:flex;align-item
 .fdw button{min-height:46px;border:1px solid rgba(34,230,255,.3);background:rgba(34,230,255,.07);color:#e8f4ff;border-radius:12px;padding:9px 14px;font-weight:600;font-size:16px;cursor:pointer}.fdw button:hover{border-color:#22e6ff}.fdw button:disabled{opacity:.45;cursor:default}
 .fdl{display:flex;flex-direction:column;gap:12px;min-width:0}.fdb{border:1px solid rgba(34,230,255,.28);border-radius:14px;padding:11px 14px}.fdb span{display:block;color:#9db4d0;font-size:14px}.fdb b{display:block;font-size:20px;line-height:1.4}.fdb.ok b{color:#b6ff3b}.fdb.wait b,.fdb.at b{color:#ffd24a}.fdb.bad{border-color:#ff7a6b}.fdb.bad b{color:#ff7a6b}
 .fdg{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fdg .ring{border-color:#ffd24a;color:#ffd24a;background:#2a1f05}.fdg .done{border:2px solid #b6ff3b;color:#b6ff3b;background:#1c3203}.fdq{text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}.fdq svg{width:264px;height:264px;background:#fff;border-radius:16px;padding:10px;display:block}.fdq .off{width:264px;height:264px;border:1px dashed #56708f;border-radius:16px;display:grid;place-content:center;color:#9db4d0;padding:20px}.fdq p{margin:0}
+.fdu{width:100%;border-top:1px solid rgba(34,230,255,.28);padding-top:12px;margin-top:4px;display:flex;flex-direction:column;gap:8px;text-align:left}.fdu[hidden]{display:none}.fdu select{min-height:46px;width:100%;border:1px solid rgba(34,230,255,.3);background:#071425;color:#e8f4ff;border-radius:12px;padding:8px 10px;font-size:16px}.fdu .go{border:2px solid #22e6ff;background:#0b3a48}.fdu .out{border-color:#ffd24a;color:#ffd24a}.fdu .bad{color:#ff7a6b}
 .fdw .mu{color:#9db4d0;font-size:14px;margin:0}.fdc{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.fdc button[aria-pressed=true]{border-color:#22e6ff;background:rgba(34,230,255,.2)}
 body.find-on #dlg,body.find-on #vfy,body.find-on #busy{z-index:80}
 @media(max-width:760px){.fdw{grid-template-columns:minmax(0,1fr);padding:16px 14px}}`;
@@ -47,7 +49,7 @@ function build() {
       el("div", { class: "fdg" }, el("button", { class: "ring", id: "fdRing", onclick: ring }), el("button", { class: "done", id: "fdFound", text: "✓ เจอแล้ว", onclick: () => end(runs.get(shown), true) }),
         el("button", { id: "fdAgain", text: "🔄 สั่งส่งใหม่", onclick: () => { const r = runs.get(shown), d = r && X.dev(r.serial); if (d) begin(d, true); } }), el("button", { id: "fdStop", text: "■ เลิกหา", onclick: () => end(runs.get(shown), false) })),
       el("p", { class: "mu", text: "เปิดหน้าเว็บนี้ค้างไว้ระหว่างหา · เครื่องหยุดส่งเองใน 1 ชั่วโมง แล้วปิดบลูทูธคืนถ้าเดิมปิดอยู่" })),
-    el("div", { class: "fdq" }, el("div", { id: "fdQr" }), el("p", { id: "fdTell", text: "สแกนด้วยกล้องมือถือ แล้วทำตามหน้าจอ" }), el("p", { class: "mu", text: "QR นี้ใช้หาเครื่องนี้เครื่องเดียว ไม่ต้องใส่รหัสผ่าน" }), el("button", { id: "fdCopy", text: "คัดลอกลิงก์", onclick: async (e) => { const r = runs.get(shown), b = e.currentTarget; if (!r) return; try { await navigator.clipboard.writeText(linkOf(r)); b.textContent = "คัดลอกแล้ว ✓"; } catch (x) { b.textContent = "คัดลอกไม่ได้"; } setTimeout(() => { b.textContent = "คัดลอกลิงก์"; }, 2000); } })))));
+    el("div", { class: "fdq" }, el("div", { id: "fdQr" }), el("p", { id: "fdTell", text: "สแกนด้วยกล้องมือถือ แล้วทำตามหน้าจอ" }), el("p", { class: "mu", text: "QR นี้ใช้หาเครื่องนี้เครื่องเดียว ไม่ต้องใส่รหัสผ่าน" }), el("button", { id: "fdCopy", text: "คัดลอกลิงก์", onclick: async (e) => { const r = runs.get(shown), b = e.currentTarget; if (!r) return; try { await navigator.clipboard.writeText(linkOf(r)); b.textContent = "คัดลอกแล้ว ✓"; } catch (x) { b.textContent = "คัดลอกไม่ได้"; } setTimeout(() => { b.textContent = "คัดลอกลิงก์"; }, 2000); } }), el("div", { class: "fdu", id: "fdUse" })))));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shown && !["dlg", "vfy"].some((i) => $(i) && !$(i).hidden)) hide(); });
 }
 function hide() { shown = ""; if ($("findCard")) $("findCard").hidden = true; document.body.classList.remove("find-on"); X.changed(); }
@@ -70,9 +72,31 @@ function draw() {
   $("fdRing").textContent = r.ring ? "⏹ หยุดร้อง" : "🔊 ให้เครื่องร้อง"; $("fdRing").disabled = !!r.over || !here || r.st === "start";
   $("fdFound").disabled = $("fdStop").disabled = !!r.over; $("fdAgain").disabled = !here || (!r.over && r.st === "start");
   const key = r.over ? "" : r.token; if (r.qrFor !== key || !$("fdQr").firstChild || $("fdQr").dataset.k !== key) { r.qrFor = key; $("fdQr").dataset.k = key; $("fdQr").replaceChildren(key ? qr(linkOf(r)) : X.el("div", { class: "off", text: "การค้นหานี้จบแล้ว" })); }
+  drawUse(r);
   $("fdCopy").disabled = !!r.over; $("fdTell").hidden = !!r.over;
 }
-function show(serial) { build(); shown = serial; $("findCard").hidden = false; document.body.classList.add("find-on"); draw(); }
+/* ---- an iData device instead of the phone: the app is put on it from here, no QR code ---- */
+const use = { on: "", busy: false, msg: "", bad: false };
+const has = () => X.st.load("finderOn", {}), setHas = (s, v) => { const h = has(); if (v) h[s] = v; else delete h[s]; X.st.save("finderOn", h); };
+function drawUse(r) {
+  const el = X.el, box = $("fdUse"), h = has(), l = X.devs().filter((d) => !d.closed && d.serial !== r.serial && !(finding(d.serial))).sort((a, b) => !!h[b.serial] - !!h[a.serial] || (a.via === "wifi") - (b.via === "wifi"));
+  if (!l.some((d) => d.serial === use.on)) use.on = l.length ? l[0].serial : "";
+  const d = X.dev(use.on), mine = d && h[d.serial], left = l.filter((x) => h[x.serial]);
+  box.hidden = !!r.over && !left.length && !use.msg;
+  const key = JSON.stringify([l.map((x) => [x.serial, x.via, nameOf(x.serial), !!h[x.serial]]), use, !!r.over, r.serial]); if (box.dataset.k === key) return; box.dataset.k = key;
+  const say = (t, bad) => { use.msg = t; use.bad = !!bad; if (shown) drawUse(runs.get(shown)); };
+  const job = (fn) => async () => { if (use.busy) return; if (d.busy) return say("เครื่องนี้กำลังทำงานอื่นอยู่ รอสักครู่", true); use.busy = true; d.busy = "แอปตามหา"; try { await fn(); } catch (e) { say(e.message || String(e), true); } finally { if (d.busy === "แอปตามหา") d.busy = null; use.busy = false; say(use.msg, use.bad); } };
+  const open = async () => { if (await openFinder(d, r.token)) say("เปิดหน้าหาบนเครื่องแล้ว กด ▶ เริ่มเดินหา ที่จอ ถอดสายได้เลย"); else { setHas(d.serial); say("ไม่พบแอปในเครื่องแล้ว กดลงแอปใหม่", true); } };
+  const put = async () => { const bt = await putFinder(d, say); setHas(d.serial, { bt: bt || !!(mine && mine.bt) }); X.log(`${nameOf(d.serial)}: ลงแอปตามหาแล้ว`); await open(); };
+  const drop = async () => { say("กำลังถอนแอป ..."); await dropFinder(d, mine.bt); setHas(d.serial); X.log(`${nameOf(d.serial)}: ถอนแอปตามหาออกแล้ว`); say("ถอนแอปออกแล้ว"); };
+  const b = (text, cls, fn) => el("button", { class: cls, text, onclick: job(fn), ...(use.busy ? { disabled: "" } : {}) });
+  box.replaceChildren(el("b", { text: "หรือใช้ไอดาต้าหาแทนมือถือ" }), ...(!l.length ? [el("p", { class: "mu", text: "เสียบสายไอดาต้าอีกเครื่องที่จะใช้เดินหา แล้วปุ่มลงแอปจะขึ้นตรงนี้" })] : [
+    el("select", { "aria-label": "ไอดาต้าที่จะใช้เดินหา", onchange: (e) => { use.on = e.target.value; say(""); }, ...(use.busy ? { disabled: "" } : {}) }, ...l.map((x) => el("option", { value: x.serial, text: `${x.via === "wifi" ? "📶" : "🔌"} ${nameOf(x.serial)} · ${x.serial.slice(-5)}${h[x.serial] ? " · มีแอปแล้ว" : ""}`, ...(x.serial === use.on ? { selected: "" } : {}) }))),
+    ...(r.over ? [] : [mine ? b("▶ เปิดหน้าหาบนเครื่องนี้", "go", open) : b("⬇ ลงแอปใส่เครื่องนี้ แล้วเปิดให้เลย", "go", put)]),
+    mine ? b("🗑 ถอนแอปออก", "out", drop) : null].filter(Boolean)),
+    ...(use.msg ? [el("p", { class: use.bad ? "bad" : "mu", role: "status", text: use.msg })] : r.over && left.length ? [el("p", { class: "mu", text: "หาเสร็จแล้ว อย่าลืมถอนแอปออกจากเครื่องที่ใช้หา" })] : []));
+}
+function show(serial) { build(); if (shown !== serial && !use.busy) { use.msg = ""; use.bad = false; } shown = serial; $("findCard").hidden = false; document.body.classList.add("find-on"); draw(); }
 
 /** opens the window; starts a search unless this device already has one */
 export async function openFind(d) {

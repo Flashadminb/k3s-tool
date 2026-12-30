@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothSocket;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
@@ -116,7 +117,7 @@ public class MainActivity extends Activity {
   /** starts listening as soon as the phone allows it, and keeps an eye on what stops it (Bluetooth switched off, no permission) */
   void listen() {
     ui.removeCallbacks(look);
-    if (want == null || !front) return;
+    if (want == null || !front || ringing) return;
     BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
     BluetoothAdapter a = bm == null ? null : bm.getAdapter();
     if (a == null || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) { tell("none"); return; }
@@ -143,12 +144,17 @@ public class MainActivity extends Activity {
     scanner = null;
   }
 
-  /* ---- calling a device by its number. The phone asks it which services it has, the way a car looks for its phone: that
-     needs no pairing and shows nothing on the device. A link that comes up is the answer; there is no strength to be had ---- */
-  static final long RING = 14000, REST = 2500;
-  String number;                                 // whom to call, null = nobody
+  /* ---- calling a device by its number, the way a car looks for its phone: it shows nothing on the device. A link that comes
+     up is the answer; there is no strength to be had. Two ways by turns: asking which services it has, and knocking at one of
+     them. The listening for a signal rests meanwhile: both use the same radio, and it leaves the call hardly any time ---- */
+  static final long RING = 10000, REST = 5000;
+  static final UUID DOOR = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb");
+  String number, how = "", notes = "";           // whom to call, null = nobody
   boolean linked, ringing, askedCall, listening;
-  final Runnable dialAgain = this::dial, noAnswer = () -> done(false);
+  int turn;
+  long since;
+  BluetoothDevice there;
+  final Runnable dialAgain = this::dial, noAnswer = () -> done(false), peek = this::peek;
   void dial() {
     ui.removeCallbacks(dialAgain);
     if (number == null || !front || ringing) return;
@@ -164,37 +170,61 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(line, f, Context.RECEIVER_EXPORTED); else registerReceiver(line, f);
         listening = true;
       }
-      if (a.getRemoteDevice(number).fetchUuidsWithSdp()) { ringing = true; ui.postDelayed(noAnswer, RING); if (linked) done(true); return; }
-      js("called(-2)");                         // the phone itself would not start the call
+      try { a.cancelDiscovery(); } catch (SecurityException e) { /* not allowed to look around: nothing to stop then */ }
+      halt();
+      there = a.getRemoteDevice(number); notes = ""; since = SystemClock.elapsedRealtime();
+      boolean ask = turn++ % 2 == 0; how = ask ? "A" : "B";
+      if (!ask) knock(there); else if (!there.fetchUuidsWithSdp()) { js("called(-2)"); ui.postDelayed(dialAgain, REST); listen(); return; }
+      ringing = true; ui.postDelayed(noAnswer, RING); peek();
+      return;
     } catch (SecurityException e) { js("called(-1)"); }
     ui.postDelayed(dialAgain, REST);
   }
-  /** one call is over: told to the page, and the next one follows after a pause */
+  void note(String s) { notes += " " + s + "@" + (SystemClock.elapsedRealtime() - since) / 100 / 10f; }
+  /** no pairing is asked for; that nothing opens is expected, only the link on the way there counts */
+  void knock(BluetoothDevice d) {
+    new Thread(() -> {
+      String end = "open";
+      try (BluetoothSocket s = d.createInsecureRfcommSocketToServiceRecord(DOOR)) { s.connect(); }
+      catch (Exception e) { end = String.valueOf(e.getMessage()); }
+      final String w = end;
+      ui.post(() -> { if (d != there || !ringing || !"B".equals(how)) return; note(w.length() > 34 ? w.substring(0, 34) : w); if (w.equals("open")) done(true); });
+    }).start();
+  }
+  /** asks the system too whether the link is up, should its message not reach us */
+  void peek() {
+    ui.removeCallbacks(peek);
+    if (!ringing || there == null) return;
+    try { if (Boolean.TRUE.equals(BluetoothDevice.class.getMethod("isConnected").invoke(there))) { note("up"); done(true); return; } } catch (Exception e) { /* not told on this Android */ }
+    ui.postDelayed(peek, 400);
+  }
+  /** one call is over: told to the page with what happened, and the next one follows after a pause in which the signal is listened for */
   void done(boolean yes) {
     if (!ringing) return;
-    ringing = false; ui.removeCallbacks(noAnswer);
-    js(yes ? "called(1)" : "called(0)");
-    ui.removeCallbacks(dialAgain); ui.postDelayed(dialAgain, yes ? REST * 2 : REST);
+    ringing = false; ui.removeCallbacks(noAnswer); ui.removeCallbacks(peek);
+    String bond = "?"; try { bond = there.getBondState() == BluetoothDevice.BOND_BONDED ? "1" : "0"; } catch (SecurityException e) { /* shown as unknown */ }
+    js("called(" + (yes ? 1 : 0) + ",'" + (how + " pair" + bond + notes).replaceAll("[^\\w .,:;@()\\-]", "") + "')");
+    ui.removeCallbacks(dialAgain); ui.postDelayed(dialAgain, yes ? REST * 2 : REST); listen();
   }
   final BroadcastReceiver line = new BroadcastReceiver() {
     @Override public void onReceive(Context c, Intent i) {
       BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
       if (d == null || number == null || !number.equalsIgnoreCase(d.getAddress())) return;
       String s = i.getAction();
-      if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(s)) { linked = true; done(true); }
-      else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(s)) linked = false;
-      // the phone may give an old list when nobody answered: only the link itself counts as an answer
-      else if (BluetoothDevice.ACTION_UUID.equals(s)) done(linked);
+      if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(s)) { linked = true; note("link"); done(true); }
+      else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(s)) { linked = false; note("cut"); }
+      // the phone may give an old list when nobody answered: only the link itself counts, and it may still come
+      else if (BluetoothDevice.ACTION_UUID.equals(s)) { android.os.Parcelable[] l = i.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID); note("list" + (l == null ? 0 : l.length)); }
     }
   };
   void hush() {
-    ringing = false; linked = false; ui.removeCallbacks(dialAgain); ui.removeCallbacks(noAnswer);
+    ringing = false; linked = false; ui.removeCallbacks(dialAgain); ui.removeCallbacks(noAnswer); ui.removeCallbacks(peek); there = null;
     if (listening) { listening = false; try { unregisterReceiver(line); } catch (Exception e) { /* gone already */ } }
   }
   /** not called hang(): inside Bridge that name is the page's own order, which runs a moment later and ended every call at once */
-  void hangUp() { number = null; hush(); }
+  void hangUp() { number = null; turn = 0; hush(); listen(); }
 
-  void quit() { hangUp(); want = null; told = ""; ui.removeCallbacks(look); halt(); }
+  void quit() { want = null; hangUp(); told = ""; ui.removeCallbacks(look); halt(); }
 
   @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) { listen(); dial(); }
   @Override protected void onResume() { super.onResume(); front = true; web.onResume(); listen(); dial(); }

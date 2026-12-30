@@ -96,8 +96,8 @@ function setup(){
 /* ---- the signal ---- */
 const heard=(rssi)=>{if(!(rssi<0&&rssi>-127))return;const t=performance.now();sam.push([t,rssi]);while(sam.length&&t-sam[0][0]>12000)sam.shift()};
 /* called by its number: the device answers or not, there is no strength. Only when it is not known to be sending */
-const C={on:0,n:0,at:-1e9,err:0};
-window.__find={called:(r)=>{if(!C.on)return;if(r<0){C.err=-r;return}C.err=0;C.n++;if(r>0){C.at=performance.now();if(W.snd)beep(1200)}},adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
+const C={on:0,n:0,at:-1e9,err:0,why:[]};
+window.__find={called:(r,why)=>{if(!C.on)return;if(why){C.why.push(why);C.why=C.why.slice(-2)}if(r<0){C.err=-r;return}C.err=0;C.n++;if(r>0){C.at=performance.now();if(W.snd)beep(1200)}},adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
 const uid=(u)=>{u=String(u).toLowerCase();return /^[0-9a-f]{32}$/.test(u)?u.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5"):u};
 function onAdv(e){const l=e.uuids||(e.device&&e.device.uuids)||[];if(e.device&&e.device.id&&S.others.size<200)S.others.add(e.device.id);if(S.s&&l.some((u)=>uid(u)===S.s.uuid))heard(e.rssi)}
 /* An iPhone tells the strength of a device once and then keeps silent until it is asked anew. So the listening is ended and
@@ -162,9 +162,9 @@ function drawWave(now,L,rgb){
 }
 function drawHist(){const [g,w,h]=fit($("hist")),n=60,bw=w/n;let best=-1,bv=0;W.log.forEach((v,i)=>{if(v>=bv){bv=v;best=i}});
   for(let i=0;i<n;i++){const j=W.log.length-n+i,v=W.log[j];if(v===undefined)continue;const y=Math.max(3,v*(h-4));g.fillStyle=j===best&&bv?"#fff":`rgb(${heat(v).join()})`;g.fillRect(i*bw+1,h-y,bw-2,y)}
-  const ago=Math.round((W.log.length-1-best)/2);$("peak").textContent=bv<.06?"30 วินาทีล่าสุด":ago<2?"ตอนนี้แรงสุดในรอบ 30 วินาที":`แรงสุดเมื่อ ${ago} วินาทีก่อน (แท่งขาว)`}
+  const ago=Math.round((W.log.length-1-best)/2);$("peak").textContent=C.on?"":bv<.06?"30 วินาทีล่าสุด":ago<2?"ตอนนี้แรงสุดในรอบ 30 วินาที":`แรงสุดเมื่อ ${ago} วินาทีก่อน (แท่งขาว)`}
 const answered=(now)=>now-C.at<25000;
-function calling(){const s=S.s||{},want=NATIVE&&NATIVE.call&&S.started&&s.addr&&!W.has&&s.st!=="start"&&(s.st!=="send"||!s.link||!s.pc)?1:0;if(want===C.on)return;C.on=want;if(want){C.n=0;C.at=-1e9;C.err=0;NATIVE.call(s.addr)}else NATIVE.hang()}
+function calling(){const s=S.s||{},want=NATIVE&&NATIVE.call&&S.started&&s.addr&&!W.has&&s.st!=="start"&&(s.st!=="send"||!s.link||!s.pc)?1:0;if(want===C.on)return;C.on=want;if(want){C.n=0;C.at=-1e9;C.err=0;C.why=[];NATIVE.call(s.addr)}else NATIVE.hang()}
 const avg=(l)=>l.reduce((a,b)=>a+b,0)/(l.length||1);
 const ERR={off:["บลูทูธ\nปิดอยู่","เปิดบลูทูธมือถือก่อน"],perm:["ยังไม่ได้\nอนุญาต","อนุญาตบลูทูธให้แอปก่อน"],loc:["ตำแหน่ง\nปิดอยู่","เปิดตำแหน่ง (Location) ของมือถือก่อน"],none:["มือถือนี้\nใช้ไม่ได้","ไม่มีบลูทูธแบบที่ต้องใช้"]};
 /** what the screen says now: [state, word, line under it, hint, hint colour] */
@@ -190,7 +190,7 @@ function frame(now){
   drawWave(now,L,rgb);
   if(now>logAt){logAt=now+500;calling();W.log.push(W.has?L:0);if(W.log.length>60)W.log.shift();drawHist();
     const v=read(now);$("core").classList.toggle("none",v[0]!=="has");put("word",v[1]);put("lvl",v[2]);put("trend",v[3]);$("trend").style.color=v[4];
-    const k=sam.filter((x)=>now-x[0]<1000).length;put("raw",W.has?`${Math.round(W.db)} dBm · ${k}/วิ`:S.others.size?`ได้ยินบลูทูธอื่น ${S.others.size} ตัว`:"")}
+    const k=sam.filter((x)=>now-x[0]<1000).length;put("raw",W.has?`${Math.round(W.db)} dBm · ${k}/วิ`:C.on?`เบอร์ลงท้าย ${S.s.addr.slice(-5)}${C.why.length?" · "+C.why.join(" | "):""}`:S.others.size?`ได้ยินบลูทูธอื่น ${S.others.size} ตัว`:"")}
   const gone=S.how!=="device"||W.has;if($("lost").hidden!==gone)$("lost").hidden=gone;
   $("core").style.setProperty("--c",css);
   if(W.has&&now>=W.next){W.next=now+1250*.068**L;W.hit=now;if(W.snd){beep(mix(750,1900,L));try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}}

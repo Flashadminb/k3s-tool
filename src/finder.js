@@ -3,7 +3,7 @@
 // and Bluetooth goes back to what it was. When the device or the company's system refuses the app, that is said and left so.
 import { btSet, numOf } from "./beacon.js";
 /** goes up when the app itself changes in a way that matters: a device with an older one is offered the new one */
-export const APP = 2;
+export const APP = 3;
 export const PKG = "th.flashbpl.idatafind";
 const TMP = "/data/local/tmp/idata-find.apk", TOK = /^[\w-]{22}$/;
 export const openCmd = (tok) => { if (!TOK.test(tok)) throw new Error("ลิงก์ไม่ถูกต้อง"); return `input keyevent KEYCODE_WAKEUP; am start -a android.intent.action.VIEW -d 'idatafind://f/${tok}' -n ${PKG}/.MainActivity 2>&1`; };

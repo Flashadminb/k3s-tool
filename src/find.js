@@ -63,7 +63,7 @@ function draw() {
   if (r.over) say("fdSend", r.over === "found" ? "ok" : "", r.over === "found" ? "✓ เจอแล้ว" : r.over === "time" ? "ครบ 1 ชั่วโมงแล้ว" : "เลิกหาแล้ว", r.left ? "สั่งหยุดไม่ถึงเครื่อง เครื่องจะหยุดส่งเองเมื่อครบเวลา" : "เครื่องหยุดส่งสัญญาณแล้ว");
   else if (r.st === "start") say("fdSend", "wait", here ? "กำลังสั่งเครื่อง ..." : "เครื่องหลุด รอเครื่องกลับมา", "เปิดบลูทูธแล้วเริ่มส่ง ราว 5-10 วินาที");
   else if (live) say("fdSend", here ? "ok" : "wait", here ? "● กำลังส่งอยู่" : "● หลุด Wi-Fi แต่สั่งส่งไว้แล้ว", `ถึง ${new Date(r.end).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} น.`);
-  else if (r.st === "call") say("fdSend", "wait", "📞 หาแบบเรียกเบอร์", (nums.get(r.serial) || {}).bt === 0 ? "ตอนอ่านล่าสุดบลูทูธของเครื่องปิดอยู่ อาจไม่ตอบ" : "ใช้มือถือ Android กับแอปรุ่นใหม่ · บอกแค่ว่าอยู่แถวนั้นไหม · ถ้าเครื่องกลับมาต่อ Wi-Fi จะสั่งส่งคลื่นให้เอง");
+  else if (r.st === "call") say("fdSend", "wait", "📞 หาแบบเรียกเบอร์", (nums.get(r.serial) || {}).bt === 0 ? "ตอนอ่านล่าสุดบลูทูธของเครื่องปิดอยู่ อาจไม่ตอบ" : "ใช้มือถือ Android กับแอปรุ่นใหม่ · บอกแค่ว่าอยู่แถวนั้นไหม · ถ้าเว็บต่อเครื่องได้อีก จะสั่งส่งคลื่นให้เอง");
   else say("fdSend", "bad", "ส่งสัญญาณไม่ได้", r.why || "ไม่รู้สาเหตุ");
   $("fdSend").title = r.raw || "";
   const a = r.area; $("fdArea").firstChild.textContent = a && (!here || Date.now() - a.at > 3 * AREA) ? "เห็นล่าสุดที่" : "เครื่องอยู่บริเวณ";

@@ -170,6 +170,7 @@ function line(e, d, first) {
     case "unchg": return ["", "🔌 เลิกชาร์จ" + b];
     case "low": return ["warn", "🪫 แบตต่ำ " + v.b + "% และไม่ได้ชาร์จ"];
     case "hot": return ["warn", "🌡 เครื่องร้อน " + v.h + "°C"];
+    case "pwr": return ["warn", "🚨 มีคนกดปุ่มพาวเวอร์ค้าง"];
     case "full": return ["warn", "💾 พื้นที่ว่างเหลือ " + v.f + "%"];
     case "app": return ["warn", "🆕 พบแอปนอกรายการอนุญาต", (v.p || []).map(appLabel).join(", ")];
     case "gap": return ["mut", "ตัวกลางเงียบ " + dur(v.ms) + " ก่อนหน้านี้ (ช่วงนั้นไม่มีข้อมูล)"];

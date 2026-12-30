@@ -12,6 +12,8 @@ export class Device {
     for (const l of r.out.split("\n")) { if (!l) continue; if (window.__lineDelay) await new Promise((res) => setTimeout(res, window.__lineDelay)); if (this.stopped) throw new Error("STOPPED"); onLine(l); }
     return r;
   }
+  // a test hands the lines over: window.__listen(serial, cmd, onLine, onEnd) -> { stop }
+  async listen(cmd, onLine, onEnd = () => {}) { if (window.__listen) return window.__listen(this.serial, cmd, onLine, onEnd); onEnd(); return { stop() {} }; }
   async shOk(cmd) { const r = await this.sh(cmd); if (r.code) throw new Error((r.err || r.out).trim()); return r.out; }
   async push(blob, path, onProgress) { const b = blob instanceof Uint8Array ? blob : new Uint8Array(await blob.arrayBuffer()); await window.__push(this.serial, path, Array.from(b)); onProgress && onProgress(1); }
   async pull(path) { return new Uint8Array(await window.__pull(this.serial, path)); }

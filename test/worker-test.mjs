@@ -221,6 +221,9 @@ try {
   ok(dv.wifi_addr === "10.1.2.7:5555" && dv.wifi_since === 5000, "a new address keeps the time it was first added (NEW mark)");
   ok((await post("/api/mon/job", { serial: "K3S0001", kind: "install" }, nokC)).status === 200 && (await req("/api/mon", { cookie: owner })).j.jobs[0].k === "install", "a running job shows to everybody");
   await post("/api/mon/job", { serial: "K3S0001", kind: "" }, nokC);
+  { const t = Math.floor(Date.now() / 1000) * 1000 - 60000, seen = async () => (await req("/api/mon/hist?serial=PWR1", { cookie: owner })).j.l.filter((x) => x.k === "pwr").map((x) => x.at).join();
+    await post("/api/mon/pwr", { serial: "PWR1", at: [t, t - 5000, 5, "x", t + 9e9] }, nokC); await post("/api/mon/pwr", { serial: "PWR1", at: [t] }, owner); ok(await seen() === [t, t - 5000].join(), "a long press on the power button is in the history once, whoever sends it; impossible times are left out");
+    ok((await post("/api/mon/pwr", { serial: "a b", at: [t] }, nokC)).status === 400 && (await post("/api/mon/pwr", { serial: "PWR1", at: [t] }, "")).status === 401, "a wrong device or no login: refused"); }
   ok((await req("/api/mon", { cookie: owner })).j.jobs.length === 0 && (await post("/api/mon/job", { serial: "K3S0001", kind: "rm" }, nokC)).status === 400, "job done: gone again; unknown kinds refused");
   ok((await post("/api/devices", { serial: "bad serial!" }, nokC)).status === 400, "bad serial refused");
   ok((await req("/api/devices")).status === 401, "register not served without login");

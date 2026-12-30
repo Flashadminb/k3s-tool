@@ -123,6 +123,23 @@ export class Device {
     return { out: m ? raw.slice(0, m.index) : raw, err: "", code: m ? +m[1] : 0 };
   }
 
+  /** A command that stays open and speaks by itself. It is not a job: nothing waits for it, stop() leaves it alone and rest() may cut it.
+   *  -> { stop() }; onEnd() when it is over, whatever the reason */
+  async listen(cmd, onLine, onEnd = () => {}) {
+    if (this.closed || this.resting) throw new Error("UNPLUGGED");
+    const p = this.adb.subprocess.shellProtocol, proc = await this._alive(p ? p.spawn(cmd) : this.adb.subprocess.noneProtocol.spawn(cmd));
+    if (p) proc.stderr.pipeTo(new WritableStream()).catch(() => {});
+    (async () => {
+      const reader = (p ? proc.stdout : proc.output).getReader(), dec = new TextDecoder(); let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (let i; (i = buf.indexOf("\n")) >= 0; ) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l) onLine(l); }
+      }
+    })().catch(() => {}).finally(onEnd);
+    return { stop: () => { Promise.resolve(proc.kill()).catch(() => {}); } };
+  }
+
   /** Like sh(), but hands each output line to onLine as soon as the device prints it (for live progress) */
   async shStream(cmd, onLine) { return this._use(() => this._shStream(cmd, onLine)); }
   async _shStream(cmd, onLine) {

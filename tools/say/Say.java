@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.Process;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Constructor;
@@ -30,6 +31,7 @@ import java.util.regex.Pattern;
  * SOUND is a file with bare 16-bit samples, 22050 a second, one channel; without a readable one it beeps.
  * RING is a file that says when: while it is empty everything is made ready but nothing is seen or heard, once something is in it the
  * alarm starts, and when it is gone the alarm ends, though never within its first 3 seconds. Gone before the start: nothing happens at all.
+ * What is in it: "go", or "go 40" for 40% as loud, which may change while it sounds; "stop" ends it at once (from the web page).
  * A message in the notification list is not seen on a device whose home app hides that list. This leaves the home app as it is and asks the
  * notification service in the ordinary way, which says no when messages of the shell are switched off. Prints one line for each:
  *   SAID, or NONE and why (Android 10 and older: only a real app can show one)
@@ -64,7 +66,19 @@ public class Say {
         if (began == 0) began = System.currentTimeMillis();
         return true;
     }
-    static boolean over() { return ring != null && began > 0 && System.currentTimeMillis() - began > 3000 && !ring.exists(); }
+    static volatile boolean stop;
+    /** how loud (1 = full). Also sees the word that ends it */
+    static float loud(float now) {
+        if (ring != null && ring.exists()) try {
+            BufferedReader r = new BufferedReader(new FileReader(ring));
+            String l = r.readLine();
+            r.close();
+            if (l != null && l.startsWith("stop")) stop = true;
+            if (l != null && l.startsWith("go ")) return Integer.parseInt(l.substring(3).trim()) / 100f;
+        } catch (Exception e) { /* being written just now */ }
+        return now;
+    }
+    static boolean over() { return stop || ring != null && began > 0 && System.currentTimeMillis() - began > 3000 && !ring.exists(); }
 
     static synchronized void line(String s) { System.out.println(s); }
 
@@ -147,11 +161,13 @@ public class Say {
             if (max != null) back = is.group(1);
             Thread up = null;
             if (max != null && ring == null) volume(max);
+            float g = loud(1);
+            if (g != 1) t.setVolume(g);
             t.play();
             for (int i = 0; i < n && !over(); i++) {
                 // it does not wait for the volume, and somebody holding the volume button down does not keep it low
                 if (max != null && ring != null) { up = new Thread(new Runnable() { @Override public void run() { try { volume(max); } catch (Exception e) { /* as loud as it was */ } } }); up.start(); }
-                for (int at = 0; at < s.length && !over(); ) { int w = t.write(s, at, Math.min(RATE / 10, s.length - at)); if (w <= 0) throw new Exception("not played"); at += w; }
+                for (int at = 0; at < s.length && !over(); ) { float h = loud(g); if (h != g) t.setVolume(g = h); int w = t.write(s, at, Math.min(RATE / 10, s.length - at)); if (w <= 0) throw new Exception("not played"); at += w; }
                 if (i == 0) line(own ? "RANG" : "SPOKE");
             }
             if (up != null) up.join(5000);      // else it could turn the volume up again after it was put back

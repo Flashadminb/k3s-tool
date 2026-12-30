@@ -1312,7 +1312,14 @@ ok(true, "'where are they' reads the access point of the connected devices");
 {
   // the power button on the Wi-Fi page, on the ticked device
   await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
-  await page.click('#wfDock button[data-act=wifiPwrAlarm]'); await page.waitForSelector("#pwrOn"); ok(await page.isChecked('.battrows [data-s="WIFISERIAL001"]'), "alarm on the power button: its box opens over Wi-Fi with the ticked device"); await page.click("#dlgNo"); await idle();
+  await page.click('#wfDock button[data-act=wifiPwrAlarm]'); await page.waitForSelector("#pwrOn"); ok(await page.isChecked('.battrows [data-s="WIFISERIAL001"]'), "alarm on the power button: its box opens over Wi-Fi with the ticked device");
+  await page.evaluate(() => { window.__listen = (s, c, on, end) => { window.__pl = on; on("PWR ON 1 0 0 100"); on("LIVE"); return { stop() {} }; }; }); await page.click("#pwrOff"); await page.waitForFunction(() => window.__pl); await idle();
+  { const card = '#wfList .wfdev[data-serial="WIFISERIAL001"]'; await page.evaluate(() => window.__pl("1767000000 P")); await page.waitForSelector(card + ".pwr .pwrx button");
+    ok((await page.$$eval(card + " .pwrx button", (l) => l.map((b) => b.textContent).join())) === "🔇 หยุดเสียง,🔉 เบาลง" && await page.evaluate((c) => getComputedStyle(document.querySelector(c)).animationName, card) === "pwrblink", "somebody holds the power button: the card blinks, with stop and softer");
+    if (process.env.SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT + "-pwr-card.png" }); }
+    const inCard = await page.evaluate((c) => { const r = document.querySelector(c).getBoundingClientRect(); return [...document.querySelectorAll(c + " .pwrx button")].every((b) => { const x = b.getBoundingClientRect(); return x.width > 30 && x.left >= r.left && x.right <= r.right + 1 && x.top >= r.top && x.bottom <= r.bottom + 1 && b.contains(document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)); }); }, card); ok(inCard, "both buttons are inside the card and can be pressed");
+    await page.click(card + ' .pwrx button:has-text("หยุดเสียง")'); await page.waitForSelector(card + ' .pwrx button:has-text("รับทราบ")'); ok(/เสียงหยุดไปแล้ว/.test(await page.textContent("#wfMsg")) && await page.isVisible("#wfDock"), "nothing sounds any more: says so, and the press does not count as a click on the card");
+    await page.click(card + ' .pwrx button:has-text("รับทราบ")'); ok(await page.$(card + ".pwr") === null, "seen: the card is as before"); await page.evaluate(() => { delete window.__listen; }); }
   writeFileSync(join(ROOT, "settings-WIFISERIAL001"), "global power_button_long_press 0\nglobal idata_pwr_prev none\n", { flag: "a" });
   await page.click('#wfDock button[data-act=wifiPwrAllow]'); await idle();
   ok((await page.textContent("#wfLog")).includes("เปิดเมนูปุ่มพาวเวอร์คืนแล้ว"), "power menu back over Wi-Fi");

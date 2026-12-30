@@ -1,6 +1,7 @@
 import * as adb from "./adb.js";
 import { powerMenuBack } from "./pwr.js";
 import * as pwra from "./pwralarm.js";
+import * as pwrlive from "./pwrlive.js";
 import * as batt from "./battwarn.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
@@ -657,6 +658,7 @@ async function addDevice(d) {
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : { usbAt: Date.now() })); } catch (e) {}
   if (typeof wifi !== "undefined") { if (d.via === "wifi" && wifi.lost.has(d.serial)) wfzap.cameBack(d.serial); else wfzap.forget(d.serial); wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
+  pwrlive.follow(d);
   let adding = null;
   if (d.via !== "wifi") { d.wifiPort = await adb.wifiPortOpen(d).catch(() => null); if (wifi.add.on && !addedNow(d.serial)) adding = wifiAddStep(d); }
   if (d.usbIds) {
@@ -5563,7 +5565,7 @@ function wifiLines() {
   const zaps = new Map();
   for (const r of document.querySelectorAll("#wfList .wfdev:not(.off)")) {
     const s = r.dataset.serial, d = devices.get(s), z = wfzap.zapOf(s, !!d && d.via !== "wifi", r.getClientRects().length > 0, wifiLines);
-    wfzap.zapMark(r, z); if (z) zaps.set(r, s);
+    wfzap.zapMark(r, z); pwrlive.mark(r, s); if (z) zaps.set(r, s);
   }
   if (tg.hidden || getComputedStyle(tg).display === "none") return;
   const sr = stage.getBoundingClientRect(), NS = "http://www.w3.org/2000/svg";
@@ -5768,6 +5770,7 @@ function pwrBox(ticked) {
     const ds = all().sort((a, b) => label(a).localeCompare(label(b), "th", { numeric: true })), count = el("b", {});
     const secs = el("select", { id: "pwrSecs" }, ...pwra.SECS.map((n) => el("option", { value: String(n), text: n + " วินาที" })));
     secs.value = String(st.load("pwrSecs", pwra.DEF)); if (!secs.value) secs.value = String(pwra.DEF);
+    const vol = el("select", { id: "pwrVol" }, ...pwra.VOLS.map(([n, t]) => el("option", { value: String(n), text: t }))); vol.value = String(st.load("pwrVol", 100)); if (!vol.value) vol.value = "100";
     const rows = ds.map((d) => {
       const c = el("input", { type: "checkbox", "data-s": d.serial }), s = el("small", { text: "กำลังอ่าน ..." });
       c.checked = ticked.includes(d.serial); c.addEventListener("change", paint);
@@ -5780,18 +5783,18 @@ function pwrBox(ticked) {
     const go = (op) => () => {
       const serials = rows.filter((r) => r.c.checked).map((r) => r.d.serial);
       if (!serials.length) { $("dlgErr").textContent = "ติ๊กเครื่องที่ต้องการก่อน"; return; }
-      if (op === "on") st.save("pwrSecs", +secs.value);
-      end({ op, secs: +secs.value, serials });
+      if (op === "on") { st.save("pwrSecs", +secs.value); st.save("pwrVol", +vol.value); }
+      end({ op, secs: +secs.value, vol: +vol.value, serials });
     };
     function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; $("dlgErr").textContent = ""; }
     $("dlgText").textContent = "🚨 เสียงเตือนเมื่อกดปุ่มพาวเวอร์ค้าง (ทดลอง)";
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
-      el("div", { class: "battlv" }, "ดังเมื่อกดค้าง", secs),
-      el("div", { class: "mut battnote", text: "ไซเรน + เสียงพูดอังกฤษดังสุด 3 รอบ พร้อมข้อความและสั่น · ปล่อยปุ่มแล้วยังดังต่อ ปิดได้ด้วยปุ่มลดเสียง · กดสั้นเปิด/ปิดจอไม่ดัง" }),
+      el("div", { class: "battlv pwrlv" }, el("label", {}, "ดังเมื่อกดค้าง", secs), el("label", {}, "ความดัง", vol)),
+      el("div", { class: "mut battnote", text: "ไซเรน + เสียงพูดอังกฤษ 3 รอบ ข้อความ และสั่น · หยุดได้ด้วยปุ่มลดเสียงที่เครื่อง หรือที่การ์ดในหน้าไร้สาย · ทุกครั้งจดลงประวัติเครื่อง" }),
       el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
       el("div", { class: "battrows" }, ...rows.map((r) => r.row)),
-      el("div", { class: "battgo" }, el("button", { class: "blue", id: "pwrOn", text: "🚨 เปิดใช้", onclick: go("on") }), el("button", { id: "pwrOff", text: "หยุด", title: "หยุดในเครื่องที่ติ๊ก และล้างประวัติการกดค้าง", onclick: go("off") }), el("button", { id: "pwrTry", text: "🔊 ลองเสียง", title: "ให้เครื่องที่ติ๊กดังทันที 1 รอบ", onclick: go("try") })),
+      el("div", { class: "battgo" }, el("button", { class: "blue", id: "pwrOn", text: "🚨 เปิดใช้", onclick: go("on") }), el("button", { id: "pwrOff", text: "หยุด", title: "เลิกเฝ้าปุ่มในเครื่องที่ติ๊ก (ประวัติการกดยังอยู่)", onclick: go("off") }), el("button", { id: "pwrTry", text: "🔊 ลองเสียง", title: "ให้เครื่องที่ติ๊กดังทันที 1 รอบ", onclick: go("try") })),
       el("div", { class: "mut battnote", text: "แค่เตือน ห้ามเครื่องดับไม่ได้ · เครื่องดับ รีสตาร์ต หรือกด ＋ เพิ่มเครื่อง (ไร้สาย) แล้วต้องเปิดใหม่" })));
     paint(); $("dlg").hidden = false; $("dlgNo").onclick = () => end(null);
   }));
@@ -5806,9 +5809,10 @@ async function pwrAlarm(ticked) {
     const ts = targets(), fails = [];
     await Promise.all(ts.map(async (d) => {
       try {
-        let say = a.op === "on" ? `กดค้าง ${a.secs} วิ เสียงดัง` : "หยุดแล้ว";
-        if (a.op === "on") await pwra.start(d, a.secs); else if (a.op === "off") await pwra.stop(d);
-        else { const x = await pwra.tryNow(d); say = `${x.sound === "voice" ? "ส่งเสียงพูดแล้ว" : x.sound ? "ส่งเสียงปี๊บแล้ว (เสียงพูดใช้ไม่ได้)" : "รุ่นนี้ส่งเสียงไม่ได้"} · ${x.text ? "สั่งขึ้นข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้"}`; }
+        let say = a.op === "on" ? `กดค้าง ${a.secs} วิ เสียง${pwra.VOLS.find((v) => v[0] === a.vol)[1]}` : "หยุดแล้ว";
+        if (a.op === "on") await pwra.start(d, a.secs, a.vol); else if (a.op === "off") await pwra.stop(d);
+        else { const x = await pwra.tryNow(d, a.vol); say = `${x.sound === "voice" ? "ส่งเสียงพูดแล้ว" : x.sound ? "ส่งเสียงปี๊บแล้ว (เสียงพูดใช้ไม่ได้)" : "รุ่นนี้ส่งเสียงไม่ได้"} · ${x.text ? "สั่งขึ้นข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้"}`; }
+        if (a.op !== "try") pwrlive.follow(d);
         log(`${label(d)}: ${PWR_JOB[a.op]} · ${say}`);
         setStatus(d, { title: PWR_JOB[a.op], big: "🚨", done: true });
       } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }
@@ -6989,6 +6993,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     restartFlash: (d) => { if (d && !d.closed) wifiOnTicked(() => actions.restartFlash(), [d.serial]); } });
   find.initFind({ el, auth, st, log, confirmBox, trkAp, mapLoad: trkMapLoad, wifiAp: adb.wifiAp, dev: (s) => devices.get(s), devs: () => [...devices.values()], changed: () => { if (wifi.pop) wifiDraw(true); if (wifi.view === "all") wifiAllDraw(); },
     say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))) });
+  pwrlive.init({ el, st, name: (s) => (devices.get(s) ? label(devices.get(s)) : st.nameOf(s) || s), dev: (s) => devices.get(s), say: wfSay, draw: wifiLines,
+    post: async (serial, at) => { if (auth.me.role === "local") return false; await auth.apiPost("/api/mon/pwr", { serial, at }); return true; } });
   initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));
   watchVersion({ el, confirmBox, busy: () => { const n = [...devices.values()].filter((d) => d.busy).length; return n ? `มี ${n} เครื่องกำลังทำงานอยู่` : queue.length ? "มีงานรอคิวอยู่" : wifi.add.on ? "กำลังเพิ่มเครื่องอยู่" : ""; } });

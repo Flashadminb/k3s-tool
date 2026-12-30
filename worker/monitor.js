@@ -299,6 +299,14 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     await (k ? put(env, "job:" + s, { k, at: now, by: who.name }) : env.DB.prepare("DELETE FROM mon_state WHERE k=?").bind("job:" + s)).run();
     return json({ ok: true });
   }
+  if (p === "/api/mon/pwr" && m === "POST") {
+    // long presses on the power button, as the device noted them (src/pwrlive.js). Every computer that is connected may send the same one: kept once
+    const s = String(body.serial || ""), l = (Array.isArray(body.at) ? body.at : []).slice(0, 60).map(Number).filter((t) => Number.isInteger(t) && t > now - 30 * DAY && t < now + 5 * MIN);
+    if (!SERIAL.test(s)) return bad("ข้อมูลไม่ถูกต้อง");
+    if (l.length) await env.DB.batch([env.DB.prepare("DELETE FROM mon_ev WHERE serial=? AND kind='pwr' AND at<?").bind(s, now - 30 * DAY),
+      env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT ?, value, 'pwr', '{}' FROM json_each(?)").bind(s, JSON.stringify(l))]);
+    return json({ ok: true, n: l.length });
+  }
   if (!p.startsWith("/api/mon")) return null;
   if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);
   if (p === "/api/mon/diag" && m === "GET") {

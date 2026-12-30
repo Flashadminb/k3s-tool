@@ -39,7 +39,7 @@ stub("dumpsys", `IL=$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)
 case "$1" in
  wallpaper) [ -f "${join(ROOT, "wall-stuck")}" ] && n=1 || n=$(grep -c "^$SERIAL" "${join(ROOT, "wall-done")}" 2>/dev/null); printf 'System wallpaper state:\n User 0: id=%s\n' "\${n:-0}";;
  user) echo "        mDefaultRestrictions:"; echo "            no_wallpaper"; [ -n "$IL" ] && [ "$IL" != out ] && [ "$IL" != open ] && echo "    no_usb_file_transfer";;
- battery) printf '  AC powered: false\\n  USB powered: true\\n  status: 2\\n  health: 2\\n  level: %s\\n  temperature: 312\\n' "$(cat "${join(ROOT, "bat-")}$SERIAL" 2>/dev/null || echo 76)";;
+ battery) [ -f "${join(ROOT, "unplugged-")}$SERIAL" ] && { p=false; c=3; } || { p=true; c=2; }; printf "  AC powered: false\\n  USB powered: $p\\n  status: $c\\n"; printf '  health: 2\\n  level: %s\\n  temperature: 312\\n' "$(cat "${join(ROOT, "bat-")}$SERIAL" 2>/dev/null || echo 76)";;
  package) if [ "$2 $3" = "-f r" ]; then [ "$SERIAL" = TESTSERIAL003 ] || exit 0
     t() { printf '        1a2b %s filter 3c4d\\n          Action: "android.intent.action.MAIN"\\n          Category: "android.intent.category.%s"\\n' "$1" "$2"; }
     printf 'Activity Resolver Table:\\n  Non-Data Actions:\\n      android.intent.action.MAIN:\\n'; for x in com.flashexpress.kit jp.naver.line.android com.idata.iscan com.android.settings com.android.chrome com.oem.bloat com.oem.desk; do t $x/.Main LAUNCHER; done
@@ -1087,6 +1087,12 @@ ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#w
   const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
 }
 ok(await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev .wfchg i").length === 2, null, { timeout: 10000 }).then(() => true, () => false), "a charging device shows the moving battery on its card");
+{
+  // taken off the charger and put back while the page is open: the card follows (it used to say "charging" until the device was connected anew)
+  const off = join(ROOT, "unplugged-WIFISERIAL001"), bolt = (on) => page.waitForFunction((on) => { const x = document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL001"]'); return !!x && !!x.querySelector(".wfchg") === on; }, on, { timeout: 25000 }).then(() => true, () => false);
+  writeFileSync(off, ""); const a = await bolt(false); rmSync(off); const b = await bolt(true);
+  ok(a && b, "off the charger and back on it: the card follows by itself: " + [a, b]);
+}
 { const ord = () => page.textContent("#wfOrd"), a = await ord(); await page.click("#wfOrd"); const b = await ord(); await page.click("#wfOrd"); ok(a.includes("ตามชื่อ") && b.includes("ตามโซน") && (await ord()) === a, "cards stand by name, one button switches to the zone map and back"); }
 ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing selected: the bottom bar and the popup stay hidden");
 {
@@ -1612,13 +1618,14 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   await page.click("#wfRkB"); ok(await page.evaluate(() => [...document.querySelectorAll("#wfRkM [aria-checked=true]")].map((b) => b.textContent).join()) === "★มากสุด", "the star stands at what is chosen"); await page.keyboard.press("Escape"); ok(await page.isHidden("#wfRkM"), "Esc closes the list");
   await page.click("#wfDetail .wfx2"); await page.click('#wfRkT tr[data-serial="TESTSERIAL001"]'); ok(await page.isVisible("#wfDetail") && !!(await page.$("#wfRkT tr.sel")), "a line of the table opens the card of its device");
   const balls = () => page.evaluate(() => ["wfOrbTop", "wfOrbLow", "wfOrbBad"].map((k) => { const b = document.getElementById(k); return b.className.replace("orb ", "") + ":" + b.querySelector("b").textContent; }).slice(1).join()), b0 = await balls();
-  writeFileSync(join(ROOT, "bat-TESTSERIAL001"), "8");      // the device says so too: the page may read the battery again at this very moment
+  writeFileSync(join(ROOT, "unplugged-TESTSERIAL001"), ""); writeFileSync(join(ROOT, "bat-TESTSERIAL001"), "8");      // the device says so too: the page may read the battery again at this very moment
   await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "8" }; i.bannedFound = ["com.odd.app"]; }); await page.waitForTimeout(700); const b1 = await balls(); rmSync(join(ROOT, "bat-TESTSERIAL001"));
   ok(b0 === "ok:0,ok:0" && b1 === "bad:1,bad:1", "balls: calm, then a battery running out and an app that does not belong: " + b0 + " -> " + b1);
   // (set again in the same step: the page asks this device for its battery every few seconds)
   const seen = await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "8", status: "ไม่ได้ชาร์จ" }; i.bannedFound = ["com.odd.app"]; document.getElementById("wfOrbBad").click(); return document.querySelector("#wfRkB span").textContent + " | " + document.querySelector("#wfRkT").textContent; });
   ok(seen.startsWith("⚠ ต้องเฝ้าระวัง") && seen.includes("แอปแปลก 1 · แบต 8%"), "pressing the ball shows who and why in the table: " + seen);
   await page.evaluate(() => { const i = window.__wdevs.TESTSERIAL001.info; i.battery = { ...i.battery, level: "76" }; i.bannedFound = []; });
+  rmSync(join(ROOT, "unplugged-TESTSERIAL001"));
   // the other iLauncher manages nothing and refuses nothing: no mark. Opening the card asks the device again
   rmSync(join(ROOT, "il-do")); await page.click("#wfDetail .wfx2"); await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); ok(await tileIs("") && await page.waitForFunction(() => !document.querySelector("#wfDetail .wfil") && document.getElementById("wfIl").hidden, null, { timeout: 6000 }).then(() => true, () => false), "an iLauncher that refuses nothing: no mark anywhere");
   // two devices ticked, one has to leave and the other has no iLauncher: the page tells them apart by itself

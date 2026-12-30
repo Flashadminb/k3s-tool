@@ -22,7 +22,8 @@ export function rank(devs, k, dir) {
   const b = byK(k), d = dir === "min" ? 1 : -1;
   return devs.map((x) => ({ ...x, v: b.v(x.i) })).sort((p, q) => (p.v == null) - (q.v == null) || (p.v - q.v) * d || p.name.localeCompare(q.name, "th", { numeric: true }));
 }
-const charging = (i, m) => (m && m.up && m.c != null ? !!m.c : /^(กำลังชาร์จ|เต็ม)/.test((i.battery && i.battery.status) || ""));
+// "on" is kept up to date from both sides (batt.js), so it goes first
+const charging = (i, m) => (i.battery && i.battery.on != null ? i.battery.on : m && m.up && m.c != null ? !!m.c : /^(กำลังชาร์จ|เต็ม)/.test((i.battery && i.battery.status) || ""));
 /** what is wrong with one device, the worst first: [{ k, n: how bad, t: words }]. m = the same device as the main computer sees it (or nothing) */
 export function watch(i, m, cfg) {
   const out = [], b = num(i.battery && i.battery.level), h = num(i.battery && i.battery.temp), p = pct(i), apps = [...new Set([...(i.bannedFound || []), ...((m && m.od) || [])])];

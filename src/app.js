@@ -21,6 +21,7 @@ import * as applan from "./applan.js";
 import { WHY_CMD, readWhy, whyText } from "./dropwhy.js";
 import { BOOT_CMD, readBoot, bootText } from "./bootwhy.js";
 import { WALL_JAR } from "./walljar.js";
+import { BATT_ASK, readBatt, putBatt, putMain } from "./batt.js";
 
 const q = adb.q;
 const $ = (id) => document.getElementById(id);
@@ -1212,13 +1213,19 @@ async function wakeScreen(d) {
 
 /* ---------- Light status poll: screen on/off and battery, every 15 s ---------- */
 async function pollStatus(d) {
-  const r = await d.sh("dumpsys power | grep -m1 mWakefulness=; dumpsys battery | grep -m1 ' level:'");
+  const r = await d.sh("dumpsys power | grep -m1 mWakefulness=; " + BATT_ASK);
   const wake = (r.out.match(/mWakefulness=(\w+)/) || [])[1];
-  const lvl = (r.out.match(/level:\s*(\d+)/) || [])[1];
   let changed = false;
   if (wake) { const on = wake === "Awake"; if (d.info.screenOn !== on) { d.info.screenOn = on; changed = true; } }
-  if (lvl && d.info.battery && d.info.battery.level !== lvl) { d.info.battery.level = lvl; changed = true; }
+  if (d.info.battery && putBatt(d.info.battery, readBatt(r.out))) changed = true;
   return changed;
+}
+/** the main computer reads every device twice a minute, also those this page asks seldom (screen off, resting): what it read later than this page counts */
+function battFromMain() {
+  const M = mon.monData(); if (!M || M.silent || mon.monErr()) return;
+  let changed = false;
+  for (const m of M.devs) { const d = devices.get(m.s); if (d && !d.closed && d.info.battery && m.at && putMain(d.info.battery, m, Date.now() - (M.now - m.at))) changed = true; }
+  if (changed) renderDevices();
 }
 // One question at a time per device, all devices side by side. A device on Wi-Fi with its screen off may answer late: that is not a
 // dead link. (Before, the rounds ran into each other and one slow moment counted twice, so the page itself cut devices that were fine)
@@ -1893,8 +1900,6 @@ async function autoTick() {
 /* =====================================================================
    Device info + tools
    ===================================================================== */
-const HEALTH = { 1: "ไม่ทราบ", 2: "ดี", 3: "ร้อนเกิน", 4: "เสื่อม/เสีย", 5: "แรงดันเกิน", 6: "ผิดปกติ", 7: "เย็นเกิน" };
-const STATUS = { 1: "ไม่ทราบ", 2: "กำลังชาร์จ", 3: "ไม่ได้ชาร์จ", 4: "ไม่ได้ชาร์จ", 5: "เต็ม" };
 
 async function flashPackages(d) {
   const out = (await d.sh("pm list packages | grep -i flash")).out;
@@ -1916,9 +1921,7 @@ async function loadInfo(d) {
   i.frp = { pst: await g("ro.frp.pst"), oem: (await g("sys.oem_unlock_allowed")) === "1",
     wizard: /setupwizard/.test((await d.sh("pm list packages com.google.android.setupwizard 2>/dev/null")).out),
     account: await hasGoogle(d).catch(() => false) };
-  const bat = (await d.sh("dumpsys battery")).out;
-  const bv = (k) => { const m = bat.match(new RegExp("^\\s*" + k + ":\\s*(.+)$", "m")); return m ? m[1].trim() : ""; };
-  i.battery = { level: bv("level"), health: HEALTH[bv("health")] || bv("health"), status: STATUS[bv("status")] || "", temp: bv("temperature") ? (parseInt(bv("temperature"), 10) / 10).toFixed(1) : "" };
+  i.battery = { ...readBatt((await d.sh("dumpsys battery")).out), at: Date.now() };
   const mem = (await d.sh("cat /proc/meminfo")).out;
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
@@ -5236,7 +5239,7 @@ function wifiDraw(force) {
   const others = wifi.list.filter((y) => !have.has(y.serial));
   const stg = $("wfStage"), zoneBy = wfZones(), pOf = (d) => zoneBy.get(d.serial) || {}, zOf = (d) => trkZ(pOf(d).n), apUsed = new Map();
   for (const d of conn) if (pOf(d).ap) apUsed.set(pOf(d).ap, (apUsed.get(pOf(d).ap) || 0) + 1);
-  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, wifi.order, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, d.info.battery, st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
+  const sig = JSON.stringify([trkMapNow().zones, trkMapNow().aps, conn.map(pOf), wifi.up, wifi.direct, wifi.isNew.size, wifi.view, wifi.lost.size, [...wifi.sel], wifi.selMode, wifi.pop, wifi.dens, wifi.order, stg ? [stg.clientWidth, stg.clientHeight] : 0, conn.map((d) => [d.serial, d.via, d.resting, d.busy, d.status && [d.status.title, d.status.big, d.status.unit, d.status.ring], d.info.storage, battSig(d), st.nameOf(d.serial), d.info.screenOn, d.info.locked, d.info.settingsLocked, d.info.kiosk, ilNeed(d), delMust(d), !d.info.il]), ilToday() ? 1 : 0, others.map((x) => [x.serial, x.state]), [...wifi.busy]]);
   if (wifi.view === "all") wifiAllDraw();
   const ds = conn.filter((d) => wifi.sel.has(d.serial));
   $("wfDock").hidden = !ds.length;
@@ -5348,6 +5351,7 @@ function wfLayout(n) {
 }
 /** the parts of a card's small line (text or element) with " · " between the ones that are there */
 const wfDots = (parts) => parts.filter(Boolean).flatMap((v, i) => (i ? [" · ", v] : [v]));
+const battSig = ({ serial, info: { battery: b } }) => (b ? [b.level, b.status, wifi.pop === serial && Math.round(b.temp)] : 0);      // the heat is only on the open card
 /** battery on a card: while it charges a drawn battery fills again and again (CSS .wfchg), so it is seen from a distance */
 const wfBatt = (b) => !b || b.level === "" ? "" : /^กำลังชาร์จ/.test(b.status || "") ? el("span", { class: "wfchg", title: "กำลังชาร์จ" }, el("i"), b.level + "% ⚡") : "🔋" + b.level + "%";
 function wfPlace(tiles, L, want) {
@@ -5682,7 +5686,7 @@ function monBtn(serial) {
 }
 const openHist = async () => { if (!(await trkMayLeave())) return; setMode("trk"); trkPaneShow("mon"); };
 function trkInit() {
-  mon.initMonitor({ dropNotes: () => st.load("dropWhy", []), linked: (s) => { const d = devices.get(s); return !!d && !d.closed && !d.resting; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
+  mon.initMonitor({ dropNotes: () => st.load("dropWhy", []), linked: (s) => { const d = devices.get(s); return !!d && !d.closed && !d.resting; }, el, auth, st, log, trkAp, trkZ, zoneName, trkMapNow, registryRows, trkSelect, confirmBox, appName, fmtTime, download, mapLoad: trkMapLoad, onData: () => { battFromMain(); wall.draw(); if (document.body.classList.contains("mode-trk") && trkList && !trkEdit && trkPane === "map") trkRender(); },
     openPane: openHist,
     ban: (p) => { st.saveBanned([...new Set([...st.banned(), p])]); loadBannedText(); } });
   wall.initWall({ el, files: (s) => filesOf.get(s) || (devices.get(s) && devices.get(s).info.storage) || null, data: mon.monData, err: mon.monErr, load: mon.load, nameOf: mon.nameOf, map: trkMapNow, zoneOf: (b) => { const m = b && trkAp(b); return m ? trkZ(m.ap.zone) : null; },

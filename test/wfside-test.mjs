@@ -1,5 +1,6 @@
 // the ranking and the watch list beside the wireless page: sorting and what counts as "look at this one"
 import { BY, rank, watch } from "../src/wfside.js";
+import { readBatt, putBatt, putMain } from "../src/batt.js";
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL: " + m); } };
 const cfg = { low: 15, hot: 45, full: 10 }, kb = (used) => ({ total: 100, used, success: [used * 10, 1], fail: [0, 0], trash: [1, 1] });
@@ -17,5 +18,15 @@ ok(w({ battery: { level: "9", status: "กำลังชาร์จ" } }, { up
 ok(w({ battery: { level: "15" } }) === "" && w({ battery: { level: "14" } }) === "low", "the limit of the settings page counts, not a number of its own");
 ok(w({ bannedFound: ["com.x"] }, { od: ["com.x", "com.y"] }) === "app" && watch({ bannedFound: ["com.x"] }, { od: ["com.x", "com.y"] }, cfg)[0].t === "แอปแปลก 2", "apps that do not belong: found here or by the main computer, each once");
 ok(w({ battery: { level: "80", temp: "46.2" } }) === "hot" && w({ storage: { total: 100, used: 90 } }) === "" && w({ storage: { total: 100, used: 91 } }) === "full", "hot, and nearly full");
+// the battery on the page is replaced by a newer reading, never by an older one
+const say = (st, lv, on, t = 312) => `  AC powered: false\n  USB powered: ${on}\n  Max charging current: 0\n  status: ${st}\n  health: 2\n  level: ${lv}\n  temperature: ${t}\n`, B = (b) => [b.level, b.status, b.temp, b.on].join();
+const b = { ...readBatt(say(2, 76, true)), at: 1000 }; ok(B(b) === "76,กำลังชาร์จ,31.2,true" && b.health === "ดี", "read whole: " + B(b));
+ok(putBatt(b, readBatt(say(3, 76, false)), 2000) && B(b) === "76,ไม่ได้ชาร์จ,31.2,false" && b.health === "ดี", "taken off the charger, the level is the same: still a change");
+ok(!putBatt(b, readBatt(say(3, 76, false, 313)), 3000) && b.temp === "31.3" && !putBatt(b, readBatt(""), 9000) && b.at === 3000, "a tenth of a degree is no reason to draw, and no answer is not a reading");
+ok(!putMain(b, { b: 50, c: 1, h: 40 }, 2500) && B(b) === "76,ไม่ได้ชาร์จ,31.3,false", "the main computer read it earlier than this page: left alone");
+ok(putMain(b, { b: 77, c: 1, h: 31 }, 4000) && B(b) === "77,กำลังชาร์จ,31.3,true", "read later: on the charger; its whole degrees do not replace the finer number");
+ok(putMain(b, { b: 77, c: 0, h: 46 }, 5000) && B(b) === "77,ไม่ได้ชาร์จ,46.0,false" && !putMain(b, { b: null, c: null, h: null }, 6000) && B(b) === "77,ไม่ได้ชาร์จ,46.0,false", "off again and hot; what it does not know changes nothing");
+const hot = readBatt(say(4, 60, true)); ok(!putMain(hot, { b: 60, c: 1, h: 31 }, 7000) && hot.status === "ไม่ได้ชาร์จ", "plugged in but not charging: stays as the device said it, no jumping between two words");
+ok(putMain(readBatt(say(3, 100, false)), { b: 100, c: 1 }, 1) && watch({ battery: { level: "9", on: false } }, { up: true, c: 1 }, cfg).length === 1, "the newest reading decides about running out, not an old one of the main computer");
 console.log(`wfside: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

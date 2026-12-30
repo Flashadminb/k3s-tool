@@ -1,5 +1,6 @@
 import * as adb from "./adb.js";
-import { powerMenu } from "./pwr.js";
+import { powerMenuBack } from "./pwr.js";
+import * as pwra from "./pwralarm.js";
 import * as batt from "./battwarn.js";
 import * as st from "./store.js";
 import * as mon from "./monitor.js";
@@ -5521,8 +5522,8 @@ function wfCard(d) {
     grp("จอ และปุ่มเปิด/ปิดเครื่อง", 2, r && r.awake ? "ค้างจออยู่" : "",
       el("button", { text: "💡 ค้างจอ", title: "จอไม่ดับตอนชาร์จ และ Wi-Fi ไม่หลับ", onclick: () => wifiAwake([d.serial], true) }),
       el("button", { text: "💤 ปล่อยจอ", title: "คืนค่าเดิม", onclick: () => wifiAwake([d.serial], false) }),
-      el("button", { text: "🚫 ปิดเมนูพาวเวอร์", title: "กดปุ่มพาวเวอร์ค้างแล้วเมนูปิดเครื่องไม่ขึ้น (ทดลอง)", onclick: only(() => actions.pwrBlock()) }),
-      el("button", { text: "✅ เปิดเมนูคืน", title: "เปิดเมนูปุ่มพาวเวอร์คืน", onclick: only(() => actions.pwrAllow()) }),
+      el("button", { text: "🚨 เตือนกดพาวเวอร์", title: "กดปุ่มพาวเวอร์ค้างแล้วเสียงเตือนดังพร้อมพูดอังกฤษ (ทดลอง) · เลือกได้ว่าเครื่องไหนใช้", onclick: () => pwrAlarm([d.serial]).catch((e) => wfSay(e.message, true)) }),
+      el("button", { text: "✅ เปิดเมนูคืน", title: "เครื่องที่เคยปิดเมนูปุ่มพาวเวอร์จากเว็บ: เปิดเมนูคืน", onclick: only(() => actions.pwrAllow()) }),
       el("button", { class: "wide", text: "🖼 ตั้งภาพหน้าจอ", title: "เลือกรูปจากคอม แล้วตั้งเป็นภาพหน้าจอเครื่องนี้ผ่าน Wi-Fi", onclick: () => wifiWall([d.serial]) })));
 }
 /** the search box in the middle: what matches lights up, everything else steps back. Returns serial -> "hit" / "near", or null when nothing is typed */
@@ -5727,25 +5728,77 @@ function trkInit() {
   $("setZone").addEventListener("click", () => { setMode("trk"); trkPaneShow("edit"); });
 }
 
-/** try-out: the power menu on a long press, off or back on (cable page and Wi-Fi page) */
-const powerMenuRun = (block) => run(block ? "ปิดเมนูปุ่มพาวเวอร์" : "เปิดเมนูปุ่มพาวเวอร์คืน", async () => {
-  const ts = targets().filter(Boolean);
+/** the power menu back on, where this site once switched it off (cable page and Wi-Fi page) */
+const powerMenuRun = () => run("เปิดเมนูปุ่มพาวเวอร์คืน", async () => {
+  const ts = targets().filter(Boolean), fails = [];
   if (!ts.length) return false;
-  const who = ts.length > 1 ? ts.length + " เครื่อง" : label(ts[0]);
-  if (block && !(await confirmBox(`ปิดเมนูปุ่มพาวเวอร์ที่ ${who}? (ทดลอง)\n\nกดปุ่มพาวเวอร์ค้างแล้ว เมนูปิดเครื่อง / รีสตาร์ต จะไม่ขึ้น\n• กดค้างนานมาก เครื่องยังดับเองได้ (ห้ามไม่ได้)\n• คืนได้ด้วยปุ่ม เปิดเมนูคืน ทั้งผ่านสายและ Wi-Fi\n• ยังไม่เคยลองกับเครื่องจริง ลอง 1 เครื่องก่อน`))) return false;
-  const fails = [];
   await Promise.all(ts.map(async (d) => {
     try {
-      const r = await powerMenu(d, block);
+      const r = await powerMenuBack(d);
       if (r === "fail") throw new Error("เครื่องไม่รับค่า");
       if (r === "none") { log(label(d) + ": เครื่องนี้ไม่เคยถูกปิดเมนูจากเว็บ ไม่ได้แก้อะไร"); return; }
-      log(label(d) + (block ? ": ตั้งแล้ว ลองกดปุ่มพาวเวอร์ค้างที่เครื่อง ว่าเมนูยังขึ้นไหม" : ": เปิดเมนูปุ่มพาวเวอร์คืนแล้ว"));
-      if (block && parseInt(d.info.android, 10) < 11) log(`⚠️ ${label(d)} เป็น Android ${d.info.android} น่าจะไม่ได้ผลกับรุ่นนี้`);
-      setStatus(d, { title: block ? "ปิดเมนูแล้ว" : "เปิดเมนูคืนแล้ว", big: block ? "ลองกด" : "คืนแล้ว", done: true });
+      log(label(d) + ": เปิดเมนูปุ่มพาวเวอร์คืนแล้ว");
+      setStatus(d, { title: "เปิดเมนูคืนแล้ว", big: "คืนแล้ว", done: true });
     } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }
   }));
   if (fails.length) throw new Error(fails.join("\n"));
 });
+
+/** Alarm on a held power button (try-out, src/pwralarm.js): the box where the devices are ticked. -> { op: "on" | "off" | "try", secs, serials } or null */
+function pwrBox(ticked) {
+  return oneDialog(() => new Promise((resolve) => {
+    const ds = all().sort((a, b) => label(a).localeCompare(label(b), "th", { numeric: true })), count = el("b", {});
+    const secs = el("select", { id: "pwrSecs" }, ...pwra.SECS.map((n) => el("option", { value: String(n), text: n + " วินาที" })));
+    secs.value = String(st.load("pwrSecs", pwra.DEF)); if (!secs.value) secs.value = String(pwra.DEF);
+    const rows = ds.map((d) => {
+      const c = el("input", { type: "checkbox", "data-s": d.serial }), s = el("small", { text: "กำลังอ่าน ..." });
+      c.checked = ticked.includes(d.serial); c.addEventListener("change", paint);
+      Promise.race([pwra.state(d).catch(() => null), sleep(8000).then(() => null)]).then((x) => { s.textContent = pwra.stateText(x); });
+      return { d, c, row: el("label", {}, c, el("span", {}, label(d) + (d.info.model && st.nameOf(d.serial) ? " · " + d.info.model : ""), s)) };
+    });
+    const allBox = el("input", { type: "checkbox", id: "pwrAll" });
+    allBox.addEventListener("change", () => { rows.forEach((r) => (r.c.checked = allBox.checked)); paint(); });
+    const end = (v) => { $("dlg").hidden = true; $("dlgOk").hidden = false; $("dlgList").replaceChildren(); $("dlgErr").textContent = ""; $("dlgNo").onclick = null; resolve(v); };
+    const go = (op) => () => {
+      const serials = rows.filter((r) => r.c.checked).map((r) => r.d.serial);
+      if (!serials.length) { $("dlgErr").textContent = "ติ๊กเครื่องที่ต้องการก่อน"; return; }
+      if (op === "on") st.save("pwrSecs", +secs.value);
+      end({ op, secs: +secs.value, serials });
+    };
+    function paint() { const n = rows.filter((r) => r.c.checked).length; count.textContent = `เลือก ${n} จาก ${rows.length} เครื่อง`; allBox.checked = n === rows.length; $("dlgErr").textContent = ""; }
+    $("dlgText").textContent = "🚨 เสียงเตือนเมื่อกดปุ่มพาวเวอร์ค้าง (ทดลอง)";
+    $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
+    $("dlgList").replaceChildren(el("div", { class: "battbox" },
+      el("div", { class: "battlv" }, "ดังเมื่อกดค้าง", secs),
+      el("div", { class: "mut battnote", text: "ไซเรน + เสียงพูดอังกฤษดังสุด 3 รอบ พร้อมข้อความและสั่น · ปล่อยปุ่มแล้วยังดังต่อ ปิดได้ด้วยปุ่มลดเสียง · กดสั้นเปิด/ปิดจอไม่ดัง" }),
+      el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
+      el("div", { class: "battrows" }, ...rows.map((r) => r.row)),
+      el("div", { class: "battgo" }, el("button", { class: "blue", id: "pwrOn", text: "🚨 เปิดใช้", onclick: go("on") }), el("button", { id: "pwrOff", text: "หยุด", title: "หยุดในเครื่องที่ติ๊ก และล้างประวัติการกดค้าง", onclick: go("off") }), el("button", { id: "pwrTry", text: "🔊 ลองเสียง", title: "ให้เครื่องที่ติ๊กดังทันที 1 รอบ", onclick: go("try") })),
+      el("div", { class: "mut battnote", text: "แค่เตือน ห้ามเครื่องดับไม่ได้ · เครื่องดับ รีสตาร์ต หรือกด ＋ เพิ่มเครื่อง (ไร้สาย) แล้วต้องเปิดใหม่" })));
+    paint(); $("dlg").hidden = false; $("dlgNo").onclick = () => end(null);
+  }));
+}
+const PWR_JOB = { on: "เปิดเสียงเตือนปุ่มพาวเวอร์", off: "หยุดเสียงเตือนปุ่มพาวเวอร์", try: "ลองเสียงเตือนปุ่มพาวเวอร์" };
+async function pwrAlarm(ticked) {
+  if (!all().length) throw new Error("NOT_CONNECTED");
+  const a = await pwrBox(ticked);
+  if (!a) return;
+  const wf = document.body.classList.contains("mode-wifi");
+  await wifiOnTicked(() => run(PWR_JOB[a.op], async () => {
+    const ts = targets(), fails = [];
+    await Promise.all(ts.map(async (d) => {
+      try {
+        let say = a.op === "on" ? `กดค้าง ${a.secs} วิ เสียงดัง` : "หยุดแล้ว";
+        if (a.op === "on") await pwra.start(d, a.secs); else if (a.op === "off") await pwra.stop(d);
+        else { const x = await pwra.tryNow(d); say = `${x.sound === "voice" ? "ส่งเสียงพูดแล้ว" : x.sound ? "ส่งเสียงปี๊บแล้ว (เสียงพูดใช้ไม่ได้)" : "รุ่นนี้ส่งเสียงไม่ได้"} · ${x.text ? "สั่งขึ้นข้อความแล้ว" : "รุ่นนี้ขึ้นข้อความไม่ได้"}`; }
+        log(`${label(d)}: ${PWR_JOB[a.op]} · ${say}`);
+        setStatus(d, { title: PWR_JOB[a.op], big: "🚨", done: true });
+      } catch (e) { fails.push(label(d) + ": " + e.message); setStatus(d, { title: "ไม่สำเร็จ", err: true, done: true }); }
+    }));
+    if (wf) wfShow(`${PWR_JOB[a.op]} ${ts.length - fails.length} เครื่อง` + (fails.length ? ` · ไม่สำเร็จ ${fails.length} เครื่อง: ` + fails.join(" / ") : ""), !!fails.length);
+    if (fails.length) throw new Error(fails.join("\n"));
+  }), a.serials);
+}
 
 /**
  * Low-battery warning on the device: the box where the owner ticks which devices get it (cable and Wi-Fi together), each with what it does now.
@@ -5817,8 +5870,9 @@ async function battWarn(ticked) {
 const actions = {
   battWarn: () => battWarn(groupDevs().length ? groupDevs().map((d) => d.serial) : selected ? [selected] : []).catch((e) => showHelp(codeOf(e), e.message)),
   wifiBatt: () => battWarn([...wifi.sel]).catch(() => wfSay("ยังไม่มีเครื่องต่ออยู่", true)),
-  pwrBlock: () => powerMenuRun(true),
-  pwrAllow: () => powerMenuRun(false),
+  pwrAlarm: () => pwrAlarm(groupDevs().length ? groupDevs().map((d) => d.serial) : selected ? [selected] : []).catch((e) => showHelp(codeOf(e), e.message)),
+  wifiPwrAlarm: () => pwrAlarm([...wifi.sel]).catch(() => wfSay("ยังไม่มีเครื่องต่ออยู่", true)),
+  pwrAllow: () => powerMenuRun(),
   // copy every device + MAC as text, to paste into a message to Flash IT
   trkRegCopy: () => {
     const rows = registryRows();
@@ -5871,7 +5925,6 @@ const actions = {
   logSave: async () => { download("\ufeff" + await logFile(), `idata-log-${stamp()}.txt`, "text/plain"); log("บันทึกไฟล์ Log แล้ว · อยู่ในโฟลเดอร์ดาวน์โหลด ส่งให้ Claude ได้เลย"); },
   wifiSetup: () => { wifi.setupOpen = !wifi.setupOpen; wifiDraw(true); },
   wifiDelTrash: () => wifiOnTicked(() => actions.trash($("wfOutWay").value)),
-  wifiPwrBlock: () => wifiOnTicked(() => actions.pwrBlock()),
   wifiPwrAllow: () => wifiOnTicked(() => actions.pwrAllow()),
   wifiWall: () => wifiWall(),
   wifiFlash: () => {

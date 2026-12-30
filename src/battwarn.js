@@ -68,9 +68,9 @@ export function readState(out) { const m = String(out || "").match(/BATT (ON|OFF
 export const stateText = (s) => (!s ? "อ่านสถานะไม่ได้" : s.k === "off" ? "⚪ ยังไม่ได้เปิด" : s.k === "dead" ? "⚠️ หยุดแล้ว (เครื่องรีสตาร์ต) เปิดใหม่ได้เลย"
   : s.h === "block" ? "⛔ ห้ามใช้อยู่ รอเสียบชาร์จ" : s.h === "soon" ? "⏳ กำลังจะดับจอ" : s.h === "free" ? "🔓 ปลดชั่วคราวอยู่" : `🟢 เตือนที่ ${s.v}%${s.s ? " 🔊" : ""}` + (s.c ? ` · ห้ามใช้ที่ ${s.c}%` : ""));
 
-const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+export const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 /** the browser unpacks the MP3: the device gets bare samples (16 bit, 22050 a second), which every Android can play */
-async function samples(b64) {
+export async function samples(b64) {
   const x = (await new OfflineAudioContext(1, 1, 22050).decodeAudioData(bytes(b64).buffer)).getChannelData(0);
   return new Uint8Array(Int16Array.from(x, (v) => Math.max(-1, Math.min(1, v)) * 32767).buffer);
 }

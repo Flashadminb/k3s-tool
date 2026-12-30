@@ -12,6 +12,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Process;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Constructor;
@@ -24,9 +25,11 @@ import java.util.regex.Pattern;
 
 /**
  * Shows a short text on top of whatever is on the screen (Android's own "toast") and sounds an alarm. Not an app: nothing is installed. The
- * low-battery watchman (src/battwarn.js) runs it as the shell user:
- *   CLASSPATH=/data/local/tmp/idata-batt.jar app_process / Say TEXT SECONDS [TIMES [SOUND]]
+ * low-battery watchman (src/battwarn.js) and the one of the power button (src/pwralarm.js) run it as the shell user:
+ *   CLASSPATH=/data/local/tmp/idata-batt.jar app_process / Say TEXT SECONDS [TIMES [SOUND [RING]]]
  * SOUND is a file with bare 16-bit samples, 22050 a second, one channel; without a readable one it beeps.
+ * RING is a file that says when: while it is empty everything is made ready but nothing is seen or heard, once something is in it the
+ * alarm starts, and when it is gone the alarm ends, though never within its first 3 seconds. Gone before the start: nothing happens at all.
  * A message in the notification list is not seen on a device whose home app hides that list. This leaves the home app as it is and asks the
  * notification service in the ordinary way, which says no when messages of the shell are switched off. Prints one line for each:
  *   SAID, or NONE and why (Android 10 and older: only a real app can show one)
@@ -36,20 +39,32 @@ public class Say {
     public static void main(final String[] a) {
         Looper.prepareMainLooper();
         final int times = a.length > 2 ? Integer.parseInt(a[2]) : 0;
+        if (a.length > 4) ring = new File(a[4]);
         Thread t = new Thread(new Runnable() { @Override public void run() { ring(times, a.length > 3 ? a[3] : ""); } });
         if (times > 0) t.start();
         try {
+            if (!go()) System.exit(0);      // the volume has not been touched yet
             long end = System.currentTimeMillis() + Integer.parseInt(a[1]) * 1000L;
             show(a[0]);
             line("SAID");
             // one stays for 3.5 s; the next one follows it
-            while (System.currentTimeMillis() + 3500 < end) { Thread.sleep(3400); show(a[0]); }
+            while (System.currentTimeMillis() + 3500 < end) { for (int i = 0; i < 34 && !over(); i++) Thread.sleep(100); if (over()) break; show(a[0]); }
         } catch (Throwable e) { line("NONE " + why(e)); }
         // a device whose sound system hangs does not keep this program, nor the loud volume
         try { t.join(30000); if (t.isAlive()) line("NORING stuck"); } catch (InterruptedException e) { /* ends below */ }
         if (back != null) try { volume(back); } catch (Exception e) { /* it stays loud */ }
         System.exit(0);
     }
+
+    static File ring;
+    static volatile long began;
+    /** waits for the start. false = called off */
+    static boolean go() throws Exception {
+        while (ring != null && ring.length() == 0) { if (!ring.exists()) return false; Thread.sleep(20); }
+        if (began == 0) began = System.currentTimeMillis();
+        return true;
+    }
+    static boolean over() { return ring != null && began > 0 && System.currentTimeMillis() - began > 3000 && !ring.exists(); }
 
     static synchronized void line(String s) { System.out.println(s); }
 
@@ -127,12 +142,20 @@ public class Say {
                 new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(), Math.max(RATE, 2 * AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)), AudioTrack.MODE_STREAM, 0);
             String now = sh("cmd media_session volume --stream 4 --get 2>/dev/null || media volume --stream 4 --get");
             Matcher is = Pattern.compile("volume is (\\d+) in range \\[\\d+\\.\\.(\\d+)\\]").matcher(now);
-            if (is.find()) { back = is.group(1); volume(is.group(2)); }
+            final String max = is.find() ? is.group(2) : null;
+            if (!go()) return;
+            if (max != null) back = is.group(1);
+            Thread up = null;
+            if (max != null && ring == null) volume(max);
             t.play();
-            for (int i = 0; i < n; i++) if (t.write(s, 0, s.length) != s.length) throw new Exception("not played");
-            line(own ? "RANG" : "SPOKE");
-            t.stop();                 // what is written already still plays
-            Thread.sleep(1200);
+            for (int i = 0; i < n && !over(); i++) {
+                // it does not wait for the volume, and somebody holding the volume button down does not keep it low
+                if (max != null && ring != null) { up = new Thread(new Runnable() { @Override public void run() { try { volume(max); } catch (Exception e) { /* as loud as it was */ } } }); up.start(); }
+                for (int at = 0; at < s.length && !over(); ) { int w = t.write(s, at, Math.min(RATE / 10, s.length - at)); if (w <= 0) throw new Exception("not played"); at += w; }
+                if (i == 0) line(own ? "RANG" : "SPOKE");
+            }
+            if (up != null) up.join(5000);      // else it could turn the volume up again after it was put back
+            if (over()) { t.pause(); t.flush(); } else { t.stop(); Thread.sleep(1200); }      // stop: what is written already still plays
             t.release();
         } catch (Throwable e) { line("NORING " + why(e)); }
     }

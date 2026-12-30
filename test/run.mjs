@@ -637,10 +637,9 @@ ok(calls.includes("put system screen_off_timeout 300000") && calls.includes("win
 console.log("add Google account screen");
 await page.click("button[data-tab=device]");
 {
-  // power menu try-out: off, then back to what it was (nothing set before = the line is removed again)
+  // the power menu was switched off by an older page: back to what it was (nothing set before = the line is removed again)
   const held = () => readFileSync(join(ROOT, "settings-TESTSERIAL001"), "utf8");
-  await click("pwrBlock"); await accept(); await idle();
-  ok(held().includes("global power_button_long_press 0") && held().includes("global idata_pwr_prev none"), "power menu off: setting written, the old value kept on the device");
+  writeFileSync(join(ROOT, "settings-TESTSERIAL001"), held() + "global power_button_long_press 0\nglobal idata_pwr_prev none\n");
   await click("pwrAllow"); await idle();
   ok(!held().includes("power_button_long_press") && !held().includes("idata_pwr_prev"), "power menu back: the setting is as it was");
   await click("pwrAllow"); await idle();
@@ -1305,10 +1304,10 @@ ok(true, "'where are they' reads the access point of the connected devices");
   await page.evaluate(() => { document.getElementById("help").hidden = true; }); await page.click("#wfDetail .wfx2"); await page.click("#wfSelMode"); clear();
 }
 {
-  // the same two buttons on the Wi-Fi page, on the ticked device
+  // the power button on the Wi-Fi page, on the ticked device
   await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
-  await page.click('#wfDock button[data-act=wifiPwrBlock]'); await page.waitForSelector("#dlg:not([hidden])"); await page.click("#dlgOk"); await idle();
-  ok((await page.textContent("#wfLog")).includes("ลองกดปุ่มพาวเวอร์ค้าง"), "power menu off over Wi-Fi");
+  await page.click('#wfDock button[data-act=wifiPwrAlarm]'); await page.waitForSelector("#pwrOn"); ok(await page.isChecked('.battrows [data-s="WIFISERIAL001"]'), "alarm on the power button: its box opens over Wi-Fi with the ticked device"); await page.click("#dlgNo"); await idle();
+  writeFileSync(join(ROOT, "settings-WIFISERIAL001"), "global power_button_long_press 0\nglobal idata_pwr_prev none\n", { flag: "a" });
   await page.click('#wfDock button[data-act=wifiPwrAllow]'); await idle();
   ok((await page.textContent("#wfLog")).includes("เปิดเมนูปุ่มพาวเวอร์คืนแล้ว"), "power menu back over Wi-Fi");
   await page.evaluate(() => document.querySelector('button[data-act=wifiNone]').click());

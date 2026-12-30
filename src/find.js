@@ -5,7 +5,7 @@
 import qrcode from "qrcode-generator";
 import DEX from "./beacon.dex";
 import * as plan from "./applan.js";
-import { startBeacon, lookBeacon, ringBeacon, stopBeacon, readArea, numOf } from "./beacon.js";
+import { startBeacon, lookBeacon, ringBeacon, stopBeacon, readArea, numOf, btSet } from "./beacon.js";
 let X = null; const runs = new Map(), $ = (id) => document.getElementById(id);      // serial -> run
 const BEAT = 3000, AREA = 45000, GIVE_UP = 45000;
 let shown = "";
@@ -91,6 +91,23 @@ export async function openCall(serial, last, name) {
     const r = { serial, name: name || "", id: j.id, token: j.token, uuid: j.uuid, end: j.end, st: "call", why: "", area: last || null, look: null, ring: false, over: "", raw: "", since: Date.now() };
     runs.set(serial, r); keep(); show(serial); X.changed(); X.log(`${nameOf(serial)}: หาแบบเรียกเบอร์บลูทูธ`); beat(r);
   } catch (e) { X.say("เรียกเบอร์ไม่ได้: " + (e.message || e), true); }
+}
+export const btOn = (serial) => (nums.get(serial) || {}).bt === 1;
+/** Bluetooth of a connected device on or off from the web; its number is kept at once, so it can be called later */
+export async function btSwitch(d) {
+  const on = !btOn(d.serial), w = on ? "เปิด" : "ปิด";
+  if (!mayFind()) return;
+  if (finding(d.serial)) return X.say("กำลังเดินหาเครื่องนี้อยู่ บลูทูธเปิดอยู่แล้ว กดเลิกหาก่อนค่อยเปลี่ยน", true);
+  X.say(`กำลังสั่ง${w}บลูทูธ ...`);
+  try {
+    const n = await btSet(d, on); let kept = false;
+    if (n.addr) try { await X.auth.apiPost("/api/find/num", { serial: d.serial, addr: n.addr, on: n.on }); kept = true; } catch (e) { /* read again by itself later */ }
+    if (kept) nums.set(d.serial, { bt: n.on ? 1 : 0, at: Date.now() });
+    X.log(`${nameOf(d.serial)}: สั่ง${w}บลูทูธ ${n.on === on ? "สำเร็จ" : "ไม่สำเร็จ"}`);
+    if (n.on !== on) X.say(`${w}บลูทูธไม่ได้ เครื่องไม่ยอมเปลี่ยน ลองกดที่เครื่อง ถ้ากดไม่ได้ให้ถาม Flash IT`, true);
+    else X.say(!on ? "ปิดบลูทูธแล้ว" : kept ? "เปิดบลูทูธแล้ว · เก็บเบอร์แล้ว เรียกเบอร์ได้" : "เปิดบลูทูธแล้ว · แต่ยังไม่ได้เบอร์ของเครื่อง", on && !kept);
+  } catch (e) { X.say(`${w}บลูทูธไม่ได้: ` + (e.message || e), true); }
+  X.changed();
 }
 const DAY = 86400e3;
 /** reads the Bluetooth number of the connected devices, one at a time and once a day each; sent only when it is new */

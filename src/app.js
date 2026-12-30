@@ -5465,6 +5465,7 @@ function wfCard(d) {
   const locked = (i.locked || []).length || i.settingsLocked;
   const k = wfKind(d), r = registryRows().find((x) => x.serial === d.serial);
   const only = (fn) => () => wifiOnTicked(fn, [d.serial]);
+  const only1 = (fn) => (e) => { const b = e.currentTarget; b.disabled = true; fn().finally(() => { b.disabled = false; }); };
   const mode = el("select", { class: "wfsel", title: "วิธีล็อก Settings", onchange: (e) => { wifi.lockWay = e.target.value; } }, ...[["suspend", "พัก Settings"], ["disable", "ปิด Settings"]].map(([v, t]) => el("option", { value: v, text: t, ...(v === wifi.lockWay ? { selected: "" } : {}) })));
   // one frame per kind of tool: heading, how it stands now, buttons of one size
   const grp = (t, n, now, ...kids) => el("div", { class: "wfg" }, el("h4", {}, el("span", { text: t }), now ? el("em", { text: now }) : null), el("div", { class: "g n" + n }, ...kids));
@@ -5513,6 +5514,7 @@ function wfCard(d) {
       el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([d.serial]) }),
       monBtn(d.serial),
       find.mayFind() ? el("button", { text: find.finding(d.serial) ? "📶 กำลังหาอยู่" : "📶 เดินหา", title: "ให้เครื่องส่งสัญญาณบลูทูธ แล้วเดินหาด้วยมือถือ (ทดลอง)", onclick: () => find.openFind(d) }) : null,
+      find.mayFind() ? el("button", { class: "bt1", text: find.btOn(d.serial) ? "ปิดบลูทูธ" : "🔵 เปิดบลูทูธ", title: "เปิดบลูทูธค้างไว้ เผื่อเครื่องหายแล้วเรียกเบอร์ได้ (ทดลอง)", onclick: only1(() => find.btSwitch(d)) }) : null,
       el("button", { text: "🔔 หาเครื่องนี้", onclick: () => signalDevice(d).catch((e) => wfSay("ส่งสัญญาณไม่ได้: " + (e.message || e), true)) }),
       el("button", { text: "🪫 เตือนแบต / ห้ามใช้", title: "แบตถึงกำหนดและไม่ได้ชาร์จ จอกะพริบ สั่น ขึ้นข้อความ และดับจอจนกว่าจะชาร์จได้ (ถ้าเปิดไว้) · เลือกได้ว่าเครื่องไหนใช้", onclick: () => battWarn([d.serial]).catch((e) => wfSay(e.message, true)) }),
       el("button", { text: "⬆ ลง Flash Kit", onclick: () => flashInstall([d]) }),

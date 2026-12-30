@@ -55,6 +55,9 @@ export function readNum(out) {
   const t = String(out || ""), l = (t.match(/\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi) || []).map((x) => x.toUpperCase()).filter((x) => !/^(02|00|FF)(:00|:FF){5}$/.test(x));
   return { addr: l[0] || "", on: /^ON=[1-9]/m.test(t) };
 }
+/** the system's own switch, the same as in the quick settings; then waits until the device itself says it changed (or 8 s) */
+export const btCmd = (on) => { const w = on ? "enable" : "disable"; return `if [ "$(getprop ro.build.version.sdk)" -ge 33 ] 2>/dev/null; then cmd bluetooth_manager ${w}; else svc bluetooth ${w}; fi >/dev/null 2>&1; i=0; while [ $i -lt 8 ]; do sleep 1; case "$(settings get global bluetooth_on 2>/dev/null)" in ${on ? "[1-9]*" : "0*"}) break;; esac; i=$((i+1)); done; ` + numCmd; };
+export const btSet = async (d, on) => readNum((await d.sh(btCmd(on))).out);
 export const numOf = async (d) => readNum((await d.sh(numCmd)).out);
 
 /* ---- which part of the hub: from the access points the device hears ---- */

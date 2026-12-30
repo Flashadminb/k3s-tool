@@ -12,6 +12,7 @@ import { matchAp } from "./apmatch.js";
 import { placeByZone } from "./wfzone.js";
 import { findNames, wayTo, round } from "./wffind.js";
 import * as wfside from "./wfside.js";
+import * as wfzap from "./wfzap.js";
 import { whyKind, WHY, SAY } from "./wfwhy.js";
 import * as auth from "./auth.js";
 import { appName, CRITICAL, APP_NAMES } from "./appnames.js";
@@ -654,7 +655,7 @@ async function addDevice(d) {
   if (d.closed) throw new Error("UNPLUGGED");
   devices.set(d.serial, d);
   try { st.updateRegistry(d.serial, Object.assign({ via: d.via || "usb", viaAt: Date.now(), addr: d.addr || "" }, d.via === "wifi" ? { wifiOkAt: Date.now() } : { usbAt: Date.now() })); } catch (e) {}
-  if (typeof wifi !== "undefined") { wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
+  if (typeof wifi !== "undefined") { if (d.via === "wifi" && wifi.lost.has(d.serial)) wfzap.cameBack(d.serial); else wfzap.forget(d.serial); wifi.lost.delete(d.serial); wifi.released.delete(d.serial); }
   let adding = null;
   if (d.via !== "wifi") { d.wifiPort = await adb.wifiPortOpen(d).catch(() => null); if (wifi.add.on && !addedNow(d.serial)) adding = wifiAddStep(d); }
   if (d.usbIds) {
@@ -4940,6 +4941,7 @@ async function wifiRemove(s) {
   const now = Date.now(), reg = st.registry(), c = cloudDevs.find((x) => x.serial === s);
   reg[s] = { serial: s, ...(reg[s] || {}), wifiWas: a, wifiAddrAt: now }; delete reg[s].wifiAddr; st.save("registry", reg);
   if (c) { c.wifi_addr = null; c.wifi_at = now; }
+  wfzap.forget(s);
   for (const m of [wifi.lost, wifi.miss, wifi.why, wifi.whyS, wifi.shut, wifi.soon, wifi.fails, wifi.ask, wifi.denied, wifi.again]) m.delete(s);
   wifiKnown(); wfSay("เอา " + nm + " ออกจากระบบไร้สายแล้ว"); wifiDraw(true); wifiAllDraw(); mon.load();
 }
@@ -5555,6 +5557,12 @@ function wifiLines() {
   svg.replaceChildren(); const found = wfFindMark();
   const tg = $("wfTarget");
   svg.setAttribute("height", String(stage.scrollHeight)); svg.setAttribute("width", String(stage.scrollWidth));
+  // just plugged in, or back after a drop: marked on its card, and a yellow line to it
+  const zaps = new Map();
+  for (const r of document.querySelectorAll("#wfList .wfdev:not(.off)")) {
+    const s = r.dataset.serial, d = devices.get(s), z = wfzap.zapOf(s, !!d && d.via !== "wifi", r.getClientRects().length > 0, wifiLines);
+    wfzap.zapMark(r, z); if (z) zaps.set(r, s);
+  }
   if (tg.hidden || getComputedStyle(tg).display === "none") return;
   const sr = stage.getBoundingClientRect(), NS = "http://www.w3.org/2000/svg";
   const off = (r) => ({ l: r.left - sr.left + stage.scrollLeft, r: r.right - sr.left + stage.scrollLeft, t: r.top - sr.top + stage.scrollTop, b: r.bottom - sr.top + stage.scrollTop });
@@ -5577,6 +5585,9 @@ function wifiLines() {
     else if (a.l >= n.r - 4) { x1 = a.l; y1 = (a.t + a.b) / 2; x2 = n.r; y2 = (n.t + n.b) / 2; const dx = Math.max(30, (x1 - x2) / 2); dp = `M${x1} ${y1} C ${x1 - dx} ${y1} ${x2 + dx} ${y2} ${x2} ${y2}`; }
     else if (a.b <= n.t + 4) { x1 = (a.l + a.r) / 2; y1 = a.b; x2 = (n.l + n.r) / 2; y2 = n.t; const dy = Math.max(24, (y2 - y1) / 2); dp = `M${x1} ${y1} C ${x1} ${y1 + dy} ${x2} ${y2 - dy} ${x2} ${y2}`; }
     else { x1 = (a.l + a.r) / 2; y1 = a.t; x2 = (n.l + n.r) / 2; y2 = n.b; const dy = Math.max(24, (y1 - y2) / 2); dp = `M${x1} ${y1} C ${x1} ${y1 - dy} ${x2} ${y2 + dy} ${x2} ${y2}`; }
+    // the yellow line takes the place of the quiet one; a line of work that runs is kept
+    if (zaps.has(r)) wfzap.zapLine(svg, zaps.get(r), n, off(tg.getBoundingClientRect()), a);
+    if (zaps.has(r) && !k) return;
     const p = document.createElementNS(NS, "path"); p.setAttribute("d", dp);
     p.setAttribute("class", "fl" + (k ? " " + k : r.classList.contains("sel") ? " selc" : " idle"));
     svg.append(p);

@@ -6,7 +6,7 @@ import qrcode from "qrcode-generator";
 import DEX from "./beacon.dex";
 import * as plan from "./applan.js";
 import { startBeacon, lookBeacon, ringBeacon, stopBeacon, readArea, numOf, btSet } from "./beacon.js";
-import { putFinder, openFinder, dropFinder } from "./finder.js";
+import { APP, putFinder, openFinder, dropFinder } from "./finder.js";
 let X = null; const runs = new Map(), $ = (id) => document.getElementById(id);      // serial -> run
 const BEAT = 3000, AREA = 45000, GIVE_UP = 45000;
 let shown = "";
@@ -83,16 +83,16 @@ function drawUse(r) {
   if (!l.some((d) => d.serial === use.on)) use.on = l.length ? l[0].serial : "";
   const d = X.dev(use.on), mine = d && h[d.serial], left = l.filter((x) => h[x.serial]);
   box.hidden = !!r.over && !left.length && !use.msg;
-  const key = JSON.stringify([l.map((x) => [x.serial, x.via, nameOf(x.serial), !!h[x.serial]]), use, !!r.over, r.serial]); if (box.dataset.k === key) return; box.dataset.k = key;
+  const key = JSON.stringify([l.map((x) => [x.serial, x.via, nameOf(x.serial), h[x.serial]]), use, !!r.over, r.serial]); if (box.dataset.k === key) return; box.dataset.k = key;
   const say = (t, bad) => { use.msg = t; use.bad = !!bad; if (shown) drawUse(runs.get(shown)); };
   const job = (fn) => async () => { if (use.busy) return; if (d.busy) return say("เครื่องนี้กำลังทำงานอื่นอยู่ รอสักครู่", true); use.busy = true; d.busy = "แอปตามหา"; try { await fn(); } catch (e) { say(e.message || String(e), true); } finally { if (d.busy === "แอปตามหา") d.busy = null; use.busy = false; say(use.msg, use.bad); } };
   const open = async () => { if (await openFinder(d, r.token)) say("เปิดหน้าหาบนเครื่องแล้ว กด ▶ เริ่มเดินหา ที่จอ ถอดสายได้เลย"); else { setHas(d.serial); say("ไม่พบแอปในเครื่องแล้ว กดลงแอปใหม่", true); } };
-  const put = async () => { const bt = await putFinder(d, say); setHas(d.serial, { bt: bt || !!(mine && mine.bt) }); X.log(`${nameOf(d.serial)}: ลงแอปตามหาแล้ว`); await open(); };
+  const put = async () => { const bt = await putFinder(d, say); setHas(d.serial, { bt: bt || !!(mine && mine.bt), v: APP }); X.log(`${nameOf(d.serial)}: ลงแอปตามหาแล้ว`); await open(); };
   const drop = async () => { say("กำลังถอนแอป ..."); await dropFinder(d, mine.bt); setHas(d.serial); X.log(`${nameOf(d.serial)}: ถอนแอปตามหาออกแล้ว`); say("ถอนแอปออกแล้ว"); };
   const b = (text, cls, fn) => el("button", { class: cls, text, onclick: job(fn), ...(use.busy ? { disabled: "" } : {}) });
   box.replaceChildren(el("b", { text: "หรือใช้ไอดาต้าหาแทนมือถือ" }), ...(!l.length ? [el("p", { class: "mu", text: "เสียบสายไอดาต้าอีกเครื่องที่จะใช้เดินหา แล้วปุ่มลงแอปจะขึ้นตรงนี้" })] : [
     el("select", { "aria-label": "ไอดาต้าที่จะใช้เดินหา", onchange: (e) => { use.on = e.target.value; say(""); }, ...(use.busy ? { disabled: "" } : {}) }, ...l.map((x) => el("option", { value: x.serial, text: `${x.via === "wifi" ? "📶" : "🔌"} ${nameOf(x.serial)} · ${x.serial.slice(-5)}${h[x.serial] ? " · มีแอปแล้ว" : ""}`, ...(x.serial === use.on ? { selected: "" } : {}) }))),
-    ...(r.over ? [] : [mine ? b("▶ เปิดหน้าหาบนเครื่องนี้", "go", open) : b("⬇ ลงแอปใส่เครื่องนี้ แล้วเปิดให้เลย", "go", put)]),
+    ...(r.over ? [] : [mine && mine.v === APP ? b("▶ เปิดหน้าหาบนเครื่องนี้", "go", open) : mine ? b("⬆ อัปเดตแอป แล้วเปิดให้เลย", "go", put) : b("⬇ ลงแอปใส่เครื่องนี้ แล้วเปิดให้เลย", "go", put)]),
     mine ? b("🗑 ถอนแอปออก", "out", drop) : null].filter(Boolean)),
     ...(use.msg ? [el("p", { class: use.bad ? "bad" : "mu", role: "status", text: use.msg })] : r.over && left.length ? [el("p", { class: "mu", text: "หาเสร็จแล้ว อย่าลืมถอนแอปออกจากเครื่องที่ใช้หา" })] : []));
 }
@@ -116,6 +116,8 @@ export async function openCall(serial, last, name) {
     runs.set(serial, r); keep(); show(serial); X.changed(); X.log(`${nameOf(serial)}: หาแบบเรียกเบอร์บลูทูธ`); beat(r);
   } catch (e) { X.say("เรียกเบอร์ไม่ได้: " + (e.message || e), true); }
 }
+/** for the device card: is its number kept, so that it can be called when it is lost */
+export const btText = (serial) => { const n = nums.get(serial); return n ? "✓ เก็บแล้ว · บลูทูธ" + (n.bt === 1 ? "เปิด" : "ปิดอยู่") : "ยังไม่มี"; };
 export const btOn = (serial) => (nums.get(serial) || {}).bt === 1;
 /** Bluetooth of a connected device on or off from the web; its number is kept at once, so it can be called later */
 export async function btSwitch(d) {

@@ -97,7 +97,7 @@ function setup(){
 const heard=(rssi)=>{if(!(rssi<0&&rssi>-127))return;const t=performance.now();sam.push([t,rssi]);while(sam.length&&t-sam[0][0]>12000)sam.shift()};
 /* called by its number: the device answers or not, there is no strength. Only when it is not known to be sending */
 const C={on:0,n:0,at:-1e9,err:0};
-window.__find={called:(r)=>{if(!C.on)return;if(r<0){C.err=1;return}C.err=0;C.n++;if(r>0){C.at=performance.now();if(W.snd)beep(1200)}},adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
+window.__find={called:(r)=>{if(!C.on)return;if(r<0){C.err=-r;return}C.err=0;C.n++;if(r>0){C.at=performance.now();if(W.snd)beep(1200)}},adv:heard,state:(s)=>{S.err=s==="ok"?"":s||""},samples:sam};      // called by the Android app
 const uid=(u)=>{u=String(u).toLowerCase();return /^[0-9a-f]{32}$/.test(u)?u.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5"):u};
 function onAdv(e){const l=e.uuids||(e.device&&e.device.uuids)||[];if(e.device&&e.device.id&&S.others.size<200)S.others.add(e.device.id);if(S.s&&l.some((u)=>uid(u)===S.s.uuid))heard(e.rssi)}
 /* An iPhone tells the strength of a device once and then keeps silent until it is asked anew. So the listening is ended and
@@ -173,7 +173,7 @@ function read(now){
   if(S.err&&!W.has){const e=ERR[S.err]||["ฟังไม่ได้",S.err];return ["err",e[0],"มือถือยังไม่ได้ฟัง",e[1],"#ffd24a"]}
   if(W.has){const up=n>7?avg(W.log.slice(-3))-avg(W.log.slice(-7,-3)):0;return ["has",WORD.find((x)=>L<x[0])[1],`แรง ${Math.max(1,Math.round(L*10))} จาก 10`,...(L>.85?["มองหาแถวนี้ได้เลย","#b6ff3b"]:up>.05?["▲ ใกล้ขึ้น เดินต่อ","#b6ff3b"]:up<-.05?["▼ ไกลออก หันกลับ","#ff7a6b"]:["เท่าเดิม ลองเดินดู","#9db4d0"])]}
   if(C.on&&answered(now))return ["call","อยู่\nแถวนี้","ตอบเมื่อ "+Math.round((now-C.at)/1000)+" วิก่อน","ไม่มีคลื่นบอกระยะ มองหารอบตัว","#b6ff3b"];
-  if(C.on&&C.err&&s.st!=="send")return ["err","ยังไม่ได้\nอนุญาต","มือถือยังเรียกไม่ได้","อนุญาตอุปกรณ์ใกล้เคียงให้แอปก่อน","#ffd24a"];
+  if(C.on&&C.err&&s.st!=="send")return C.err===2?["err","เรียก\nไม่ได้","เครื่องที่ใช้หาไม่ยอมเรียก","ปิดแล้วเปิดบลูทูธเครื่องที่ใช้หา","#ffd24a"]:["err","ยังไม่ได้\nอนุญาต","มือถือยังเรียกไม่ได้","อนุญาตอุปกรณ์ใกล้เคียงให้แอปก่อน","#ffd24a"];
   if(C.on&&s.st!=="send")return ["none","กำลังเรียก\nเครื่อง",C.n?`${C.n} ครั้ง ยังไม่ตอบ`:"รอเครื่องตอบ",go?`เดินไปแถว ${go} หยุดยืนสักพัก`:"เดินช้า ๆ หยุดเป็นช่วง","#ffd24a"];
   if(s.st==="start")return ["wait","รอสักครู่","กำลังสั่งเครื่องให้ส่งสัญญาณ",go?`เดินไปแถว ${go} ก่อน`:"รอเครื่องตอบ","#ffd24a"];
   if(s.st!=="send")return ["dead","เครื่องไม่ได้\nส่งสัญญาณ","เดินหาด้วยคลื่นไม่ได้",go?`ไปดูแถว ${go}`:"ไปดูจุดล่าสุด","#ffd24a"];

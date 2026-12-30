@@ -5770,6 +5770,7 @@ function pwrBox(ticked) {
     const ds = all().sort((a, b) => label(a).localeCompare(label(b), "th", { numeric: true })), count = el("b", {});
     const secs = el("select", { id: "pwrSecs" }, ...pwra.SECS.map((n) => el("option", { value: String(n), text: n + " วินาที" })));
     secs.value = String(st.load("pwrSecs", pwra.DEF)); if (!secs.value) secs.value = String(pwra.DEF);
+    const quick = el("div", { class: "battnote", id: "pwrQuick", style: "color:#ffcf5a", text: "⚠️ ต่ำกว่า 0.5 วิ: กดเปิด/ปิดจอตามปกติก็อาจดังและถูกจดลงประวัติ" }), warn = () => (quick.hidden = +secs.value >= pwra.QUICK); secs.addEventListener("change", warn); warn();
     const vol = el("select", { id: "pwrVol" }, ...pwra.VOLS.map(([n, t]) => el("option", { value: String(n), text: t }))); vol.value = String(st.load("pwrVol", 100)); if (!vol.value) vol.value = "100";
     const rows = ds.map((d) => {
       const c = el("input", { type: "checkbox", "data-s": d.serial }), s = el("small", { text: "กำลังอ่าน ..." });
@@ -5790,7 +5791,7 @@ function pwrBox(ticked) {
     $("dlgText").textContent = "🚨 เสียงเตือนเมื่อกดปุ่มพาวเวอร์ค้าง (ทดลอง)";
     $("dlgInput").hidden = true; $("dlgCheckRow").hidden = true; $("dlgOk").hidden = true;
     $("dlgList").replaceChildren(el("div", { class: "battbox" },
-      el("div", { class: "battlv pwrlv" }, el("label", {}, "ดังเมื่อกดค้าง", secs), el("label", {}, "ความดัง", vol)),
+      el("div", { class: "battlv pwrlv" }, el("label", {}, "ดังเมื่อกดค้าง", secs), el("label", {}, "ความดัง", vol)), quick,
       el("div", { class: "mut battnote", text: "ไซเรน + เสียงพูดอังกฤษ 3 รอบ ข้อความ และสั่น · หยุดได้ด้วยปุ่มลดเสียงที่เครื่อง หรือที่การ์ดในหน้าไร้สาย · ทุกครั้งจดลงประวัติเครื่อง" }),
       el("label", { class: "battall" }, allBox, el("span", {}, "เลือกทุกเครื่อง"), count),
       el("div", { class: "battrows" }, ...rows.map((r) => r.row)),

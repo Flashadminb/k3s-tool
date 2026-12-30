@@ -13,7 +13,8 @@ import { bytes, samples } from "./battwarn.js";
 const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const FILE = "/data/local/tmp/idata-pwr";
 // Android's own menu comes after half a second: someone who uses it lets go soon after, so a longer time only catches who holds on
-export const SECS = [0.5, 1, 2, 3], DEF = 1, ROUNDS = 3;
+// Below half a second is the owner's wish (2026-12-30): an ordinary press to switch the screen on or off takes 0.1 to 0.3 seconds, so it sounds too.
+export const SECS = [0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 1, 2, 3], DEF = 1, ROUNDS = 3, QUICK = 0.5;
 /** how loud, in % */
 export const VOLS = [[100, "ดังสุด"], [40, "กลาง"], [15, "เบา"]];
 const EARLY = 0.3;      // the program that sounds takes about a second to get ready, so it begins before the time is up
@@ -34,10 +35,11 @@ const BUZZ = "{ cmd vibrator vibrate 1500 idata || cmd vibrator_manager synced o
  * taken one by one (dd waits for a full block, so a bigger one never comes). A button that repeats itself 30 times a second is faster than
  * that, so at a repeat (value 2) and at a letting go, which may be an old one, the button itself is asked whether it is down (seen on Android 12, emulated).
  */
-export const watcher = (token, secs, devs, wide, vol = 100) => { const [t, c, v] = wide ? [9, 10, 11] : [5, 6, 7], down = devs.some((d) => d.down); return `${text(down)}; F=${FILE}
+export const watcher = (token, secs, devs, wide, vol = 100) => { const early = Math.min(EARLY, secs), rest = +(secs - early).toFixed(2);
+const [t, c, v] = wide ? [9, 10, 11] : [5, 6, 7], down = devs.some((d) => d.down); return `${text(down)}; F=${FILE}
 nap() { sleep $1 2>/dev/null || sleep $2; }
 held() { x=; read x < $F.down; [ "$x" = $1 ]; } 2>/dev/null
-hold() { nap ${EARLY} 0; held $1 || return; r=$F.ring.$1; : > $r; ${say(ROUNDS, "$r")} & nap ${+(secs - EARLY).toFixed(1)} ${Math.max(1, Math.round(secs))}
+hold() { nap ${early} ${rest ? 0 : 1}; held $1 || return; r=$F.ring.$1; : > $r; ${say(ROUNDS, "$r")} &${rest ? ` nap ${rest} ${Math.max(1, Math.round(secs))}` : ""}
 if held $1 && [ -f $r ]; then echo "go ${vol}" > $r; echo "$(date +%s) P" >> $F.log; input keyevent 224 </dev/null >/dev/null 2>&1 & ${BUZZ} & sync; wait; echo "$(date +%s) Q" >> $F.log; else rm -f $r; wait; fi; rm -f $r; }
 quiet() { for r in $F.ring.*; do [ -s "$r" ] || rm -f "$r"; done; }
 pressed() { for i in ${devs.filter((d) => d.power).map((d) => d.dev).join(" ")}; do getevent -lp $i 2>/dev/null | grep -q 'KEY_POWER[*]' && return 0; done; return 1; }

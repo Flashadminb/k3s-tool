@@ -1,6 +1,6 @@
-// A device that has just come into the wireless page gets a thin yellow "electric" line from the middle box: all the time
+// A device that has just come into the wireless page gets a thin yellow "electric" line from the box at the top: all the time
 // while it is on the cable, and for a few seconds when it is back after a dropped link. Then the usual line again.
-import { wayTo, round } from "./wffind.js";
+import { round } from "./wffind.js";
 export const BACK_MS = 8000;          // how long the line runs for a device that came back by itself
 const NS = "http://www.w3.org/2000/svg";
 const still = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
@@ -24,7 +24,7 @@ export function zapMark(card, kind) {
   let tag = card.querySelector(".wfzap");
   if (!kind || card.querySelector(".wfnew")) return tag && tag.remove();
   if (!tag) { tag = document.createElement("em"); tag.className = "wfzap"; card.querySelector(".nm").append(tag); }
-  tag.textContent = kind === "cable" ? "⚡เสียบสาย" : "⚡กลับมา";
+  tag.textContent = kind === "cable" ? "เสียบสาย" : "กลับมา";
 }
 /** the same path, shaken a little: what makes it look like electricity */
 function jag(line) {
@@ -40,9 +40,9 @@ function shake() {
   if (!all.length) { clearInterval(timer); timer = 0; return; }
   if (!document.hidden) for (const p of all) p.setAttribute("d", jag(p.previousSibling));
 }
-/** hub, mid, card: rectangles of the middle box, of the column it stands in and of the card. The way runs in the gaps between the cards */
-export function zapLine(svg, serial, hub, mid, card) {
-  const d = round(wayTo({ ...hub, L: mid.l, R: mid.r }, card, 8));
+/** way: the corners from the box at the top to the card (wayTo in wffind.js), in the gaps between the cards */
+export function zapLine(svg, serial, way) {
+  const d = round(way);
   const path = (cls) => { const p = document.createElementNS(NS, "path"); p.setAttribute("class", "zl " + cls); p.setAttribute("d", d); p.dataset.s = serial; svg.append(p); return p; };
   const base = path("base"), bolt = path("bolt");
   if (still()) return;

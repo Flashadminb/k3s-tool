@@ -15,13 +15,11 @@ export function findNames(list, text) {
   if (!out.size && word(q).length >= 3) for (const { s, n } of list) { const a = bare(n); if ((!num(q1) || num(a) === num(q1)) && apart(word(a), word(q1)) <= (word(q1).length > 3 ? 2 : 1)) out.set(s, "near"); }
   return out;
 }
-/** a line from the search box to a card that runs only in the gaps between the cards, so it never touches another one.
- *  box, card: {l, r, t, b}, box.L and box.R = the edges of the empty middle it stands in · g = width of a gap */
-export function wayTo(box, card, g) {
-  const cx = (card.l + card.r) / 2, y0 = (box.t + box.b) / 2, h = g / 2, L = box.L ?? box.l, R = box.R ?? box.r, over = card.r > L && card.l < R, left = over ? cx < (L + R) / 2 : card.r <= L, x0 = left ? box.l : box.r, d = left ? -1 : 1, lane = (left ? L : R) + d * h;
-  if (over) { const up = card.b <= box.t, y = up ? card.b + h : card.t - h; return [[x0, y0], [lane, y0], [lane, y], [cx, y], [cx, up ? card.b : card.t]]; }
-  const side = left ? card.r : card.l, near = side - d * h, cy = (card.t + card.b) / 2;
-  return Math.abs(near - lane) < g ? [[x0, y0], [lane, y0], [lane, cy], [side, cy]] : [[x0, y0], [lane, y0], [lane, card.t - h], [near, card.t - h], [near, cy], [side, cy]];
+/** a line from a box above the cards down to one card, only in the gaps between the cards, so it never touches another one.
+ *  box, card: {l, r, t, b} · y = the height of the gap above the first row · g = width of a gap */
+export function wayTo(box, card, y, g) {
+  const x0 = (box.l + box.r) / 2, lane = card.l - g / 2, cy = (card.t + card.b) / 2;
+  return [[x0, box.b], [x0, y], [lane, y], [lane, cy], [card.l, cy]];
 }
 /** the same way with round corners, for <path d> */
 export function round(p, r = 7) {

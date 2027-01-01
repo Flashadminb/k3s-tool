@@ -29,6 +29,7 @@ export const DEV_EVENTS = 150;      // events kept per device per day (a device 
 const SNAP_DAYS = 30, MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
 const JOBS = ["install", "del", "lock", "unlock", "work"], JOB_MS = 30 * MIN;   // a page closed half way never says "done"
 const OTHER_MS = 150e3;             // a second bridge is refused while the first one reported this recently
+const ACTS = ["del", "ilout", "ilin", "lock", "unlock"];   // things done from a page that go into the history of the device
 const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/, IPF = /^\d{1,3}(\.\d{1,3}){3}:\d{4,5}$/;
 
 // [default, lowest, highest]
@@ -306,6 +307,15 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     if (l.length) await env.DB.batch([env.DB.prepare("DELETE FROM mon_ev WHERE serial=? AND kind='pwr' AND at<?").bind(s, now - 30 * DAY),
       env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT ?, value, 'pwr', '{}' FROM json_each(?)").bind(s, JSON.stringify(l))]);
     return json({ ok: true, n: l.length });
+  }
+  if (p === "/api/mon/act" && m === "POST") {
+    // what was done to a device from a page (files deleted, in or out of iLauncher, locked): one line in its history, with who did it
+    const s = String(body.serial || ""), k = String(body.kind || ""), n = Number(body.n);
+    if (!SERIAL.test(s) || !ACTS.includes(k)) return bad("ข้อมูลไม่ถูกต้อง");
+    const v = { by: who.name, ...(k === "del" && Number.isInteger(n) && n > 0 ? { n: Math.min(n, 1e7) } : {}) };
+    await env.DB.batch([env.DB.prepare("DELETE FROM mon_ev WHERE serial=? AND kind=? AND at<?").bind(s, k, now - 30 * DAY),
+      env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) VALUES(?,?,?,?)").bind(s, now, k, JSON.stringify(v))]);
+    return json({ ok: true });
   }
   if (!p.startsWith("/api/mon")) return null;
   if (!who.owner) return bad("เฉพาะเจ้าของเท่านั้น", 403);

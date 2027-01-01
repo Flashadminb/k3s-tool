@@ -1077,14 +1077,7 @@ await page.evaluate(() => {
 await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev:not(.off)").length === 2, null, { timeout: 30000 });
 ok(await page.isVisible("#wifiApp") && (await page.textContent("#wfBridge")).includes("เชื่อมแล้ว"), "Wi-Fi page open, bridge shown as connected");
 ok((await page.$$("#wfList .wfdev.off")).length === 1, "the offline device is listed dimmed");
-ok((await page.$$("#wfZones .wfz")).length === 14 && (await page.textContent("#wfZones")).includes("ออฟฟิศ") && await page.isVisible("#wfZones"), "the hub's zones are drawn behind the cards");
-{
-  const { placeByZone } = await import("../src/wfzone.js"), cells = [], size = { tw: 90, th: 90, gap: 10, W: 1000, H: 500 };
-  for (let r = 1; r <= 5; r++) for (let c = 1; c <= 10; c++) if (!(r === 3 && c > 3 && c < 8)) cells.push([r, c]);
-  const A = { x: 0, y: 0, w: 20, h: 40 }, B = { x: 80, y: 60, w: 20, h: 40 }, p = placeByZone(cells, [B, A, null, A, B, A], size);
-  ok([1, 3, 5].every((i) => p[i][0] <= 2 && p[i][1] <= 2) && [0, 4].every((i) => p[i][0] >= 4 && p[i][1] >= 9) && p[2][1] > 2 && p[2][1] < 9, "each card goes to its own zone, one without a zone stays near the middle");
-  const full = placeByZone(cells, cells.map(() => A), size); ok(new Set(full.map(String)).size === cells.length, "a crowded zone spills over: never two cards in one cell");
-}
+ok(await page.evaluate(() => { const c = [...document.querySelectorAll("#wfList .wfdev")].map((x) => x.getBoundingClientRect()), h = document.getElementById("wfTarget").getBoundingClientRect(); return !document.querySelector("#wfZones") && new Set(c.map((r) => Math.round(r.height))).size === 1 && c.every((r, i) => !i || r.left > c[i - 1].left || r.top > c[i - 1].top) && c.every((r) => r.top >= h.bottom); }), "cards of one size, left to right, under the box at the top; no zones behind them");
 ok(await page.waitForFunction(() => document.querySelectorAll("#wfList .wfdev .wfchg i").length === 2, null, { timeout: 10000 }).then(() => true, () => false), "a charging device shows the moving battery on its card");
 {
   // taken off the charger and put back while the page is open: the card follows (it used to say "charging" until the device was connected anew)
@@ -1098,14 +1091,14 @@ ok(await page.isHidden("#wfDock") && await page.isHidden("#wfDetail"), "nothing 
   // search on this page: a line to what was found and to nothing else
   const { findNames, wayTo } = await import("../src/wffind.js"), L = [["a1", "AREA01"], ["a2", "AREA10"], ["a3", "Area 20"], ["n1", "NW"], ["n2", "์NW08"], ["s221", "OUT 6W 03"]].map(([s, n]) => ({ s, n })), f = (q) => [...findNames(L, q)].map((x) => x.join(":")).join();
   ok(f("area1") === "a1:hit,a2:near" && f("nw") === "n1:hit,n2:near" && f("nw 08") === "n2:hit" && f("aera20") === "a3:near" && f("area13") === "" && f("221") === "s221:near" && f("") === "", "search: the very name, a part of it, a typing slip, never another number");
-  const box = { l: 500, r: 992, t: 300, b: 346 }, cards = []; for (let r = 0; r < 7; r++) for (let c = 0; c < 6; c++) if (!((c === 2 || c === 3) && r > 0 && r < 6)) cards.push({ l: c * 250, r: c * 250 + 242, t: r * 92, b: r * 92 + 84 });
-  const cross = cards.some((k) => { const w = wayTo(box, k, 8); return cards.some((o) => o !== k && w.some((p, i) => i && Math.min(p[0], w[i - 1][0]) < o.r - 1 && Math.max(p[0], w[i - 1][0]) > o.l + 1 && Math.min(p[1], w[i - 1][1]) < o.b - 1 && Math.max(p[1], w[i - 1][1]) > o.t + 1)); });
+  const box = { l: 600, r: 800, t: 0, b: 46 }, cards = []; for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) cards.push({ l: c * 200, r: c * 200 + 190, t: 58 + r * 100, b: 58 + r * 100 + 90 });
+  const cross = cards.some((k) => { const w = wayTo(box, k, 52, 10); return cards.some((o) => o !== k && w.some((p, i) => i && Math.min(p[0], w[i - 1][0]) < o.r - 1 && Math.max(p[0], w[i - 1][0]) > o.l + 1 && Math.min(p[1], w[i - 1][1]) < o.b - 1 && Math.max(p[1], w[i - 1][1]) > o.t + 1)); });
   ok(!cross, "the line to any card runs in the gaps and never over another card");
   await page.fill("#wfFind", "SERIAL001"); const one = await page.evaluate(() => [[...document.querySelectorAll("#wfNet path")].map((p) => p.dataset.s).join(), document.querySelectorAll("#wfList .hit, #wfList .near").length, document.getElementById("wfFindN").textContent, getComputedStyle(document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL002"]')).opacity]);
   ok(one[0] === "WIFISERIAL001" && one[1] === 1 && one[2].includes("1 เครื่อง") && +one[3] < .5, "one line, only to the device that was searched for " + JSON.stringify(one));
   await page.evaluate(() => window.dispatchEvent(new Event("resize"))); ok((await page.$$("#wfNet path.find")).length === 1 && await page.evaluate(() => document.activeElement.id === "wfFind"), "a redraw keeps the search and the cursor");
   await page.fill("#wfFind", "ไม่มีแน่"); ok((await page.$$("#wfNet path")).length === 0 && (await page.textContent("#wfFindN")).includes("ไม่พบ"), "nothing found: no line at all");
-  await page.click("#wfFindX"); ok((await page.$$("#wfNet path")).length >= 2 && !(await page.$(".wfstage.finding")), "clearing it brings every line back");
+  await page.click("#wfFindX"); ok((await page.$$("#wfNet path")).length === 0 && !(await page.$(".wfstage.finding")) && await page.evaluate(() => getComputedStyle(document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL002"]')).opacity === "1" || document.querySelector('#wfList .wfdev[data-serial="WIFISERIAL002"]').classList.contains("off")), "clearing it takes the line away and every card is as before");
 }
 await page.click('#wfList .wfdev[data-serial="WIFISERIAL001"]');
 await page.waitForSelector("#wfDetail .wfcard");
@@ -1315,7 +1308,7 @@ ok(true, "'where are they' reads the access point of the connected devices");
   await page.click('#wfDock button[data-act=wifiPwrAlarm]'); await page.waitForSelector("#pwrOn"); ok(await page.isChecked('.battrows [data-s="WIFISERIAL001"]'), "alarm on the power button: its box opens over Wi-Fi with the ticked device");
   await page.evaluate(() => { window.__listen = (s, c, on, end) => { window.__pl = on; on("PWR ON 1 0 0 100"); on("LIVE"); return { stop() {} }; }; }); await page.click("#pwrOff"); await page.waitForFunction(() => window.__pl); await idle();
   { const card = '#wfList .wfdev[data-serial="WIFISERIAL001"]'; await page.evaluate(() => window.__pl("1767000000 P")); await page.waitForSelector(card + ".pwr .pwrx button");
-    ok((await page.$$eval(card + " .pwrx button", (l) => l.map((b) => b.textContent).join())) === "🔇 หยุดเสียง,🔉 เบาลง" && await page.evaluate((c) => getComputedStyle(document.querySelector(c)).animationName, card) === "pwrblink", "somebody holds the power button: the card blinks, with stop and softer");
+    ok((await page.$$eval(card + " .pwrx button", (l) => l.map((b) => b.textContent).join())) === "หยุดเสียง,เบาลง" && await page.evaluate((c) => getComputedStyle(document.querySelector(c)).animationName, card) === "pwrblink", "somebody holds the power button: the card blinks, with stop and softer");
     if (process.env.SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.SHOT + "-pwr-card.png" }); }
     const inCard = await page.evaluate((c) => { const r = document.querySelector(c).getBoundingClientRect(); return [...document.querySelectorAll(c + " .pwrx button")].every((b) => { const x = b.getBoundingClientRect(); return x.width > 30 && x.left >= r.left && x.right <= r.right + 1 && x.top >= r.top && x.bottom <= r.bottom + 1 && b.contains(document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)); }); }, card); ok(inCard, "both buttons are inside the card and can be pressed");
     await page.click(card + ' .pwrx button:has-text("หยุดเสียง")'); await page.waitForSelector(card + ' .pwrx button:has-text("รับทราบ")'); ok(/เสียงหยุดไปแล้ว/.test(await page.textContent("#wfMsg")) && await page.isVisible("#wfDock"), "nothing sounds any more: says so, and the press does not count as a click on the card");
@@ -1403,7 +1396,7 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   ok(await says("ยังไม่ได้เลือกเครื่อง", 5000), "nothing chosen: the box says what to check");
   for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("NO_DEVICE_SELECTED")) errors.splice(i, 1);
   await page.evaluate(() => { window.__direct["10.0.0.9:5555"] = "TESTSERIAL001"; window.__devs([]); const k = "k3s-tool:registry", r = JSON.parse(localStorage[k]); delete r.FAKECABLE1; delete r.FAKECABLE2; delete r.FAKECABLE3; localStorage[k] = JSON.stringify(r); document.getElementById("help").hidden = true; }); }
-ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb:has-text("🔌")')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
+ok(!!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfnew')) && !!(await page.$('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfb.cable')), "still on the cable: stays on the Wi-Fi page, marked NEW and with the cable sign");
 const zapNow = () => page.evaluate(() => { const c = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"]'); return [!!c && c.classList.contains("zap"), document.querySelectorAll('#wfNet path.zl.bolt[data-s="TESTSERIAL001"]').length].join(); });
 ok((await zapNow()) === "true,1", "on the cable: a yellow line runs to it (" + (await zapNow()) + ")");
 // the pretend cable device was taken away just above: on a busy computer the page needs a moment to drop its tile
@@ -1562,7 +1555,7 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   stub("rm", `case "$(cat "${join(ROOT, "il-")}$SERIAL" 2>/dev/null)" in home|box|menu|apps) for a; do case "$a" in */success/*|*/fail/*) echo "rm: $a: Operation not permitted" >&2; no=1;; esac; done;; esac; [ -n "$no" ] && exit 1; [ -f "${join(ROOT, "rm-slow")}" ] && sleep 4; exec /bin/rm "$@"`);
   // iLauncher is the manager of this device, and it is outside right now (AREA01, 24 Dec): nothing was ever refused on this computer
   writeFileSync(il, "out"); writeFileSync(join(ROOT, "il-do"), ""); let fresh = false;
-  const tile = () => page.evaluate(() => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return e ? e.textContent : ""; }), tileIs = (t) => page.waitForFunction((t) => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return (e ? e.textContent : "") === t; }, t, { timeout: 6000 }).then(() => true, () => false);
+  const tile = () => page.evaluate(() => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return e ? e.className.replace("wfneed ", "") : ""; }), tileIs = (t) => page.waitForFunction((t) => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return (e ? e.className.replace("wfneed ", "") : "") === t; }, t, { timeout: 6000 }).then(() => true, () => false);
   // as its own part of the page test: the device first goes from the cable to wireless, as the section above does it
   if (!(await page.evaluate(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed))) {
     fresh = true; await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true, quick: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
@@ -1571,14 +1564,16 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
     await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }); await page.waitForTimeout(3000);
   }
   await page.evaluate(() => { window.__wdevs.TESTSERIAL001.info.il = ["com.android.app.ilauncher"]; localStorage.removeItem("k3s-tool:ilPw"); [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องที่ใช้งาน")).click(); });
-  if (fresh) ok(await tileIs("✓ออกอยู่"), "outside: its frame in the list says so by itself, as soon as the device was read");
+  if (fresh) ok(await tileIs("out"), "outside: its frame in the list says so by itself, as soon as the device was read");
   await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); await page.waitForSelector("#wfDetail .wfsel.wide");
-  ok(await mark("ออก iLauncher อยู่") && await tileIs("✓ออกอยู่") && await way() === "" && (await page.textContent("#wfIl")).includes("ก่อนลบ 0 · ออกอยู่ 1"), "outside: green mark in the card and the list, plain deleting is chosen, counted at the top");
+  ok(await mark("ออก iLauncher อยู่") && await tileIs("out") && await way() === "" && (await page.textContent("#wfIl")).includes("ก่อนลบ 0 · ออกอยู่ 1"), "outside: green mark in the card and the list, plain deleting is chosen, counted at the top");
   await btn("↩ กลับเข้า"); await ask(); await idle();
   ok(await mark("ต้องออก iLauncher ก่อนลบ") && await way() === "out", "inside: the frame in the head of the card says that it has to leave first, and that way is chosen");
-  ok(await tileIs("🚪ต้องออก") && (await page.textContent("#wfIl")).includes("ก่อนลบ 1"), "the same on its frame in the list, and in the count");
+  ok(await tileIs("in") && (await page.textContent("#wfIl")).includes("ก่อนลบ 1"), "the same on its frame in the list, and in the count");
+  await page.click("#wfDetail .wfx2");      // the big card lies over the page: closed for a look at the count
   await page.click("#wfIl"); const found = await page.evaluate(() => [document.querySelectorAll("#wfList .hit").length, document.getElementById("wfFindN").textContent].join());
   await page.click("#wfIl"); ok(found === "1,ต้องออกก่อนลบ 1 เครื่อง" && await page.inputValue("#wfFind") === "" && !(await page.$("#wfList .hit")), "the count shows which ones, pressed again it lets go (" + found + ")");
+  await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); await page.waitForSelector("#wfDetail .wfsel.wide");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-list.png" });
   if (process.env.SHOT) {      // the card on its own, sharp
     const cdp = await page.context().newCDPSession(page);
@@ -1613,8 +1608,12 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   // today's code from the wireless page itself: asked for in a box, kept for the day, never in the log; the card shows that it is there
   await page.evaluate(() => { localStorage.removeItem("k3s-tool:ilPw"); window.__il(); }); ok((await page.textContent("#wfCodeB")).includes("ใส่รหัส"), "no code for today: the button on the wireless page says so");
   const codeIs = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("k3s-tool:ilPw") || "{}")).join());
+  await page.click("#wfDetail .wfx2");
   await page.click("#wfCodeB"); await page.waitForSelector("#dlg:not([hidden])"); await page.fill("#dlgInput", "a b"); await page.click("#dlgOk"); await page.waitForTimeout(300); ok(await codeIs() === "", "a code that cannot be one is not kept");
   await page.click("#wfCodeB"); await page.waitForSelector("#dlg:not([hidden])"); await page.fill("#dlgInput", "778899"); await page.click("#dlgOk"); await page.waitForTimeout(400);
+  const spot = () => page.evaluate(() => [document.getElementById("wfCodeV").textContent, document.getElementById("wfCodeShow").textContent].join()), sp = [await spot()]; await page.click("#wfCodeShow"); sp.push(await spot()); await page.click("#wfCodeShow"); sp.push(await spot());
+  ok(sp.join(" > ") === "●●●●●●,แสดง > 778899,ซ่อน > ●●●●●●,แสดง", "the code has its place above the cards: hidden at first, one press shows it, the next hides it");
+  await page.click('#wfList .wfdev[data-serial="TESTSERIAL001"]'); await page.waitForSelector("#wfDetail .wfcode");
   ok(await codeIs() === "778899" && (await page.textContent("#wfCodeB")).includes("✓") && (await page.textContent("#wfDetail .wfcode")).includes("●●●●●●") && !(await page.textContent("#wfDetail .wfcode")).includes("778899") && !(await logT()).includes("778899"), "typed on the wireless page: kept, hidden on the card, not in the log");
   await page.click("#wfDetail .wfcode button"); ok((await page.textContent("#wfDetail .wfcode b")) === "778899", "shown when asked for"); await page.click("#wfDetail .wfcode button");
   // settings page: a line per day
@@ -1662,7 +1661,7 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   const lg = (await logT()).split("ลบรูป success ...")[0];
   ok(/RIAL02: ลบ 4 ไฟล์/.test(lg) && /IAL001: ลบ 5 ไฟล์/.test(lg) && /IAL001: กลับเข้า iLauncher แล้ว/.test(lg) && !/RIAL02: [^:]*iLauncher/.test(lg), "the log says the same: each one's own files, and only the first one left and went back");
   ok(await rowIs("🚪 ต้องออก iLauncher ก่อนลบ 1 เครื่อง · ลบได้เลย 1 เครื่อง"), "the bar now says how many of each: " + await row());
-  ok(await page.evaluate(() => { const n = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'), a = n.getBoundingClientRect(), b = n.querySelector("i").getBoundingClientRect(), c = n.closest(".wfdev").getBoundingClientRect(); return b.width > 20 && b.right <= a.right && b.bottom <= a.bottom + 2 && a.right < c.right && a.bottom < c.bottom; }), "the words of the mark are not cut off on the frame");
+  ok(await page.evaluate(() => { const n = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'), a = n.getBoundingClientRect(), t = n.closest(".wfdev"), c = t.getBoundingClientRect(), o = document.querySelector('#wfList .wfdev[data-serial="AREASERIAL02"]'); return a.width >= 17 && a.left > c.left && a.right < c.right && a.top > c.top && a.bottom < c.bottom && n.title.includes("ต้องออก iLauncher") && getComputedStyle(t).borderTopColor === getComputedStyle(o).borderTopColor; }), "the padlock is whole inside its card, and the card has the same frame as one without it");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-many.png" });
   // the plain way for all: the other one is deleted, the first one refuses, and the box says exactly that
   fill2(); await page.selectOption("#wfOutWay", "plain"); const p2 = await asked("wifiDelSuccess"); await idle();

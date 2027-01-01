@@ -2,6 +2,7 @@
 //   the card on the wireless page blinks red, with "stop" and "softer" while it sounds, then "seen"
 //   every press goes to the device history (POST /api/mon/pwr), also those from before the connection, e.g. just before it was switched off
 // One open "tail" per device where the alarm is on: the device speaks when something happens, it is never asked again and again.
+import { icon, note as cardNote } from "./wfcards.js";
 import { followCmd, readState, readLine, hush, soften, when } from "./pwralarm.js";
 const SHOW_MS = 5 * 60000, LOUD_MS = 30000, AGAIN = 30000;
 let X = null; const runs = new Map(), alerts = new Map();      // serial -> { d, h, on } · serial -> { at, on }
@@ -39,7 +40,7 @@ export async function follow(d) {
 }
 function ring(serial) {
   const a = { at: Date.now(), on: true }; alerts.set(serial, a);
-  X.say(`🚨 ${X.name(serial)}: มีคนกดปุ่มพาวเวอร์ค้างอยู่`, true); X.draw();
+  X.say(`🚨 ${X.name(serial)}: มีคนกดปุ่มพาวเวอร์ค้างอยู่`, true); cardNote(serial, "pwr", "warn", "มีคนกดปุ่มปิดเครื่องค้าง"); X.draw();
   setTimeout(() => { if (alerts.get(serial) === a && a.on) quiet(serial); }, LOUD_MS);
   setTimeout(() => { if (alerts.get(serial) === a) seen(serial); }, SHOW_MS);
 }
@@ -52,16 +53,19 @@ const told = async (serial, job, ok) => {
   try { if (!d || d.closed) throw new Error("เครื่องหลุดไปแล้ว"); const did = await job(d); X.say(did ? `${n}: ${ok}` : `${n}: เสียงหยุดไปแล้ว`); if (!did) quiet(serial); }
   catch (e) { X.say(`${n}: สั่งไม่ได้ · ${/UNPLUGGED/.test(e.message) ? "เครื่องหลุดไปแล้ว" : e.message}`, true); }
 };
+/** what can be done about it now: stop / softer while it sounds, then "seen" */
+export function buttons(serial) {
+  const a = alerts.get(serial); if (!a) return [];
+  const btn = (text, title, fn) => X.el("button", { text, title, onclick: (e) => { e.stopPropagation(); fn(); } });
+  return a.on ? [btn("หยุดเสียง", "หยุดเสียงที่เครื่องเดี๋ยวนี้", () => told(serial, hush, "หยุดเสียงแล้ว")), btn("เบาลง", "เบาลงทีละขั้น เฉพาะครั้งนี้", () => told(serial, soften, "เบาเสียงลงแล้ว"))]
+    : [btn("รับทราบ", "เลิกกะพริบ (ยังอยู่ในประวัติเครื่อง)", () => seen(serial))];
+}
 /** the red edge and the buttons on one card. Called at every drawing */
 export function mark(card, serial) {
   const a = alerts.get(serial), key = a ? a.at + (a.on ? "on" : "") : "", box = card.querySelector(".pwrx");
-  card.classList.toggle("pwr", !!a);
+  card.classList.toggle("pwr", !!a); card.classList.toggle("loud", !!a && a.on);
   if (box && box.dataset.k === key) return;
   if (box) box.remove();
   if (!a) return;
-  const el = X.el, btn = (text, title, fn) => el("button", { text, title, onclick: (e) => { e.stopPropagation(); fn(e.currentTarget); } });
-  card.append(el("div", { class: "pwrx", "data-k": key, title: "มีคนกดปุ่มพาวเวอร์ค้าง " + when(a.at) },
-    el("b", { text: "🚨 " + when(a.at).split(" ")[1] }),
-    ...(a.on ? [btn("🔇 หยุดเสียง", "หยุดเสียงที่เครื่องเดี๋ยวนี้", () => told(serial, hush, "หยุดเสียงแล้ว")), btn("🔉 เบาลง", "เบาลงทีละขั้น เฉพาะครั้งนี้", () => told(serial, soften, "เบาเสียงลงแล้ว"))]
-      : [btn("✓ รับทราบ", "เลิกกะพริบ (ยังอยู่ในประวัติเครื่อง)", () => seen(serial))])));
+  card.append(X.el("div", { class: "pwrx", "data-k": key, title: "มีคนกดปุ่มพาวเวอร์ค้าง " + when(a.at) }, X.el("b", {}, icon("bell", 16, "bell"), X.el("span", { text: "มีคนกดปิดเครื่อง" }), X.el("time", { text: when(a.at).split(" ")[1] })), X.el("div", {}, ...buttons(serial))));
 }

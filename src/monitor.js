@@ -171,12 +171,19 @@ function line(e, d, first) {
     case "low": return ["warn", "🪫 แบตต่ำ " + v.b + "% และไม่ได้ชาร์จ"];
     case "hot": return ["warn", "🌡 เครื่องร้อน " + v.h + "°C"];
     case "pwr": return ["warn", "🚨 มีคนกดปุ่มพาวเวอร์ค้าง"];
+    case "del": return ["", "🗑 ลบไฟล์ " + (v.n || 0).toLocaleString() + " ไฟล์", v.by ? "โดย " + v.by : ""];
+    case "ilout": return ["ok", "🔓 ออก iLauncher แล้ว", v.by ? "โดย " + v.by : ""];
+    case "ilin": return ["", "🔒 กลับเข้า iLauncher แล้ว", v.by ? "โดย " + v.by : ""];
+    case "lock": return ["", "🔒 ล็อกออกงาน", v.by ? "โดย " + v.by : ""];
+    case "unlock": return ["", "🔓 ปลดล็อกออกงาน", v.by ? "โดย " + v.by : ""];
     case "full": return ["warn", "💾 พื้นที่ว่างเหลือ " + v.f + "%"];
     case "app": return ["warn", "🆕 พบแอปนอกรายการอนุญาต", (v.p || []).map(appLabel).join(", ")];
     case "gap": return ["mut", "ตัวกลางเงียบ " + dur(v.ms) + " ก่อนหน้านี้ (ช่วงนั้นไม่มีข้อมูล)"];
     default: return ["", e.k];
   }
 }
+/** one event in words, for the card on the wireless page */
+export const evLine = (e, s) => { const d = data && data.devs.find((x) => x.s === s); return line(e, d || { up: 1 }, false); };
 function drawDev() {
   const el = X.el, box = $("monDev"), d = data && data.devs.find((x) => x.s === ui.serial);
   if (!d) return fill(box, el("h3", { text: "🕒 ประวัติรายเครื่อง" }), el("div", { class: "tnote", text: "กดเครื่องในตารางด้านบน เพื่อดูว่าไปไหนมา ชาร์จเมื่อไหร่ หลุดตอนไหน" }));

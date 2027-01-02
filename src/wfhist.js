@@ -1,10 +1,11 @@
 // The history inside the big card: what the main computer noted about this device, and what was done to it from a page.
 import { icon, ICON, localEvents } from "./wfcards.js";
+import { offWhy } from "./offwhy.js";
 const TABS = [["all", "ทั้งหมด"], ["pwr", "ปิดเครื่อง"], ["net", "หลุด / กลับมา"], ["batt", "แบต"], ["ap", "ย้ายที่"], ["do", "สั่งงาน"]];
-const IN = { pwr: ["pwr", "shut", "boot"], net: ["down", "shut", "up", "new", "gap"], batt: ["chg", "unchg", "low", "hot"], ap: ["ap"], do: ["del", "ilin", "ilout", "lock", "unlock"] };
+const IN = { pwr: ["pwr", "shut", "boot", "why"], net: ["down", "shut", "up", "new", "gap"], batt: ["chg", "unchg", "low", "hot"], ap: ["ap"], do: ["del", "ilin", "ilout", "lock", "unlock"] };
 const DONE = IN.do, AFTER = 3 * 60000, AGAIN = 60000;
 let X = null, S = { s: "", tab: "all", evs: [], at: 0, more: false, err: "", busy: false, seq: 0 }, box = null;
-/** o: el, get(path) or null (no login system), line(event, serial) -> [class, text, small], main(serial) */
+/** o: el, get(path) or null (no login system), line(event, serial) -> [class, text, small], main(serial), knows(serial) -> is its time since boot known */
 export const init = (o) => { X = o; };
 /** the same element every time for one device, so its place in the list stays while the card around it is drawn again */
 export function logBox(serial) {
@@ -28,16 +29,16 @@ export function merge(far, near, main) {
   const has = (e) => far.some((f) => f.k === e.k && Math.abs(f.at - e.at) < AFTER);
   return [...far, ...near.filter((e) => !has(e) && (!main || DONE.includes(e.k)))].sort((a, b) => b.at - a.at);
 }
-/** a drop shortly after somebody held the power button: the seconds between, else 0 */
-export function pressed(l, i) { if (l[i].k !== "down") return 0; const p = l.slice(i + 1).find((e) => e.k === "pwr" && l[i].at - e.at < AFTER); return p ? Math.max(1, Math.round((l[i].at - p.at) / 1000)) : 0; }
 function draw() {
   const el = X.el, l = merge(S.evs, localEvents(S.s), X.main(S.s)), kids = []; let day = "";
+  const knows = X.knows(S.s);
   l.forEach((e, i) => {
-    if (S.tab !== "all" && !IN[S.tab].includes(e.k) && !(S.tab === "pwr" && pressed(l, i))) return;
+    const off = offWhy(l, i, knows);
+    if (S.tab !== "all" && !IN[S.tab].includes(e.k) && !(S.tab === "pwr" && off && off.k === "off")) return;
     let r = e.t ? [e.c, e.t, e.x] : X.line(e, S.s); if (!r) return;
-    const sec = pressed(l, i); if (sec) r = ["bad", `เครื่องดับ หลังมีคนกดปุ่มปิดเครื่อง ${sec} วินาที`, [bare(r[1]), r[2]].filter(Boolean).join(" · ")];
+    if (off) r = [off.k === "off" ? "bad" : "warn", off.t, [off.sec ? `กดปุ่มก่อนดับ ${off.sec} วินาที` : "", bare(r[1]), r[2]].filter(Boolean).join(" · ")];
     const d = new Date(e.at).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }); if (d !== day) kids.push(el("div", { class: "day", text: (day = d) }));
-    kids.push(el("div", { class: "ev " + (r[0] || "") }, el("time", { text: hms(e.at) }), icon(sec ? "power" : ICON[e.k] || "dot"), el("div", {}, bare(r[1]), r[2] ? el("small", { text: r[2] }) : null)));
+    kids.push(el("div", { class: "ev " + (r[0] || "") }, el("time", { text: hms(e.at) }), icon(off && off.k === "off" ? "power" : ICON[e.k] || "dot"), el("div", {}, bare(r[1]), r[2] ? el("small", { text: r[2] }) : null)));
   });
   const was = box.querySelector(".lg"), top = was ? was.scrollTop : 0;
   const lg = el("div", { class: "lg", tabindex: "0" }, ...(kids.length ? kids : [el("div", { class: "day", text: S.busy ? "กำลังโหลดประวัติ ..." : S.err ? "โหลดประวัติไม่ได้: " + S.err : "ยังไม่มีรายการ" })]),

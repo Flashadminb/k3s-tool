@@ -2,6 +2,8 @@
 // the device over the cable or Wi-Fi and needs no computer afterwards. It reads the buttons only (/dev/input, what Android lets the shell read).
 //   held down for the chosen time: a siren and English speech at full volume, a text on top of the screen, vibration
 //   it goes on after the button is let go, for 3 rounds (about 13 seconds) or until the volume-down button, though never less than 3 seconds
+// After every hold of the button it also looks for 45 seconds whether Android begins to switch off (the menu opens by holding the button): it writes
+// down "S0" = power off, "S1" = restart, chosen in the menu. That is the exact time, and a connected page hears it before the link dies.
 // It cannot stop the device from going off: holding the button long enough is the hardware's own doing. A restart ends the watchman,
 // and so does the restart of Android's own ADB service, which happens when the device is added to the wireless page (seen on Android 12, emulated).
 // The time of every alarm is written on the device and is still there after a restart, also when the watchman is stopped; the page follows that
@@ -41,20 +43,22 @@ nap() { sleep $1 2>/dev/null || sleep $2; }
 held() { x=; read x < $F.down; [ "$x" = $1 ]; } 2>/dev/null
 hold() { nap ${early} ${rest ? 0 : 1}; held $1 || return; r=$F.ring.$1; : > $r; ${say(ROUNDS, "$r")} &${rest ? ` nap ${rest} ${Math.max(1, Math.round(secs))}` : ""}
 if held $1 && [ -f $r ]; then echo "go ${vol}" > $r; echo "$(date +%s) P" >> $F.log; input keyevent 224 </dev/null >/dev/null 2>&1 & ${BUZZ} & sync; wait; echo "$(date +%s) Q" >> $F.log; else rm -f $r; wait; fi; rm -f $r; }
+gone() { nap 0.4 1; held $1 || return; echo $1 > $F.off; i=0; while [ $i -lt 45 ]; do x=; read x < $F.off; [ "$x" = $1 ] || return; k=; case "$(getprop sys.shutdown.requested)" in 0*) k=S0;; 1*) k=S1;; esac
+[ -n "$k" ] && { echo "$(date +%s) $k" >> $F.log; rm -f $F.off; sync; return; }; sleep 1; i=$((i+1)); done; rm -f $F.off; } 2>/dev/null
 quiet() { for r in $F.ring.*; do [ -s "$r" ] || rm -f "$r"; done; }
 pressed() { for i in ${devs.filter((d) => d.power).map((d) => d.dev).join(" ")}; do getevent -lp $i 2>/dev/null | grep -q 'KEY_POWER[*]' && return 0; done; return 1; }
 loud() { for r in $F.ring.*; do [ -s "$r" ] && return 0; done; return 1; }
 { p=; ${devs.map((d) => `cat ${d.dev} & p="$p $!"; `).join("")}echo "${token} ${secs} ${vol} $p" > $F.on; wait; } | { n=0; while :; do
 set -- $(dd bs=${wide ? 24 : 16} count=1 2>/dev/null | od -An -v -tu2); [ $# -ge ${v} ] || break
 case "$${t < 10 ? t : `{${t}}`} \${${c}} \${${v}}" in
-"1 116 1") loud || { n=$((n+1)); echo $n > $F.down; hold $n </dev/null & };;
+"1 116 1") loud || { n=$((n+1)); echo $n > $F.down; hold $n </dev/null & gone $n </dev/null & };;
 "1 114 1") rm -f $F.ring.*;;
 "1 116 0"|"1 116 2") [ ! -f $F.down ] || pressed || { rm -f $F.down; quiet; };;
 esac; done; }`; };
 
 // .on: token, seconds, how loud, the numbers of the readers. Without them the watchman ends by itself. Only a process that really reads the buttons is ended: after a restart the number may belong to something else
 const MINE = `grep -q dev/input /proc/$p/cmdline 2>/dev/null`;
-const END = `if read t s o l < ${FILE}.on; then for p in $l; do ${MINE} && kill $p; done; fi 2>/dev/null; rm -f ${FILE}.on ${FILE}.down ${FILE}.ring.* ${FILE}.say`;
+const END = `if read t s o l < ${FILE}.on; then for p in $l; do ${MINE} && kill $p; done; fi 2>/dev/null; rm -f ${FILE}.on ${FILE}.off ${FILE}.down ${FILE}.ring.* ${FILE}.say`;
 /** starts it (instead of an older one) and answers WATCH only when it really runs */
 export const startCmd = (token, secs, devs, wide, vol = 100) => `${END}; [ -f ${FILE}.log ] && tail -n 60 ${FILE}.log > ${FILE}.say && cat ${FILE}.say > ${FILE}.log; S=$(command -v setsid || command -v nohup); $S sh -c ${q(watcher(token, secs, devs, wide, vol))} </dev/null >/dev/null 2>&1 & i=0; while [ $i -lt 12 ]; do read t s o l < ${FILE}.on 2>/dev/null && [ "$t" = ${token} ] && break; sleep 0.2 2>/dev/null || sleep 1; i=$((i+1)); done; sleep 0.3 2>/dev/null || sleep 1; ${stateCmd()}`;
 export const stopCmd = `${END}; rm -f ${FILE}.jar ${FILE}.snd; [ -f ${FILE}.on ] && echo LEFT || echo GONE`;
@@ -68,8 +72,8 @@ const RINGS = `for r in ${FILE}.ring.*; do [ -s "$r" ] || continue`;
 export const hushCmd = `${RINGS}; echo stop > $r; echo DONE; done`;
 /** one step softer, only for the alarm that sounds now */
 export const softCmd = `${RINGS}; read g v < $r; [ "\${v:-100}" -gt 40 ] && v=40 || v=15; echo "go $v" > $r; echo DONE; done`;
-/** a line of the list -> { at, on } or null */
-export function readLine(l) { const m = String(l).match(/^(\d{9,11}) ([PQ])\s*$/); return m ? { at: +m[1] * 1000, on: m[2] === "P" } : null; }
+/** a line of the list -> { at, on } or null · off = "user" / "re": switched off / restarted from the menu */
+export function readLine(l) { const m = String(l).match(/^(\d{9,11}) ([PQ]|S[01])\s*$/); return m ? { at: +m[1] * 1000, on: m[2] === "P", ...(m[2] === "S0" ? { off: "user" } : m[2] === "S1" ? { off: "re" } : {}) } : null; }
 
 /** { k: "on" | "off" | "dead", secs, n: alarms so far, at: the last one (ms) or 0, vol } · null = no answer */
 export function readState(out) { const m = String(out || "").match(/PWR (ON|OFF|DEAD) ([\d.]+) (\d+) (\d+) (\d+)/); return m ? { k: m[1].toLowerCase(), secs: +m[2], n: +m[3], at: +m[4] * 1000, vol: +m[5] } : null; }

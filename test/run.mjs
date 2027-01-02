@@ -1348,6 +1348,7 @@ await page.evaluate(() => [...document.querySelectorAll('.satw[data-serial="TEST
 await page.waitForFunction(() => !!document.querySelector("#wfAdd .wfac.ok"), null, { timeout: 25000 });
 ok(await page.evaluate(() => window.__forced) && /มีคอม 10\.0\.0\.77 จับอยู่/.test(await page.textContent("#log")), "adding a device another computer holds: says who, restarts the port, goes on by itself");
 ok(/ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ/.test(await page.textContent("#log")), "adding: Wi-Fi is told not to sleep, and the log says what it was");
+{ const why = await page.$eval("#wfAdd .wfac.ok .wfab", (x) => [x.className, x.textContent].join("|")).catch(() => ""); ok(/^wfab bad\|ดับครั้งล่าสุด.*น่าจะถอดแบตหรือไฟขาด.*เปิดกลับมา \d/.test(why), "the card of a device being added says why it was off the last time, and since when it is on: " + why); }
 ok(!(await page.textContent("#wfAdd")).includes("null"), "no stray \"null\" text while adding");
 ok((await page.evaluate(() => window.__wport)) >= 1 && (await page.evaluate(() => window.__hub.given)) >= 1, "add: opens the port, tries it for real, then says the cable may be pulled; the bridge got the key");
 await page.waitForSelector('#wfList .wfdev[data-serial="TESTSERIAL001"]', { timeout: 15000 });
@@ -1380,16 +1381,19 @@ ok((await page.evaluate(() => window.__wport)) > n1, "picking a device that is o
   ok(await page.waitForFunction(() => !!document.querySelector('#wfAdd .wfac.ok[data-serial="FAKECABLE1"]'), null, { timeout: 25000 }).then(() => true, () => false) && !(await card()).includes("รอกด Allow"), "allowed: works by cable and wireless, the waiting line is gone");
   ok((await page.evaluate(() => window.__opens)) === 1, "choosing it meanwhile does not open the same cable twice (" + await page.evaluate(() => window.__opens) + ")");
   // three more at the same moment: one works, one has no Wi-Fi address that answers, one waits for Allow that is called off. No card takes over another's words
+  writeFileSync(join(ROOT, "boot-FAKECABLE2"), "shutdown,userrequested\n"); writeFileSync(join(ROOT, "boot-FAKECABLE3"), "reboot,userrequested\n");
   await page.evaluate(() => { window.__authDelay = 0; window.__ips = { FAKECABLE2: "10.0.0.42", FAKECABLE3: "10.0.0.43" }; window.__direct["10.0.0.42:5555"] = "FAKECABLE2"; window.__known = ["FAKECABLE1", "FAKECABLE2", "FAKECABLE3"]; navigator.usb.dispatchEvent(new Event("connect")); });
   const kinds = (o, ms) => page.waitForFunction((o) => Object.entries(o).every(([s, k]) => { const c = document.querySelector(`#wfAdd .wfac[data-serial="${s}"]`); return k ? c && c.classList.contains(k) : !c; }), o, { timeout: ms }).then(() => true, () => false);
   ok(await kinds({ FAKECABLE2: "ok", FAKECABLE3: "now" }, 15000), "several at once: one is done while the other still says do not pull");
   ok(await kinds({ FAKECABLE2: "ok", FAKECABLE3: "bad" }, 30000) && /ไปไม่ถึงเครื่อง \(10\.0\.0\.43\)/.test(await page.textContent('#wfAdd .wfac[data-serial="FAKECABLE3"]')) && !/ไปไม่ถึง/.test(await page.textContent('#wfAdd .wfac[data-serial="FAKECABLE2"]')) && (await page.textContent("#wfAdd .wfasum")).includes("ต้องแก้ " + (await page.$$("#wfAdd .wfac.bad")).length), "several at once: the one that fails says why on its own card, and is counted");
+  { const why = (s) => page.$eval(`#wfAdd .wfac[data-serial="${s}"] .wfab`, (x) => x.className + "|" + x.querySelector("b").textContent).catch(() => ""), a = [await why("FAKECABLE1"), await why("FAKECABLE2"), await why("FAKECABLE3")].join(" / "); ok(a === "wfab bad|ไม่มีบันทึกการปิด · น่าจะถอดแบตหรือไฟขาด / wfab warn|มีคนกดปิดเครื่อง / wfab re|มีคนกดรีสตาร์ต", "several at once: each card has its own reason in its own colour, the one that failed too: " + a); }
   if (process.env.SHOT) { await page.locator("#wfAdd").screenshot({ path: process.env.SHOT + "/add.png" }); }
   await page.evaluate(() => { window.__authDelay = 9000; window.__known.push("FAKECABLE4"); navigator.usb.dispatchEvent(new Event("connect")); });
   await page.waitForSelector('#wfAdd .wfac[data-serial="FAKECABLE4"] button', { timeout: 8000 }); await page.click('#wfAdd .wfac[data-serial="FAKECABLE4"] button');
   ok(await kinds({ FAKECABLE4: "", FAKECABLE2: "ok", FAKECABLE3: "bad" }, 5000), "waiting for Allow is called off for that device only");
   await page.evaluate(() => { window.__known = ["FAKECABLE1", "FAKECABLE3"]; const e = new Event("disconnect"); e.device = { serialNumber: "FAKECABLE2" }; navigator.usb.dispatchEvent(e); });
-  ok(await kinds({ FAKECABLE2: "", FAKECABLE1: "ok", FAKECABLE3: "bad" }, 6000) && /ถอดสายแล้ว \d+ เครื่อง: .*CABLE2/.test(await card()), "cable pulled after it was done: its card goes, the name moves to the list below");
+  ok(await kinds({ FAKECABLE2: "", FAKECABLE1: "ok", FAKECABLE3: "bad" }, 6000) && /ถอดสายแล้ว \d+ เครื่อง: .*CABLE2/.test(await card()), "cable pulled after it was done: its card goes, the name moves to the list below"); ok((await card()).includes("CABLE2 (กดปิด)"), "with the reason in a few words");
+  if (process.env.SHOT) { await page.locator("#wfAdd").screenshot({ path: process.env.SHOT + "/add2.png" }); }
   await page.evaluate(() => { const e = new Event("disconnect"); e.device = { serialNumber: "FAKECABLE3" }; navigator.usb.dispatchEvent(e); window.__ips = {}; delete window.__direct["10.0.0.42:5555"]; });
   // nothing chosen in the browser's window: said here too
   await page.evaluate(() => { window.__authDelay = 0; window.__known = []; window.__pick = "none"; [...document.querySelectorAll("#wfAdd button")].find((b) => b.textContent === "เลือกเครื่อง").click(); });

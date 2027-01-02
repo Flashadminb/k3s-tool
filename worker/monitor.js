@@ -29,6 +29,7 @@ export const DEV_EVENTS = 150;      // events kept per device per day (a device 
 const SNAP_DAYS = 30, MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
 const JOBS = ["install", "del", "lock", "unlock", "work"], JOB_MS = 30 * MIN;   // a page closed half way never says "done"
 const OTHER_MS = 150e3;             // a second bridge is refused while the first one reported this recently
+const WHYS = ["user", "re", "low", "hot", "off", "pc", "mdm", "key", "hang", "upd", "cut"];   // the answers of src/bootwhy.js
 const ACTS = ["del", "ilout", "ilin", "lock", "unlock"];   // things done from a page that go into the history of the device
 const SERIAL = /^[\w.:-]{1,64}$/, PKG = /^[A-Za-z][\w.]{1,150}$/, IPF = /^\d{1,3}(\.\d{1,3}){3}:\d{4,5}$/;
 
@@ -302,10 +303,17 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
   }
   if (p === "/api/mon/pwr" && m === "POST") {
     // long presses on the power button, as the device noted them (src/pwrlive.js). Every computer that is connected may send the same one: kept once
-    const s = String(body.serial || ""), l = (Array.isArray(body.at) ? body.at : []).slice(0, 60).map(Number).filter((t) => Number.isInteger(t) && t > now - 30 * DAY && t < now + 5 * MIN);
+    // off = switched off ("user") or restarted ("re") in its menu, also as the device noted it. why = what Android said about it when it was back on
+    const fine = (t) => Number.isInteger(t) && t > now - 30 * DAY && t < now + 5 * MIN, ins = "INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) ";
+    const s = String(body.serial || ""), l = (Array.isArray(body.at) ? body.at : []).slice(0, 60).map(Number).filter(fine);
+    const off = (Array.isArray(body.off) ? body.off : []).slice(0, 60).filter((x) => Array.isArray(x) && fine(x[0]) && ["user", "re"].includes(x[1])), w = body.why && fine(body.why.at) && WHYS.includes(body.why.r) ? body.why : null;
     if (!SERIAL.test(s)) return bad("ข้อมูลไม่ถูกต้อง");
-    if (l.length) await env.DB.batch([env.DB.prepare("DELETE FROM mon_ev WHERE serial=? AND kind='pwr' AND at<?").bind(s, now - 30 * DAY),
-      env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT ?, value, 'pwr', '{}' FROM json_each(?)").bind(s, JSON.stringify(l))]);
+    const q = [];
+    if (l.length) q.push(env.DB.prepare(ins + "SELECT ?, value, 'pwr', '{}' FROM json_each(?)").bind(s, JSON.stringify(l)));
+    if (off.length) q.push(env.DB.prepare(ins + "SELECT ?, value->>0, 'shut', json_object('r', value->>1) FROM json_each(?)").bind(s, JSON.stringify(off)));
+    // the time of a start is worked out by each computer, a little different every time: one start is kept once
+    if (w) q.push(env.DB.prepare(ins + "SELECT ?1, ?2, 'why', ?3 WHERE NOT EXISTS(SELECT 1 FROM mon_ev WHERE serial=?1 AND kind='why' AND at BETWEEN ?2-180000 AND ?2+180000)").bind(s, w.at, JSON.stringify({ r: w.r })));
+    if (q.length) await env.DB.batch([env.DB.prepare("DELETE FROM mon_ev WHERE serial=? AND kind IN ('pwr','shut','why') AND at<?").bind(s, now - 30 * DAY), ...q]);
     return json({ ok: true, n: l.length });
   }
   if (p === "/api/mon/act" && m === "POST") {

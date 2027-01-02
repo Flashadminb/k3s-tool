@@ -21,3 +21,7 @@ export function readBoot(out) {
   return { k, raw: [last, sys, rom].map((x) => x || "-").join(" | "), hist };
 }
 export const bootText = (r) => (r ? BOOT[r.k] : "");
+// for a list of many devices: a colour (red = it lost its power or was forced, yellow = switched off or empty, blue = a restart, grey = not known) and a few words
+const SHORT = { user: ["warn", "กดปิด"], low: ["warn", "แบตหมด"], off: ["warn", "ถูกสั่งปิด"], re: ["re", "กดรีสตาร์ต"], pc: ["re", "รีสตาร์ตจากคอม"], mdm: ["re", "บริษัทสั่งรีสตาร์ต"], upd: ["re", "อัปเดต/รีเซ็ต"],
+  key: ["bad", "กดปุ่มค้าง"], cut: ["bad", "น่าจะถอดแบต/ไฟขาด"], hang: ["bad", "ระบบค้าง"], hot: ["bad", "ร้อนเกิน"] };
+export const bootTone = (r) => (r && SHORT[r.k] ? SHORT[r.k][0] : "mut"), bootShort = (r) => (r && SHORT[r.k] ? SHORT[r.k][1] : "");

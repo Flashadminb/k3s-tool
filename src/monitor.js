@@ -1,6 +1,7 @@
 // Device history + lost-device alerts (docs/ideas/device-history.md): the red/yellow bar on the Wi-Fi and Tracker pages
 // and the Tracker tab "🕒 ประวัติเครื่อง". The data comes from the always-on bridge through worker/monitor.js.
 import { diagnose, CAUSES } from "./diag.js";
+import { MENU, offWhy, whyLine } from "./offwhy.js";
 let X = null;            // helpers handed over by app.js
 let data = null, loading = false, err = "", loadedAt = 0, histAt = 0;
 const ui = { filt: "all", q: "", serial: "", evs: [], more: false, model: "", review: null, seq: 0 };
@@ -171,6 +172,8 @@ function line(e, d, first) {
     case "low": return ["warn", "🪫 แบตต่ำ " + v.b + "% และไม่ได้ชาร์จ"];
     case "hot": return ["warn", "🌡 เครื่องร้อน " + v.h + "°C"];
     case "pwr": return ["warn", "🚨 มีคนกดปุ่มพาวเวอร์ค้าง"];
+    case "shut": return ["bad", "⏻ " + (MENU[v.r] || "ถูกปิดเครื่อง")];
+    case "why": { const w = whyLine(v.r); return [w[0], "🔎 " + w[1]]; }
     case "del": return ["", "🗑 ลบไฟล์ " + (v.n || 0).toLocaleString() + " ไฟล์", v.by ? "โดย " + v.by : ""];
     case "ilout": return ["ok", "🔓 ออก iLauncher แล้ว", v.by ? "โดย " + v.by : ""];
     case "ilin": return ["", "🔒 กลับเข้า iLauncher แล้ว", v.by ? "โดย " + v.by : ""];
@@ -191,7 +194,8 @@ function drawDev() {
   const all = [...ui.evs, ...(ui.gaps || [])].sort((a, b) => b.at - a.at), firstDown = ui.evs.find((e) => e.k === "down");
   const kids = []; let day = "";
   for (const e of all) {
-    const l = line(e, d, e === firstDown); if (!l) continue;
+    let l = line(e, d, e === firstDown); if (!l) continue;
+    const off = e.k === "down" && offWhy(ui.evs, ui.evs.indexOf(e), !!d.u); if (off) l = [off.k === "off" ? "bad" : "warn", (off.k === "off" ? "⏻ " : "📶 ") + off.t, [off.sec ? `กดปุ่มก่อนดับ ${off.sec} วินาที` : "", l[1], l[2]].filter(Boolean).join(" · ")];
     const dd = new Date(e.at).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" });
     if (dd !== day) kids.push(el("div", { class: "mday", text: (day = dd) }));
     kids.push(el("div", { class: "mev " + l[0] }, el("time", { text: hm(e.at) }), el("div", {}, l[1], l[2] ? el("small", { text: l[2] }) : null)));

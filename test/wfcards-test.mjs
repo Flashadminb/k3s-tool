@@ -1,20 +1,20 @@
 // The cards of the wireless page with many devices: grey ones and the view switch, a drop after the power button was held,
 // a card dragged into the big card, and its history list. Run after test/build-test.mjs: node test/wfcards-test.mjs (SHOT=path: pictures)
 import { createRequire } from "node:module"; import { readFileSync } from "node:fs"; import http from "node:http";
-import { merge, pressed } from "../src/wfhist.js";
+import { merge } from "../src/wfhist.js";
 const { chromium } = createRequire(import.meta.url)("playwright");
 let fails = 0; const ok = (c, m) => { console.log((c ? "  ok  " : "  FAIL ") + m); if (!c) fails++; };
 {
   const T = 1e12, far = [{ at: T, k: "down" }, { at: T - 20e3, k: "pwr" }, { at: T - 9e6, k: "down" }], near = [{ at: T + 5e3, k: "down", t: "x" }, { at: T - 5e6, k: "del", t: "y" }, { at: T - 6e6, k: "up", t: "z" }];
   ok(merge(far, near, true).map((e) => e.k).join() === "down,pwr,del,down" && merge(far, near, false).map((e) => e.k).join() === "down,pwr,del,up,down", "two lists in one: nothing twice; this page's own view of a drop only where the main computer does not watch");
-  ok(pressed(far, 0) === 20 && pressed(far, 2) === 0, "a drop 20 s after the power button was held is told from one without");
 }
-const html = readFileSync(new URL("../dist/test.html", import.meta.url)), acts = [], N = 30, S = (i) => "CARDSERIAL" + String(i).padStart(3, "0"), names = Object.fromEntries(Array.from({ length: N }, (_, i) => [S(i + 1), "ทดสอบ " + String(i + 1).padStart(2, "0")]));
+const html = readFileSync(new URL("../dist/test.html", import.meta.url)), acts = [], pwr = [], N = 30, S = (i) => "CARDSERIAL" + String(i).padStart(3, "0"), names = Object.fromEntries(Array.from({ length: N }, (_, i) => [S(i + 1), "ทดสอบ " + String(i + 1).padStart(2, "0")]));
 const srv = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
   const u = q.url.split("?")[0], J = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (u === "/api/me") return J({ role: "admin", name: "เจ้าของ", username: "boss", live: true });
   if (u === "/api/settings") return J({});
   if (u === "/api/mon/act") { acts.push(JSON.parse(b)); return J({ ok: true }); }
+  if (u === "/api/mon/pwr") { pwr.push(JSON.parse(b)); return J({ ok: true }); }
   if (u === "/api/mon/hist") return J({ l: [{ at: Date.now() - 36e5, k: "chg", v: { b: 50 } }, { at: Date.now() - 72e5, k: "down", v: { b: 40 } }, { at: Date.now() - 72e5 - 9000, k: "pwr", v: {} }] });
   if (u.startsWith("/api/")) return J({ error: "not in this test" }, 500);
   r.writeHead(200, { "content-type": "text/html" }); r.end(html); }); });
@@ -41,10 +41,30 @@ await page.evaluate(([a, b]) => { for (const s of [a, b]) Object.assign(window._
 console.log("the power button, then gone");
 await page.evaluate((s) => window.__pl[s]("1767000000 P"), S(3)); ok(await is(card(3) + ".pwr.loud .pwrx"), "the card says that somebody is switching it off"); ok((await cut()) === 0, "and its buttons fit"); await shot("press");
 await page.evaluate(([a, b, c]) => { const d = window.__wdevs; for (const s of [a, b, c]) { window.__wifi = window.__wifi.filter((x) => window.__wifiMap[x.serial] !== s); d[s].close(); } }, [S(3), S(5), S(7)]);
-ok(await is(card(3) + ".off.shut"), "gone after that: dark red"); ok(/ดับใน \d+ วิ/.test(await page.textContent(card(3))) && /กดปิด \d/.test(await page.textContent(card(3))), "with the time of the press and how long it took: " + (await page.textContent(card(3))));
+ok(await is(card(3) + ".off.shut"), "gone after that: dark red"); ok(/ถูกปิดด้วยปุ่มพาวเวอร์ดับ \d\d:\d\d · หลังกด \d+ วิ/.test((await page.textContent(card(3))).replace(/\s+/g, " ")), "it says by what, when, and how long after the press: " + (await page.textContent(card(3))));
 ok((await page.textContent(card(5))).includes("หลุด ไม่มีเตือนก่อน") && (await page.textContent(card(7))).includes("แบตหมด") && !(await page.$(card(5) + ".shut")), "without a press it says so; with 9 % left it is probably the battery");
 await page.waitForTimeout(1200); ok((await cut()) === 0, "grey cards: nothing cut off"); await shot("gone");
 const order = await page.$$eval("#wfList .wfdev", (l) => l.map((x) => x.dataset.serial).join()); ok(order === Object.keys(names).join(), "grey ones keep their place by name");
+
+console.log("switched off: said within seconds, by what");
+{ const w = (fn, a) => page.evaluate(fn, a), t0 = Date.now(), mute = (s) => { window.__wifi = window.__wifi.filter((x) => window.__wifiMap[x.serial] !== s); window.__wdevs[s].sh = () => new Promise(() => {}); };
+  await w((s) => window.__pl[s]("1767000100 P"), S(20)); await w((s) => window.__pl[s]("1767000113 Q"), S(20)); await page.click(card(20) + " .pwrx button:has-text('รับทราบ')"); ok(await gone(card(20) + ".pwr"), "the press is seen and put away"); await w(mute, S(20));
+  ok(await page.waitForFunction((c) => /ถูกปิดด้วยปุ่มพาวเวอร์/.test(document.querySelector(c).textContent), card(20), { timeout: 15000 }).then(() => true, () => false) && await is(card(20) + ".off.shut"), `it stops answering: off by the button, not "the line broke", also after "seen" (${Math.round((Date.now() - t0) / 1000)} s)`);
+  await w((s) => { window.__pl[s]("1767000200 P"); window.__pl[s]("1767000203 S0"); }, S(21)); ok(await page.waitForFunction((c) => /กำลังปิดเครื่อง/.test(document.querySelector(c + " .pwrx").textContent), card(21), { timeout: 4000 }).then(() => true, () => false) && /กำลังปิดเครื่อง · สั่งจากเมนู/.test(await page.textContent("#wfMsg")), "chosen in the menu: the card says so while it is still there"); await shot("menu"); await w(mute, S(21));
+  await w((s) => window.__pl[s]("1767000203 S1"), S(22)); await w(mute, S(22)); ok(await page.waitForFunction(([a, b]) => /ถูกปิดเครื่อง \(สั่งจากเมนู\)/.test(document.querySelector(a).textContent) && /ถูกรีสตาร์ต \(สั่งจากเมนู\)/.test(document.querySelector(b).textContent), [card(21), card(22)], { timeout: 15000 }).then(() => true, () => false), "then: switched off / restarted, from the menu"); await page.waitForTimeout(1200); ok((await cut()) === 0, "and the words fit"); await shot("off");
+  ok(pwr.some((x) => x.serial === S(21) && x.off.length === 1 && x.off[0][1] === "user" && x.off[0][0] === 1767000203000), "the exact time goes to the shared history");
+  await w((l) => { for (const s of l) { window.__wifi.push({ serial: `10.0.0.${+s.slice(-3)}:5555`, state: "device", model: "K3S" }); } }, [S(20), S(21), S(22)]); ok(await page.waitForFunction((l) => l.every((c) => document.querySelector(c + ":not(.off)")), [card(20), card(21), card(22)], { timeout: 45000 }).then(() => true, () => false), "back: ordinary cards again"); }
+
+console.log("the same with the program that goes straight to the devices");
+{ const p2 = await browser.newPage(), A = S(1), B = S(2), C = S(3), text = (s, re) => p2.waitForFunction(([c, re]) => { const x = document.querySelector(c); return x && new RegExp(re).test(x.textContent); }, [`#wfList .wfdev[data-serial="${s}"]`, re], { timeout: 20000 }).then(() => true, () => false); p2.on("pageerror", (e) => errs.push(e.stack));
+  await p2.addInitScript((l) => { localStorage.setItem("k3s-tool:fx", '"eco"'); localStorage.setItem("k3s-tool:fxV2", "1"); localStorage.setItem("k3s-tool:registry", JSON.stringify(Object.fromEntries(l.map((s, i) => [s, { serial: s, model: "K3S", via: "wifi", wifiAddr: `10.0.1.${i}:5555`, wifiAddrAt: Date.now() }]))));
+    window.__bridge = true; window.__hub = { mon: true, key: true, fast: true }; window.__direct = Object.fromEntries(l.map((s, i) => [`10.0.1.${i}:5555`, s])); window.__pl = {}; window.__listen = (s, c, on) => { window.__pl[s] = on; on("PWR ON 1 0 0 100"); on("LIVE"); return { stop() {} }; }; }, [A, B, C]);
+  await p2.exposeFunction("__sh", (s, c) => ({ out: /getprop ro.product.model/.test(c) ? "K3S" : "", err: "", code: 0 })); await p2.exposeFunction("__push", () => {}); await p2.exposeFunction("__pull", () => []);
+  await p2.goto(`http://localhost:${srv.address().port}/`); await p2.waitForSelector("#who:not([hidden])"); await p2.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
+  ok(await p2.waitForFunction((n) => document.querySelectorAll("#wfList .wfdev:not(.off)").length === n && Object.keys(window.__pl).length === n, 3, { timeout: 30000 }).then(() => true, () => false), "three devices, called directly");
+  await p2.evaluate(([a, b, c]) => { const d = window.__wdevs, hang = (s) => { d[s].sh = () => new Promise(() => {}); }; window.__old = d[b]; for (const s of [a, b]) window.__pl[s]("1767000000 P"); window.__pl[c]("1767000003 S0"); hang(a); hang(b); hang(c); delete window.__direct["10.0.1.0:5555"]; }, [A, B, C]);      // A is off, only the link to B hangs, C is going down but still answers a call
+  ok(await text(A, "ถูกปิดด้วยปุ่มพาวเวอร์"), "off: a second call is not answered either"); ok(await text(C, "ถูกปิดเครื่อง \\(สั่งจากเมนู\\)"), "going down by its menu: not called again at once, so it does not seem to be back");
+  ok(await p2.waitForFunction((b) => window.__wdevs[b] !== window.__old && document.querySelector(`#wfList .wfdev[data-serial="${b}"]:not(.off)`), B, { timeout: 15000 }).then(() => true, () => false) && !(await p2.textContent("#wfFeed")).includes("ทดสอบ 02ถูกปิด") && !(await p2.evaluate((b) => JSON.parse(localStorage["k3s-tool:wfEv"]).some((e) => e.s === b && e.k === "shut"), B)), "only its link hung: a new one, and nobody says that it was switched off"); await p2.close(); }
 
 console.log("the view switch");
 const seg = (i) => page.click(`#wfSeg button:nth-child(${i})`), count = () => page.$$eval("#wfList .wfdev", (l) => [l.length, l.filter((x) => x.classList.contains("off")).length].join());

@@ -1,5 +1,6 @@
 // The cards of the wireless page: drawn signs, what just happened to a device (short animations, the strip of news at the bottom),
 // why a device is gone, and the big card that grows when a card is dragged.
+import { MENU } from "./offwhy.js";
 const NS = "http://www.w3.org/2000/svg", $ = (i) => document.getElementById(i);
 const still = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 const P = {
@@ -47,7 +48,7 @@ export function note(s, k, c, t, x = "") {
 export function tell(s, k, v = {}) { const go = X.apiPost(); if (go) go("/api/mon/act", { serial: s, kind: k, ...v }).catch(() => {}); }
 export const localEvents = (s) => events().filter((e) => e.s === s);
 const hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
-export const ICON = { up: "wifi", down: "nowifi", shut: "power", pwr: "power", boot: "boot", ap: "pin", chg: "bolt", unchg: "batt", low: "batt", hot: "warn", full: "warn", app: "warn", del: "trash", ilin: "lock", ilout: "unlock", lock: "lock", unlock: "unlock", find: "bell" };
+export const ICON = { up: "wifi", down: "nowifi", shut: "power", pwr: "power", boot: "boot", why: "boot", ap: "pin", chg: "bolt", unchg: "batt", low: "batt", hot: "warn", full: "warn", app: "warn", del: "trash", ilin: "lock", ilout: "unlock", lock: "lock", unlock: "unlock", find: "bell" };
 let feedSig = "";
 export function drawFeed() {
   const box = $("wfFeed"); if (!box) return;
@@ -59,16 +60,19 @@ export function drawFeed() {
 /* ---------- why it is gone ---------- */
 const PRESS_MS = 3 * 60000, BOOT_MS = 5 * 60000;
 const drops = () => X.st.load("wfDrops", {});
-/** the link of a device broke. press = when somebody held its power button (0 = not heard) · boot = this page restarted it */
-export function dropped(serial, { press = 0, batt = null, chg = false, boot = false, up = false }) {
+/** the link of a device broke. press = when somebody held its power button (0 = not heard) · how = "user" / "re": switched off / restarted in its menu · boot = this page restarted it */
+export function dropped(serial, { press = 0, how = "", batt = null, chg = false, boot = false, up = false }) {
   const at = Date.now(), all = drops(), p = press && at - press < PRESS_MS ? press : 0;
   for (const s of Object.keys(all)) if (at - all[s].at > 30 * 86400000) delete all[s];
-  all[serial] = { at, p, b: batt, c: chg ? 1 : 0, r: boot ? 1 : 0 }; X.st.save("wfDrops", all);
-  if (p) { flash(serial, "dying", 900); note(serial, "shut", "bad", "ดับหลังมีคนกดปิดเครื่อง", `กดปิด ${hm(p)} · หลุดใน ${Math.round((at - p) / 1000)} วินาที`); }
+  all[serial] = { at, p, h: p ? how : "", b: batt, c: chg ? 1 : 0, r: boot ? 1 : 0 }; X.st.save("wfDrops", all);
+  if (p) { flash(serial, "dying", 900); note(serial, "shut", "bad", shutText(all[serial]), `กดปุ่ม ${hm(p)} · ดับใน ${Math.round((at - p) / 1000)} วินาที`); }
   else if (boot) note(serial, "boot", "", "กำลังรีสตาร์ต");
   else if (low(all[serial])) note(serial, "down", "bad", "หลุด น่าจะแบตหมด", `แบตล่าสุด ${batt}%`);
   else note(serial, "down", up ? "" : "bad", up ? "สายของหน้านี้ขาด กำลังต่อใหม่" : "หลุด ไม่มีเตือนก่อน", batt == null ? "" : `แบต ${batt}%`);
+  return all[serial];
 }
+/** who switched it off, as far as it is known before the device is back */
+export const shutText = (d) => (MENU[d.h] || "ถูกปิดด้วยปุ่มพาวเวอร์");
 const low = (d) => d.b != null && d.b !== "" && +d.b <= 10 && !d.c;
 export function returned(serial) {
   const all = drops(), d = all[serial]; if (!d) return;

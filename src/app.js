@@ -24,7 +24,7 @@ import * as home from "./home.js";
 import * as ilpw from "./ilpw.js";
 import * as applan from "./applan.js";
 import { WHY_CMD, readWhy, whyText } from "./dropwhy.js";
-import { BOOT_CMD, readBoot, bootText } from "./bootwhy.js";
+import { BOOT_CMD, readBoot, bootText, bootTone, bootShort } from "./bootwhy.js";
 import { WALL_JAR } from "./walljar.js";
 import { BATT_ASK, readBatt, putBatt, putMain } from "./batt.js";
 
@@ -677,10 +677,14 @@ async function addDevice(d) {
       keepInfo(d);
       const m = mon.seesNow(d.serial), ago = (t) => (t ? Math.round((Date.now() - t) / 1000) + " วิก่อน" : "-");
       trace(d.serial, `หลุด · คนตัด: ${d.endBy || "ตัวกลาง/เครื่อง"} · ตอบล่าสุด ${ago(d._okAt)} · คำถามค้าง ${ago(d._ask)} · จอ ${d.info.screenOn === undefined ? "-" : d.info.screenOn ? "เปิด" : "ปิด"} · คอมหลักเห็นว่า ${m === null ? "- (คอมหลักเงียบหรือไม่รู้จัก)" : m ? "ต่ออยู่" : "หลุด"}`);
-      { const b = d.info.battery, a = pwrlive.alertOf(d.serial); cards.unwatch(d.serial);
-        cards.dropped(d.serial, { press: a ? a.at : 0, batt: b && b.level !== "" ? +b.level : null, chg: !!b && CHG.test(b.status || ""), boot: !!d.rebooting, up: !!m }); }
-      wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
-      if (wifi.direct) wfSay(`${label(d)}: สายของหน้านี้ขาด · กำลังต่อใหม่ให้เอง${m ? " (เครื่องปกติ คอมหลักยังเห็นอยู่)" : ""}`);
+      const p = !d.alive && pwrlive.pressOf(d.serial); let o;
+      { const b = d.info.battery; cards.unwatch(d.serial);
+        o = cards.dropped(d.serial, { press: p ? p.at : 0, how: p ? p.how : "", batt: b && b.level !== "" ? +b.level : null, chg: !!b && CHG.test(b.status || ""), boot: !!d.rebooting, up: !!m }); }
+      wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); // switched off from its menu: it may still answer while it goes down, so it is left alone for a while instead of being called again at once
+      if (wifi.direct && o.h) wifi.tried.set(d.addr, Date.now());
+      else if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
+      if (o.p) wfSay(`⏻ ${label(d)}: ${cards.shutText(o)} เมื่อ ${new Date(o.at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} น.`, true);
+      else if (wifi.direct) wfSay(`${label(d)}: สายของหน้านี้ขาด · กำลังต่อใหม่ให้เอง${m ? " (เครื่องปกติ คอมหลักยังเห็นอยู่)" : ""}`);
       else wfSay("Wi-Fi หลุด: " + label(d) + " · ไปเปิด Wireless debugging ที่เครื่องใหม่", true); }
     // The page cannot tell a pulled cable from a device that switched USB debugging off (e.g. entering iLauncher)
     if (!d.rebooting && !d.unplugged && !(d.via === "wifi" && wifi.direct)) showHelp("DROPPED", label(d), true);
@@ -1290,6 +1294,23 @@ async function pollProbe(d) {
     if (same) await pollDrop(d, "สายเดิมค้าง · เครื่องยังอยู่ ต่อสายใหม่ให้");
   } catch (e) { if (d._ask && !d.closed) trace(d.serial, `สายเดิมเงียบ ${quiet()} วิ โทรใหม่ก็ไม่ติด (${e.message}, ${Date.now() - t0} ms)`); }
   finally { d._probe = false; d._probeAt = Date.now(); }
+}
+/* Somebody holds the power button: does it go off? The usual round hears that after up to a minute and a half, so this one device is asked every
+   2 seconds, for 45 seconds only (src/pwrlive.js calls this). Silent for 4 s, and a second call is not answered either = it is off */
+const OFF_MS = 45000, OFF_QUIET = 4000;
+async function watchOff(d) {
+  if (!d || d.via !== "wifi" || d.watching) return;
+  d.watching = true;
+  try {
+    for (let p; !d.closed && !d.resting && (p = pwrlive.pressOf(d.serial)) && Date.now() - p.at < OFF_MS; ) {
+      if (await Promise.race([d.sh("echo 1").then(() => true, () => false), sleep(OFF_QUIET).then(() => false)])) { await sleep(2000); continue; }
+      if (d.closed || d.stopped) return;
+      // chosen in the menu: no doubt left. A 95W takes one computer at a time, so a second call says nothing about it
+      if (wifi.direct && !p.how && !/^95W/i.test(d.info.model || "")) { const x = await adb.openDirect(d.addr, 5000).catch(() => null); if (x) { d.alive = x.serial === d.serial; x.close().catch(() => {}); } }
+      if (!d.closed) await pollDrop(d, d.alive ? "สายเดิมค้าง · เครื่องยังอยู่ ต่อสายใหม่ให้" : "ดับหลังมีคนกดปุ่มพาวเวอร์");
+      return;
+    }
+  } finally { d.watching = false; }
 }
 // no answer at all = the link is dead (e.g. the device turned USB debugging off): drop it so it can reconnect
 async function pollDrop(d, why) {
@@ -1983,6 +2004,7 @@ function sayBoot(d) {
   const fresh = Math.abs((was || 0) - i.bootAt) >= 120000, back = d.via !== "wifi" && !d.bootSaid && (mon.isGone(d.serial) || wifi.shut.has(d.serial) || wifi.lost.has(d.serial));
   if (fresh) st.save("bootAt", { ...all, [d.serial]: Math.round(i.bootAt) });
   if (!(fresh && (was || i.uptime < 3600)) && !back) return;
+  auth.me.role !== "local" && i.boot.k !== "none" && i.boot.k !== "unk" && auth.apiPost("/api/mon/pwr", { serial: d.serial, why: { at: Math.round(i.bootAt), r: i.boot.k } }).catch(() => {});      // the shared history
   d.bootSaid = true; log(`${label(d)}: ${bootLine(i)}`); mon.sayOff(d.serial, bootText(i.boot), i.bootAt);
 }
 const bootLine = (i) => `ดับครั้งล่าสุด: ${bootText(i.boot)} · เปิดกลับมา ${fmtTime(i.bootAt)}`;
@@ -4881,7 +4903,7 @@ const wfSay = (t, bad) => { log(t); wfShow(t, bad); };
 const OPEN_MS = 30000;      // connecting to one wireless device takes this long at most
 /** is it charging, from the words the battery was read with */
 const CHG = /^กำลังชาร์จ/;
-const wifi = { show: ["on", "off"].includes(localStorage.getItem("wfShow")) ? localStorage.getItem("wfShow") : "all", delWay: new Map(), lockWay: "suspend", drops: [], again: new Set(), ask: new Set(), whyS: new Map(), shut: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, hint: "", cards: new Map(), done: [], run: new Set() }, selMode: false, pop: "", dens: "auto", order: localStorage.getItem("wfOrder") === "zone" ? "zone" : "name", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
+const wifi = { show: ["on", "off"].includes(localStorage.getItem("wfShow")) ? localStorage.getItem("wfShow") : "all", delWay: new Map(), lockWay: "suspend", drops: [], again: new Set(), ask: new Set(), whyS: new Map(), shut: new Map(), calls: 0, fast: false, fails: new Map(), going: new Set(), soon: new Map(), why: new Map(), direct: false, addrs: new Map(), denied: new Set(), isNew: new Set(), add: { on: false, hint: "", cards: new Map(), done: [], run: new Set(), boot: new Map() }, selMode: false, pop: "", dens: "auto", order: localStorage.getItem("wfOrder") === "zone" ? "zone" : "name", released: new Set(), view: "live", filt: "all", q: "", lost: new Map(), tried: new Map(), setupOpen: false, auto: false, runAt: 0, miss: new Map(), gate: "", up: null, list: [], sel: new Set(), busy: new Set(), loading: false };
 // a device of the wireless system that is on the cable right now stays on the Wi-Fi page
 const wifiDevs = () => [...devices.values()].filter((d) => (d.via === "wifi" || (wifi.direct && wifi.addrs.has(d.serial))) && !d.closed);
 const wfAddr = (d) => d.addr || wifi.addrs.get(d.serial) || "";
@@ -5037,10 +5059,11 @@ function wifiAddDraw() {
         el("div", { class: "n" }, el("b", { text: name || "เครื่อง " + s.slice(-6) }), name ? el("span", { text: s.slice(-6) }) : null),
         el("div", { class: "s", text: k === "bad" ? "! ต้องแก้" : k === "ok" ? "✓ ถอดสายได้" : allow ? "👆 กด Allow ที่เครื่อง" : "⏳ อย่าเพิ่งถอด" }),
         el("p", { text: c.msg || c.sub || "กำลังเริ่ม ..." }),
+        A.boot.has(s) ? el("div", { class: "wfab " + bootTone(A.boot.get(s).r) }, el("small", { text: "ดับครั้งล่าสุด" }), el("b", { text: bootText(A.boot.get(s).r) }), A.boot.get(s).at ? el("small", { text: "เปิดกลับมา " + fmtTime(A.boot.get(s).at) }) : null) : null,
         allow ? el("button", { text: "ยกเลิกการรอ", onclick: () => adb.cancelWait(s) }) : null,
         el("div", { class: "wfap3" }, ...[1, 2, 3].map((i) => el("u", { class: i < c.step || k === "ok" ? "ok" : i === c.step ? k : "" }))));
     })) : el("div", { class: "wfam", text: "เสียบสายได้เลย กี่เครื่องก็ได้ · เครื่องที่ไม่ขึ้นเอง = คอมนี้ยังไม่เคยเสียบ: กด เลือกเครื่อง 1 ครั้งต่อเครื่อง (จำให้ทั้งแบบสายและไร้สาย)" }),
-    pulled.length ? el("div", { class: "wfam", text: "ถอดสายแล้ว " + pulled.length + " เครื่อง: " + pulled.map((s) => st.nameOf(s) || s.slice(-6)).join(", ") }) : null);
+    pulled.length ? el("div", { class: "wfam" }, "ถอดสายแล้ว " + pulled.length + " เครื่อง: ", ...pulled.flatMap((s, i) => { const b = A.boot.get(s), w = b && bootShort(b.r); return [(i ? ", " : "") + (st.nameOf(s) || s.slice(-6)), w ? el("span", { class: "wfabs " + bootTone(b.r), text: " (" + w + ")" }) : null]; }).filter(Boolean)) : null);
 }
 /** a bridge from before 2026-12-22 afternoon makes one call at a time: devices added together take turns, or the ones waiting would run out of time */
 let addLine = Promise.resolve();
@@ -5071,6 +5094,10 @@ async function wifiAddStep(d) {
         late = true; log(`${label(d)}: ${what} ช้าเกิน ${ms / 1000} วิ · ข้ามไปก่อน (สายปกติ เพิ่มต่อได้)`); return null;
       }
     };
+    // why it was off the last time, on its card: read now, because opening the port makes the cable drop for a moment
+    A.boot.delete(s);
+    const b = await extra("อ่านเหตุที่ดับ", d.sh(BOOT_CMD + "; echo @@; cat /proc/uptime"), 5000), br = b && readBoot(b.out), up = b && parseFloat(b.out.split("@@")[4]);
+    if (br) { A.boot.set(s, { r: br, at: up > 0 ? Date.now() - up * 1000 : 0 }); wifiAddDraw(); }
     await extra("ตั้งไม่ให้ Wi-Fi หลับ", (async () => {
       const was = (await d.sh("settings get global wifi_sleep_policy")).out.trim();
       if (was !== "2") { await d.sh("settings put global wifi_sleep_policy 2"); const is = (await d.sh("settings get global wifi_sleep_policy")).out.trim(); log(`${label(d)}: ตั้งไม่ให้ Wi-Fi หลับตอนจอดับ ${is === "2" ? "แล้ว" : "ไม่สำเร็จ"} (ค่าเดิม ${was || "ว่าง"})`); }
@@ -5262,7 +5289,7 @@ function wfGoneWhy(x) {
   const s = x.r.serial, o = cards.dropOf(s), m = mon.monDevs().find((y) => y.s === s), at = (o && o.at) || (wifi.lost.get(s) || {}).at || (m && !m.up && m.t) || 0;
   const b = o && o.b != null ? o.b : m && m.b != null ? m.b : null, since = at ? cards.ago(Date.now() - at) : "", hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }), small = [since, b != null ? "แบต " + b + "%" : ""].filter(Boolean).join(" · ") || "ยังไม่รู้ว่าหลุดเมื่อไหร่";
   if (o && o.boot) return ["boot", "กำลังรีสตาร์ต", "รอเครื่องกลับมา", "boot"];
-  if (o && o.p) return ["power", "ดับหลังมีคนกดปิด", `กดปิด ${hm(o.p)} · ดับใน ${Math.max(1, Math.round((o.at - o.p) / 1000))} วิ`, "shut"];
+  if (o && o.p) return ["power", cards.shutText(o), `ดับ ${hm(o.at)} · ${o.h ? since : `หลังกด ${Math.max(1, Math.round((o.at - o.p) / 1000))} วิ`}`, "shut"];
   if (wfWaits(x)) return ["wifi", x.t, small === "ยังไม่รู้ว่าหลุดเมื่อไหร่" ? "ยังไม่ได้ต่อกับหน้านี้" : small, "wait"];
   if (x.k === "cable") return ["plug", "ต้องเสียบสายใหม่", small, ""];
   if (x.k === "found") return ["wifi", "สายขาด กำลังต่อใหม่", small, "wait"];
@@ -5413,6 +5440,7 @@ function wfStateOf(r) {
     const far = sees ? "" : mon.needsCable(s);
     if (far === "key") return ["cable", "ต้องเสียบสายใหม่ · เครื่องยังไม่รู้จักกุญแจของฮับ"];
     if (far || (!sees && wifi.shut.get(s) === a && here.length)) return ["cable", "ต้องเสียบสายใหม่ · โหมดไร้สายปิดอยู่", WHY.shut];
+    { const o = cards.dropOf(s); if (o && o.p && (!sees || Date.now() - o.at < 2 * BLIP_MS)) return ["lost", cards.shutText(o)]; }      // the main computer notices it only later
     if (sees && (l || wifi.fails.get(s))) return ["found", "เครื่องปกติ · หน้านี้กำลังต่อใหม่ ..."];
     if (l ? Date.now() - l.at > BLIP_MS : wifi.fails.get(s)) return ["lost", "เคยต่อ · ตอนนี้ต่อไม่ได้"];
   }
@@ -5493,7 +5521,7 @@ async function wfGo(serial) {
 function wfGoneCard(x) {
   const r = x.r, s = r.serial, [ic, t, sub, c] = wfGoneWhy(x), o = cards.dropOf(s), m = mon.monDevs().find((y) => y.s === s), hms = (v) => new Date(v).toLocaleTimeString("th-TH"), kv = (k, v) => [el("span", { text: k }), el("b", { text: v })];
   const at = (o && o.at) || (wifi.lost.get(s) || {}).at || (m && !m.up && m.t) || 0, b = o && o.b != null ? o.b + "%" : m && m.b != null ? m.b + "%" : r.battery ? String(r.battery) : "-";
-  const say = c === "shut" ? `มีคนกดปุ่มปิด ${hms(o.p)} แล้วเครื่องหลุด ${hms(o.at)} · น่าจะถูกปิดเครื่อง` : o && !o.boot && c !== "wait" ? `${t} · ${sub} · ก่อนหลุดไม่มีเสียงเตือนกดปุ่มปิดเครื่อง` : t + " · " + sub;
+  const say = c === "shut" ? `${t} · กดปุ่ม ${hms(o.p)} · ดับ ${hms(o.at)}` : o && !o.boot && c !== "wait" ? `${t} · ${sub} · ก่อนหลุดไม่มีเสียงเตือนกดปุ่มปิดเครื่อง` : t + " · " + sub;
   return el("div", { class: "wfcard gone" }, el("h3", {}, el("span", { text: x.name }), el("button", { class: "wfx2", text: "✕", title: "ปิด", "aria-label": "ปิดการ์ด", onclick: () => { wifi.pop = ""; wifiDraw(true); } })),
     el("div", { class: "sub", text: [r.model, "รหัส " + s].filter(Boolean).join(" · ") }),
     el("div", { class: "wfsay " + c }, cards.icon(ic, 20, c === "boot" ? "spin" : ""), el("span", { text: say }), cards.unseen(s) ? el("button", { text: "รับทราบ", onclick: () => cards.seen(s) }) : null),
@@ -7017,9 +7045,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     say: (t, bad) => (document.body.classList.contains("mode-wifi") ? wfSay(t, bad) : (log(t), busyMsg(t), setTimeout(() => busyMsg(""), 5000))) });
   cards.init({ el, st, name: (s) => st.nameOf(s) || (devices.get(s) ? label(devices.get(s)) : s.slice(-6)), draw: () => wifiDraw(true), lines: wifiLines, apiPost: () => (auth.me.role === "local" ? null : auth.apiPost),
     open: (s) => { if (wifi.view !== "live") wifiView("live"); wifi.selMode = false; wifi.pop = s; wifiDraw(true); } });
-  wfhist.init({ el, get: () => (auth.me.role === "local" ? null : auth.apiGet), line: mon.evLine, main: mon.watches });
+  wfhist.init({ el, get: () => (auth.me.role === "local" ? null : auth.apiGet), line: mon.evLine, main: mon.watches, knows: (s) => mon.monDevs().some((m) => m.s === s && m.u) });
   pwrlive.init({ el, st, name: (s) => (devices.get(s) ? label(devices.get(s)) : st.nameOf(s) || s), dev: (s) => devices.get(s), say: wfSay, draw: () => { wifiLines(); if (wifi.pop) wifiDraw(true); },
-    post: async (serial, at) => { if (auth.me.role === "local") return false; await auth.apiPost("/api/mon/pwr", { serial, at }); return true; } });
+    post: async (serial, at, off) => { if (auth.me.role === "local") return false; await auth.apiPost("/api/mon/pwr", { serial, at, off }); return true; }, pressed: (s) => watchOff(devices.get(s)) });
   initDoctor({ el, auth, st, log, download, dev: (s) => devices.get(s), monDevs: mon.monDevs, apName: (b) => { const m = trkAp(b); return m ? m.ap.name : b.slice(-8); }, changed: () => { if (wifi.pop) wifiDraw(true); } });
   auth.onNotice((t) => log("⚠️ " + t));
   watchVersion({ el, confirmBox, busy: () => { const n = [...devices.values()].filter((d) => d.busy).length; return n ? `มี ${n} เครื่องกำลังทำงานอยู่` : queue.length ? "มีงานรอคิวอยู่" : wifi.add.on ? "กำลังเพิ่มเครื่องอยู่" : ""; } });

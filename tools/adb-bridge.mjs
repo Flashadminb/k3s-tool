@@ -76,7 +76,7 @@ export function startBridge({ port = PORT, adbPort = ADB_PORT, quiet = false, on
     let url; try { url = new URL(req.url, "http://x"); } catch (e) { return refuse("400 Bad Request"); }
     if (url.pathname === "/hub") {
       accept();
-      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true, w95: true, quick: true }))));
+      const hello = () => sock.write(frame(1, Buffer.from(JSON.stringify({ v: 2, mon: hub.mon, key: hub.keys.length > 0, app: hub.app, fast: true, clear: true, calm: true, w95: true, quick: true, share: true }))));
       let text = "";
       wsRead(sock, (d) => {
         text += d.toString("utf8"); if (text.length > 65536) return sock.destroy();
@@ -264,8 +264,9 @@ function adbAsk(port, steps, { len = false, ms = 12000 } = {}) {
     s.on("close", () => (i === steps.length && !len ? end(null, buf.toString("utf8")) : end(new Error("CLOSED"))));
   });
 }
-// everything in one command per device; "@@" separates the answers
-const READ_CMD = ["getprop ro.serialno", "getprop ro.product.model", "dumpsys battery", "dumpsys wifi 2>/dev/null | grep -m1 mWifiInfo", "cat /proc/uptime", "df -k /data 2>/dev/null | tail -n 1",
+// everything in one command per device; "@@" separates the answers. The Wi-Fi report goes on by itself once its one line is there: on Android 6
+// (95W) it can take over 10 s to end, and all that time nobody else would get in (same as WIFI_INFO in src/adb.js)
+const READ_CMD = ["getprop ro.serialno", "getprop ro.product.model", "dumpsys battery", "(dumpsys wifi </dev/null 2>/dev/null &) | grep -m1 mWifiInfo", "cat /proc/uptime", "df -k /data 2>/dev/null | tail -n 1",
   "dumpsys window 2>/dev/null | grep -m1 mCurrentFocus"].join("; echo @@; ") + "; echo @@";
 export function parseRead(out, now = Date.now()) {
   const p = String(out).replace(/\r/g, "").split("@@").map((x) => x.trim());
@@ -370,7 +371,8 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       if (l.fails >= (l.dev && !l.solo && blipMs ? 1 : 3)) { const straight = l.solo || l.dev; if (straight) links.delete(addr); lose(l, l.failAt, "mute"); if (l.dev) l.dev.close(); }
     } finally { if (l.solo && l.dev) { l.dev.close(); l.dev = null; } l.busy = false; }
   }
-  const readAll = () => { for (const [a, l] of links) if (!l.busy) queue(() => read(a, l)); };
+  // a spare computer leaves a 95W alone: its readings go nowhere, and each visit keeps the main computer and the pages out
+  const readAll = () => { for (const [a, l] of links) if (!l.busy && !(standby && l.solo && l.okAt && mem.one[l.s])) queue(() => read(a, l)); };
 
   function watch() {
     if (stop || direct()) return;
@@ -484,7 +486,7 @@ export function startMonitor({ url, token, adbPort = ADB_PORT, file = null, star
       const j = await r.json().catch(() => ({}));
       // devices added on any computer: their addresses come back with the answer (to a computer standing by as well)
       for (const [a, s] of Array.isArray(j.addrs) ? j.addrs.slice(0, 1000) : []) if (addrOk(a) && !mem.addrs[a]) { mem.addrs[a] = [String(s), Date.now()]; if (direct() && hub.keys.length && !alive(String(s))) call(a); }
-      standby = r.status === 409;
+      const was = standby; standby = r.status === 409; if (was && !standby) readAll();
       if (standby) return once("⏸ คอมสำรอง: มีคอมอื่นเก็บประวัติอยู่ · ถ้าคอมนั้นปิด เครื่องนี้จะเก็บต่อให้เอง");
       if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
       for (const [s, n] of cut) devs.get(s).tr.splice(0, n);

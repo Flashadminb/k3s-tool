@@ -68,10 +68,11 @@ export const tryCmd = (down, vol = 100) => `${text(down)}; echo "go ${vol}" > ${
 export function stateCmd() { return `t=; s=; o=; l=; read t s o l < ${FILE}.on 2>/dev/null; k=OFF; [ -n "$t" ] && { k=ON; for p in $l; do ${MINE} || k=DEAD; done; }; n=0; e=0; if [ -f ${FILE}.log ]; then while read x y; do case "$x$y" in *[!0-9P]*|P|"") ;; *) n=$((n+1)); e=$x;; esac; done < ${FILE}.log; fi; echo "PWR $k \${s:-0} $n $e \${o:-0}"`; }
 /** for a page that stays connected: the state, the list so far, LIVE, then every new line as it is written (and the last few once more: nothing is missed in between; "-n 0" gives the whole list on Android 12). Ends by itself when nothing is on, and when the page is gone: Android 12 ends the shell itself then (so tail has to be that shell), others only close its input */
 export const followCmd = () => `${stateCmd()}; [ -f ${FILE}.log ] || : >> ${FILE}.log; cat ${FILE}.log; echo LIVE; [ $k = ON ] && { exec 3<&0; { cat <&3; grep -q tail /proc/$$/cmdline && kill $$; } >/dev/null 2>&1 & exec tail -n 3 -f ${FILE}.log; }`;
-const RINGS = `for r in ${FILE}.ring.*; do [ -s "$r" ] || continue`;
-export const hushCmd = `${RINGS}; echo stop > $r; echo DONE; done`;
+// written beside it and moved over it: an empty file for a moment would be taken away by the letting go of the button (quiet), and the alarm would end
+const SET = `> ${FILE}.set; mv -f ${FILE}.set $r`, RINGS = `for r in ${FILE}.ring.*; do [ -s "$r" ] || continue`;
+export const hushCmd = `${RINGS}; echo stop ${SET}; echo DONE; done`;
 /** one step softer, only for the alarm that sounds now */
-export const softCmd = `${RINGS}; read g v < $r; [ "\${v:-100}" -gt 40 ] && v=40 || v=15; echo "go $v" > $r; echo DONE; done`;
+export const softCmd = `${RINGS}; read g v < $r; [ "\${v:-100}" -gt 40 ] && v=40 || v=15; echo "go $v" ${SET}; echo DONE; done`;
 /** a line of the list -> { at, on } or null · off = "user" / "re": switched off / restarted from the menu */
 export function readLine(l) { const m = String(l).match(/^(\d{9,11}) ([PQ]|S[01])\s*$/); return m ? { at: +m[1] * 1000, on: m[2] === "P", ...(m[2] === "S0" ? { off: "user" } : m[2] === "S1" ? { off: "re" } : {}) } : null; }
 

@@ -29,7 +29,7 @@ const shot = async (n) => { if (process.env.SHOT) await page.screenshot({ path: 
 await page.goto(`http://localhost:${srv.address().port}/`); await page.waitForSelector("#who:not([hidden])");
 await page.evaluate(() => document.querySelector("#modeSw button[data-mode=wifi]").click());
 ok(await page.waitForFunction((n) => document.querySelectorAll("#wfList .wfdev:not(.off)").length === n, N, { timeout: 40000 }).then(() => true, () => false), N + " devices, one card each");
-await page.waitForTimeout(1500); await shot("many");
+await page.waitForFunction(() => Object.values(window.__wdevs).every((d) => d._full), null, { timeout: 60000 }); await page.waitForTimeout(1500); await shot("many");      // all read first: a late answer would write over what is set below
 const cut = () => page.evaluate(() => { const w = document.getElementById("wfWrap"); return [...document.querySelectorAll("#wfList .wfdev")].filter((c) => { const r = c.getBoundingClientRect(); return [...c.children].some((x) => { const q = x.getBoundingClientRect(); return q.height && (q.bottom > r.bottom + 1 || q.right > r.right + 1); }); }).length + (w.scrollWidth > w.clientWidth + 1 ? 100 : 0); });
 ok((await cut()) === 0, "nothing sticks out of a card: " + (await cut()));
 

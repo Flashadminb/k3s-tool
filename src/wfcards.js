@@ -48,7 +48,7 @@ export function note(s, k, c, t, x = "") {
 export function tell(s, k, v = {}) { const go = X.apiPost(); if (go) go("/api/mon/act", { serial: s, kind: k, ...v }).catch(() => {}); }
 export const localEvents = (s) => events().filter((e) => e.s === s);
 const hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
-export const ICON = { up: "wifi", down: "nowifi", shut: "power", pwr: "power", boot: "boot", why: "boot", ap: "pin", chg: "bolt", unchg: "batt", low: "batt", hot: "warn", full: "warn", app: "warn", del: "trash", ilin: "lock", ilout: "unlock", lock: "lock", unlock: "unlock", find: "bell" };
+export const ICON = { up: "wifi", down: "nowifi", shut: "power", cut: "batt", pwr: "power", boot: "boot", why: "boot", ap: "pin", chg: "bolt", unchg: "batt", low: "batt", hot: "warn", full: "warn", app: "warn", del: "trash", ilin: "lock", ilout: "unlock", lock: "lock", unlock: "unlock", find: "bell" };
 let feedSig = "";
 export function drawFeed() {
   const box = $("wfFeed"); if (!box) return;
@@ -60,17 +60,27 @@ export function drawFeed() {
 /* ---------- why it is gone ---------- */
 const PRESS_MS = 3 * 60000, BOOT_MS = 5 * 60000;
 const drops = () => X.st.load("wfDrops", {});
-/** the link of a device broke. press = when somebody held its power button (0 = not heard) · how = "user" / "re": switched off / restarted in its menu · boot = this page restarted it */
-export function dropped(serial, { press = 0, how = "", batt = null, chg = false, boot = false, up = false }) {
+/** the link of a device broke. press = when somebody held its power button (0 = not heard) · how = "user" / "re": switched off / restarted in its menu · boot = this page restarted it · guard = its alarm was on · quiet = it did not say goodbye, it just stopped answering */
+export function dropped(serial, { press = 0, how = "", batt = null, chg = false, boot = false, up = false, guard = false, quiet = false }) {
   const at = Date.now(), all = drops(), p = press && at - press < PRESS_MS ? press : 0;
   for (const s of Object.keys(all)) if (at - all[s].at > 30 * 86400000) delete all[s];
-  all[serial] = { at, p, h: p ? how : "", b: batt, c: chg ? 1 : 0, r: boot ? 1 : 0 }; X.st.save("wfDrops", all);
+  all[serial] = { at, p, h: p ? how : "", b: batt, c: chg ? 1 : 0, r: boot ? 1 : 0, g: guard ? 1 : 0, q: quiet ? 1 : 0 }; X.st.save("wfDrops", all);
   if (p) { flash(serial, "dying", 900); note(serial, "shut", "bad", shutText(all[serial]), `กดปุ่ม ${hm(p)} · ดับใน ${Math.round((at - p) / 1000)} วินาที`); }
   else if (boot) note(serial, "boot", "", "กำลังรีสตาร์ต");
   else if (low(all[serial])) note(serial, "down", "bad", "หลุด น่าจะแบตหมด", `แบตล่าสุด ${batt}%`);
   else note(serial, "down", up ? "" : "bad", up ? "สายของหน้านี้ขาด กำลังต่อใหม่" : "หลุด ไม่มีเตือนก่อน", batt == null ? "" : `แบต ${batt}%`);
   return all[serial];
 }
+/** A lost device was called again. "away" = nobody there · "shut" = it is there, but its wireless mode is closed. Nobody there first and then closed =
+ *  it was off and has started again (USB debugging switched off, as iLauncher does, closes at once and never goes quiet). The alarm heard no
+ *  button and no menu, and the battery was not empty: probably the battery came out. A guess; the cable tells the real reason (src/bootwhy.js) */
+export function called(serial, k) {
+  const all = drops(), d = all[serial]; if (!d || d.u || d.p || d.r || !d.g) return;
+  if (k === "away") { if (!d.q) { d.q = 1; X.st.save("wfDrops", all); } return; }
+  if (k !== "shut" || !d.q || d.b == null || (+d.b <= 15 && !d.c)) return;
+  d.u = Date.now(); X.st.save("wfDrops", all); note(serial, "cut", "bad", CUT + " · ดับกะทันหัน", `แบตก่อนดับ ${d.b}% · ไม่มีคนกดปิด`); X.draw();
+}
+export const CUT = "น่าจะแบตหลุด";
 /** who switched it off, as far as it is known before the device is back */
 export const shutText = (d) => (MENU[d.h] || "ถูกปิดด้วยปุ่มพาวเวอร์");
 const low = (d) => d.b != null && d.b !== "" && +d.b <= 10 && !d.c;
@@ -79,8 +89,8 @@ export function returned(serial) {
   delete all[serial]; X.st.save("wfDrops", all); note(serial, "up", "ok", "กลับมาแล้ว", "หายไป " + ago(Date.now() - d.at));
 }
 export const dropOf = (serial) => { const d = drops()[serial]; return d ? { ...d, boot: !!d.r && Date.now() - d.at < BOOT_MS, low: low(d) } : null; };
-/** gone after the power button was held, and nobody has pressed "seen" yet */
-export const unseen = (serial) => { const d = drops()[serial]; return !!d && !!d.p && !d.ok; };
+/** gone after the power button was held, or the battery came out, and nobody has pressed "seen" yet */
+export const unseen = (serial) => { const d = drops()[serial]; return !!d && !!(d.p || d.u) && !d.ok; };
 export function seen(serial) { const all = drops(); if (!all[serial]) return; all[serial].ok = 1; X.st.save("wfDrops", all); X.draw(); }
 export const ago = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 1 ? "ไม่ถึงนาที" : m < 60 ? m + " นาที" : m < 1440 ? Math.floor(m / 60) + " ชม." + (m % 60 ? " " + m % 60 + " น." : "") : Math.floor(m / 1440) + " วัน"; };
 

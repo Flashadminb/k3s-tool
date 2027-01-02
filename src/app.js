@@ -679,7 +679,7 @@ async function addDevice(d) {
       trace(d.serial, `หลุด · คนตัด: ${d.endBy || "ตัวกลาง/เครื่อง"} · ตอบล่าสุด ${ago(d._okAt)} · คำถามค้าง ${ago(d._ask)} · จอ ${d.info.screenOn === undefined ? "-" : d.info.screenOn ? "เปิด" : "ปิด"} · คอมหลักเห็นว่า ${m === null ? "- (คอมหลักเงียบหรือไม่รู้จัก)" : m ? "ต่ออยู่" : "หลุด"}`);
       const p = !d.alive && pwrlive.pressOf(d.serial); let o;
       { const b = d.info.battery; cards.unwatch(d.serial);
-        o = cards.dropped(d.serial, { press: p ? p.at : 0, how: p ? p.how : "", batt: b && b.level !== "" ? +b.level : null, chg: !!b && CHG.test(b.status || ""), boot: !!d.rebooting, up: !!m }); }
+        o = cards.dropped(d.serial, { press: p ? p.at : 0, how: p ? p.how : "", guard: pwrlive.guards(d.serial), quiet: /เงียบ/.test(d.endBy || "") || (!d.endBy && !!d._ask && Date.now() - d._ask > 8000), batt: b && b.level !== "" ? +b.level : null, chg: !!b && CHG.test(b.status || ""), boot: !!d.rebooting, up: !!m }); }
       wifi.drops = [...wifi.drops.filter((x) => Date.now() - x[1] < 86400e3), [d.serial, Date.now()]].slice(-300); wifi.lost.set(d.serial, { at: Date.now(), addr: d.addr }); // switched off from its menu: it may still answer while it goes down, so it is left alone for a while instead of being called again at once
       if (wifi.direct && o.h) wifi.tried.set(d.addr, Date.now());
       else if (wifi.direct) { wifi.soon.set(d.serial, Date.now() + BLIP_MS); wifi.tried.delete(d.addr); setTimeout(wifiNext, 500); }
@@ -4957,6 +4957,8 @@ function wifiTry(s) {
 function wifiWhy(s, e, ms) {
   // (a bridge from before 2026-12-22 afternoon does not say whether it or the device is the one that is not there)
   const a = wifi.addrs.get(s); let k = whyKind({ message: e && e.message, far: (e && e.far) || !wifi.fast, ms: e && e.ms != null ? e.ms : ms });
+  // what was heard from the device itself counts for why it went off; with this computer's own network down every device looks closed
+  if (k === "away" || (k === "shut" && (wifiDevs().some((x) => x.via === "wifi") || mon.needsCable(s)))) cards.called(s, k);
   // a closed wireless port stays closed until the cable comes in, also while the device sleeps or is out of reach afterwards
   if (k === "shut") wifi.shut.set(s, a); else if (k === "away" && wifi.shut.get(s) === a) k = "shut";
   const w = k === "deny" ? "" : SAY[k] || String(e && e.message), nm = st.nameOf(s) || s.slice(-6), asked = wifi.ask.delete(s);
@@ -5292,6 +5294,7 @@ function wfGoneWhy(x) {
   const b = o && o.b != null ? o.b : m && m.b != null ? m.b : null, since = at ? cards.ago(Date.now() - at) : "", hm = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }), small = [since, b != null ? "แบต " + b + "%" : ""].filter(Boolean).join(" · ") || "ยังไม่รู้ว่าหลุดเมื่อไหร่";
   if (o && o.boot) return ["boot", "กำลังรีสตาร์ต", "รอเครื่องกลับมา", "boot"];
   if (o && o.p) return ["power", cards.shutText(o), `ดับ ${hm(o.at)} · ${o.h ? since : `หลังกด ${Math.max(1, Math.round((o.at - o.p) / 1000))} วิ`}`, "shut"];
+  if (o && o.u) return ["batt", cards.CUT, `ดับ ${hm(o.at)} · แบตก่อนดับ ${o.b}%`, "shut"];
   if (wfWaits(x)) return ["wifi", x.t, small === "ยังไม่รู้ว่าหลุดเมื่อไหร่" ? "ยังไม่ได้ต่อกับหน้านี้" : small, "wait"];
   if (x.k === "cable") return ["plug", "ต้องเสียบสายใหม่", small, ""];
   if (x.k === "found") return ["wifi", "สายขาด กำลังต่อใหม่", small, "wait"];
@@ -5523,7 +5526,7 @@ async function wfGo(serial) {
 function wfGoneCard(x) {
   const r = x.r, s = r.serial, [ic, t, sub, c] = wfGoneWhy(x), o = cards.dropOf(s), m = mon.monDevs().find((y) => y.s === s), hms = (v) => new Date(v).toLocaleTimeString("th-TH"), kv = (k, v) => [el("span", { text: k }), el("b", { text: v })];
   const at = (o && o.at) || (wifi.lost.get(s) || {}).at || (m && !m.up && m.t) || 0, b = o && o.b != null ? o.b + "%" : m && m.b != null ? m.b + "%" : r.battery ? String(r.battery) : "-";
-  const say = c === "shut" ? `${t} · กดปุ่ม ${hms(o.p)} · ดับ ${hms(o.at)}` : o && !o.boot && c !== "wait" ? `${t} · ${sub} · ก่อนหลุดไม่มีเสียงเตือนกดปุ่มปิดเครื่อง` : t + " · " + sub;
+  const say = o && o.u ? `${t} · ดับกะทันหัน · ${sub} · ไม่มีคนกดปิด (เดา) · เสียบสายแล้วจะรู้เหตุจริง` : c === "shut" ? `${t} · กดปุ่ม ${hms(o.p)} · ดับ ${hms(o.at)}` : o && !o.boot && c !== "wait" ? `${t} · ${sub} · ก่อนหลุดไม่มีเสียงเตือนกดปุ่มปิดเครื่อง` : t + " · " + sub;
   return el("div", { class: "wfcard gone" }, el("h3", {}, el("span", { text: x.name }), el("button", { class: "wfx2", text: "✕", title: "ปิด", "aria-label": "ปิดการ์ด", onclick: () => { wifi.pop = ""; wifiDraw(true); } })),
     el("div", { class: "sub", text: [r.model, "รหัส " + s].filter(Boolean).join(" · ") }),
     el("div", { class: "wfsay " + c }, cards.icon(ic, 20, c === "boot" ? "spin" : ""), el("span", { text: say }), cards.unseen(s) ? el("button", { text: "รับทราบ", onclick: () => cards.seen(s) }) : null),

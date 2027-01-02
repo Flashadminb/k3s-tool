@@ -56,6 +56,8 @@ function going(serial, off) {
 const GOING = { user: "กำลังปิดเครื่อง", re: "กำลังรีสตาร์ต" };
 function quiet(serial) { const a = alerts.get(serial); if (a && a.on) { a.on = false; X.draw(); } }
 function seen(serial) { alerts.delete(serial); X.draw(); }
+/** the alarm is on there: a hold of the button or the menu would have been heard */
+export const guards = (serial) => !!(runs.get(serial) || {}).on;
 export const alertOf = (serial) => alerts.get(serial) || null;
 
 const told = async (serial, job, ok) => {

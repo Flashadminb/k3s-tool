@@ -1,5 +1,5 @@
 // The history inside the big card: what the main computer noted about this device, and what was done to it from a page.
-import { icon, ICON, localEvents } from "./wfcards.js";
+import { icon, ICON, localEvents, dropOf, CUT } from "./wfcards.js";
 import { offWhy } from "./offwhy.js";
 const TABS = [["all", "ทั้งหมด"], ["pwr", "ปิดเครื่อง"], ["net", "หลุด / กลับมา"], ["batt", "แบต"], ["ap", "ย้ายที่"], ["do", "สั่งงาน"]];
 const IN = { pwr: ["pwr", "shut", "boot", "why"], net: ["down", "shut", "up", "new", "gap"], batt: ["chg", "unchg", "low", "hot"], ap: ["ap"], do: ["del", "ilin", "ilout", "lock", "unlock"] };
@@ -24,16 +24,16 @@ async function load(older) {
 }
 const hms = (t) => new Date(t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const bare = (t) => String(t).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u, "");
-/** both lists in one. What the main computer writes down itself is taken from there; this page's own notes only fill what it has not */
+/** both lists in one. What the main computer writes down itself is taken from there; this page's own notes only fill what it has not ("cut" is said at the drop itself) */
 export function merge(far, near, main) {
   const has = (e) => far.some((f) => f.k === e.k && Math.abs(f.at - e.at) < AFTER);
-  return [...far, ...near.filter((e) => !has(e) && (!main || DONE.includes(e.k)))].sort((a, b) => b.at - a.at);
+  return [...far, ...near.filter((e) => e.k !== "cut" && !has(e) && (!main || DONE.includes(e.k)))].sort((a, b) => b.at - a.at);
 }
 function draw() {
   const el = X.el, l = merge(S.evs, localEvents(S.s), X.main(S.s)), kids = []; let day = "";
-  const knows = X.knows(S.s);
+  const knows = X.knows(S.s), lastDown = l.findIndex((e) => e.k === "down");
   l.forEach((e, i) => {
-    const off = offWhy(l, i, knows);
+    const off = offWhy(l, i, knows) || (i === lastDown && (dropOf(S.s) || {}).u ? { k: "off", t: CUT + " · ดับกะทันหัน", sec: 0 } : null);
     if (S.tab !== "all" && !IN[S.tab].includes(e.k) && !(S.tab === "pwr" && off && off.k === "off")) return;
     let r = e.t ? [e.c, e.t, e.x] : X.line(e, S.s); if (!r) return;
     if (off) r = [off.k === "off" ? "bad" : "warn", off.t, [off.sec ? `กดปุ่มก่อนดับ ${off.sec} วินาที` : "", bare(r[1]), r[2]].filter(Boolean).join(" · ")];

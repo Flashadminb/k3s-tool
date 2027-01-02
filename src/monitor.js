@@ -344,10 +344,21 @@ async function oneFile() {
   } catch (e) { X.log("โหลดตัวติดตั้งไม่ได้: " + e.message); }
   btn.disabled = false;
 }
+export const onMac = /Macintosh/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);      // an iPad says Macintosh too
+// a file from the browser may not be started by a double click on a Mac, so Terminal runs the newest one downloaded
+const MAC_RUN = 'bash "$(ls -t ~/Downloads/idata-MAC-setup*.sh | head -1)"';
 /** the installer for a computer that only gives orders over Wi-Fi: no history, no token inside, so anybody logged in may take it */
 export async function secondPc() {
   try {
     const get = async (f) => { const r = await fetch("/wifi/" + f, { cache: "no-store" }); if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); };
+    if (onMac) {
+      const [sh, mjs] = await Promise.all(["idata-bridge-setup-mac.sh", "adb-bridge.mjs"].map(get));
+      X.download(new TextDecoder().decode(sh).replace("__MJS__", b64(mjs)), "idata-MAC-setup.sh", "application/octet-stream");
+      const copied = await navigator.clipboard.writeText(MAC_RUN).then(() => true, () => false);
+      X.log("โหลดไฟล์สำหรับ Mac แล้ว · วางคำสั่งนี้ใน Terminal: " + MAC_RUN);
+      await X.confirmBox(`🍎 โหลดไฟล์สำหรับ Mac แล้ว เหลืออีก 3 ขั้น\n\n1. กด Cmd + Space พิมพ์ Terminal แล้วกด Enter\n2. ${copied ? "กด Cmd + V วางคำสั่ง (คัดลอกให้แล้ว)" : "คัดลอกคำสั่งข้างล่างไปวาง"} แล้วกด Enter\n3. ถ้า Mac ถามสิทธิ์โฟลเดอร์ Downloads ให้กด Allow · รอจนขึ้นว่า "เสร็จแล้ว"\n\n${MAC_RUN}`, "", { info: true });
+      return;
+    }
     const [tpl, mjs, cmd] = await Promise.all(["idata-bridge-setup.cmd", "adb-bridge.mjs", "adb-bridge.cmd"].map(get));
     X.download(new TextDecoder().decode(tpl).replace("__MJS__", b64(mjs)).replace("__CMD__", b64(cmd)).replace("__TOKEN__", "none"), "idata-NORMAL-setup.cmd", "application/octet-stream");
     X.log("โหลดไฟล์คอมทั่วไปแล้ว · ดับเบิลคลิกไฟล์ idata-NORMAL-setup.cmd รอจนขึ้นว่า เสร็จแล้ว");
@@ -372,9 +383,9 @@ function drawSetup() {
   const fold = el("div", {}, el("h3", { text: "💻 1. โหลดโปรแกรมให้แต่ละคอม (เลือกอย่างใดอย่างหนึ่ง)" }),
     el("div", { class: "pcks" },
       kind("a", "คอมเก็บประวัติ", "คอมหลัก + สำรอง", [[1, "เก็บประวัติและสถานะ เปิดค้างไว้ตลอด"], [1, "สั่งงานไร้สายได้"]],
-        el("input", { id: "monPc", maxlength: "40", placeholder: "ตั้งชื่อคอม เช่น คอมหลัก" }), el("button", { id: "monOne", text: "⬇ โหลดไฟล์คอมเก็บประวัติ", onclick: oneFile }), el("small", { text: "ได้ไฟล์ idata-MAIN-setup.cmd · โหลดใหม่ทุกครั้งที่ลงคอมใหม่ · มีรหัสลับ ห้ามส่งต่อ" })),
+        el("input", { id: "monPc", maxlength: "40", placeholder: "ตั้งชื่อคอม เช่น คอมหลัก" }), el("button", { id: "monOne", text: "⬇ โหลดไฟล์คอมเก็บประวัติ", onclick: oneFile }), el("small", { text: "ใช้กับ Windows เท่านั้น · ได้ไฟล์ idata-MAIN-setup.cmd · โหลดใหม่ทุกครั้งที่ลงคอมใหม่ · มีรหัสลับ ห้ามส่งต่อ" })),
       kind("b", "คอมทั่วไป", "คอมที่เหลือ", [[1, "สั่งงานไร้สายได้"], [0, "ไม่เก็บประวัติ"]],
-        el("button", { id: "monTwo", text: "⬇ โหลดไฟล์คอมทั่วไป", onclick: secondPc }), el("small", { text: "ได้ไฟล์ idata-NORMAL-setup.cmd · ใช้ไฟล์เดียวกันได้ทุกคอม · โหลดจากหน้าไร้สายก็ได้ เป็นไฟล์เดียวกัน" }))),
+        el("button", { id: "monTwo", text: "⬇ โหลดไฟล์คอมทั่วไป", onclick: secondPc }), el("small", { text: "ได้ไฟล์ idata-NORMAL-setup.cmd · ใช้ไฟล์เดียวกันได้ทุกคอม Windows · Mac ให้เปิดเว็บที่ Mac แล้วกดปุ่มนี้ จะได้ไฟล์ของ Mac · โหลดจากหน้าไร้สายก็ได้ เป็นไฟล์เดียวกัน" }))),
     el("div", { class: "tnote", text: "ดับเบิลคลิกไฟล์ที่โหลดมา รอจนขึ้นว่า \"เสร็จแล้ว\" · คอมเก็บประวัติให้ตอบ Y ตอนถามว่าให้เปิดเองไหม และตั้งคอมไม่ให้หลับ" }),
     el("h3", { style: "margin-top:18px", text: "⭐ 2. เลือกว่าเครื่องไหนเป็นคอมหลัก" }),
     el("div", { id: "monKeys" }),

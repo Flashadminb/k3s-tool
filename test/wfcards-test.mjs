@@ -62,6 +62,12 @@ await page.click('#wfDetail .lgt button:has-text("แบต")'); ok((await page.
 { const h = await (await page.$("#wfDetail h3")).boundingBox(), a = await (await page.$("#wfDetail")).boundingBox(); await page.mouse.move(h.x + 500, h.y + 10); await page.mouse.down(); await page.mouse.move(h.x + 380, h.y + 30, { steps: 4 }); await page.mouse.up(); const b = await (await page.$("#wfDetail")).boundingBox(); ok(Math.abs(b.x - a.x) > 50 && b.width === a.width, "moved by its title"); }
 await page.keyboard.press("Escape"); ok(await gone("#wfDetail"), "Esc closes it"); await page.click(card(9)); ok(await is("#wfDetail .wftools"), "a click opens it too"); await page.click("#wfDetail .wfx2"); ok(await gone("#wfDetail"), "and the cross closes it");
 await page.click(card(7)); ok((await is("#wfDetail .wfcard.gone")) && (await is("#wfDetail .lg .ev")), "a grey one opens as well, with its history"); await shot("biggone"); await page.keyboard.press("Escape");
+{ // the last place: this page's own reading or the main computer's, whichever is newer
+  const place = async (own, main) => { await page.evaluate(([s, own, main]) => { const k = "k3s-tool:registry", r = JSON.parse(localStorage.getItem(k) || "{}"), now = Date.now(); r[s] = { ...r[s], apBssid: own ? "AA:AA:AA:00:00:08" : undefined, apAt: own ? now - own * 60000 : undefined }; localStorage.setItem(k, JSON.stringify(r));
+      window.__setMon(main ? { now, at: now, cfg: {}, jobs: [], base: {}, devs: [{ s, m: "K3S", st: "lost", up: 0, t: now - main * 60000, b: 9, a: "BB:BB:BB:00:00:07", r: -69, at: now - main * 60000, fl: 0, w: [], od: [], e: "off" }] } : null); }, [S(7), own, main]);
+    await page.click(card(7)); await is("#wfDetail .wfcard.gone"); const t = await page.$$eval("#wfDetail .kv span", (l) => l.find((x) => x.textContent === "ตำแหน่งล่าสุด").nextElementSibling.textContent); await page.keyboard.press("Escape"); await gone("#wfDetail"); return t; };
+  const a = await place(110, 15), b = await place(5, 15), c = await place(0, 15), d = await place(0, 0);
+  ok(a.includes("BB:BB:BB:00:00:07") && b.includes("AA:AA:AA:00:00:08") && c.includes("BB:BB:BB:00:00:07") && d === "ยังไม่รู้", "last place = the newest reading, its own or the main computer's: " + [a, b, c, d].join(" | ")); }
 await page.click("#wfFeed button"); ok(await is("#wfDetail .wfcard"), "the strip at the bottom opens the device"); await page.keyboard.press("Escape");
 
 console.log("phone");

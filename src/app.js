@@ -5420,10 +5420,16 @@ function wfStateOf(r) {
 }
 /** a row that is not connected, whatever the reason */
 const wfGone = (x) => x.k === "lost" || x.k === "found" || x.k === "cable";
-// last known place of a register row: AP name + zone + the time it was read
+/** last known place { ap, at } of a device, or null: what this page read itself or what the main computer read, whichever is newer */
+function wfPlace(r) {
+  const m = mon.monDevs().find((y) => y.s === r.serial);
+  return m && m.a && m.at > (r.apAt || 0) ? { ap: m.a, at: m.at } : r.apBssid ? { ap: r.apBssid, at: r.apAt || 0 } : null;
+}
+// in words: AP name + zone + the time it was read
 function wfWhere(r) {
-  const m = trkAp(r.apBssid), dv = devices.get(r.serial), live = dv && !dv.closed;
-  return (m ? m.ap.name + " · " + zoneName(trkZ(m.ap.zone)) : "AP " + r.apBssid) + " · " + (live ? "ปัจจุบัน " : "เห็นล่าสุด ") + fmtTime(r.apAt);
+  const p = wfPlace(r); if (!p) return "ยังไม่รู้";
+  const m = trkAp(p.ap), dv = devices.get(r.serial), live = dv && !dv.closed;
+  return (m ? m.ap.name + " · " + zoneName(trkZ(m.ap.zone)) : "AP " + p.ap) + " · " + (live ? "ปัจจุบัน " : "เห็นล่าสุด ") + fmtTime(p.at);
 }
 function wifiAllRows() {
   const rows = registryRows().map((r) => { const [k, t, w] = wfStateOf(r); return { k, t, w: w || wifi.whyS.get(r.serial) || "", r, name: st.nameOf(r.serial) || r.name || r.model || "เครื่อง", addr: (devices.get(r.serial) || {}).addr || (wifi.lost.get(r.serial) || {}).addr || wifi.addrs.get(r.serial) || r.addr || r.wifiAddr || "", seen: r.viaAt || r.lastSeen || 0 }; });
@@ -5437,7 +5443,7 @@ function wifiAllRows() {
 /** what can be done with a device that is not connected: on its line in the table and on its big card */
 function wfGoneBtns(x) {
   if (!x.r) return [];
-  const s = x.r.serial, on = (fn) => (e) => { e.stopPropagation(); fn(); }, seen = x.r.apBssid && trkAp(x.r.apBssid) ? { t: wfWhere(x.r).split(" · ")[0], n: "เห็นล่าสุด " + fmtTime(x.r.apAt), go: wfWhere(x.r).split(" · ")[0], at: x.r.apAt || 0, dots: [] } : null;
+  const s = x.r.serial, on = (fn) => (e) => { e.stopPropagation(); fn(); }, p = wfPlace(x.r), ap = p && trkAp(p.ap), seen = ap ? { t: ap.ap.name, n: "เห็นล่าสุด " + fmtTime(p.at), go: ap.ap.name, at: p.at, dots: [] } : null;
   return [wfGone(x) && !wifi.ask.has(s) && wifi.direct && wifi.addrs.has(s) ? el("button", { class: "wftry", text: "🔄 ลองต่อเลย", onclick: on(() => wifiTry(s)) }) : null,
     !(x.net && x.net.state === "device") ? monBtn(s) : null,
     wfGone(x) && find.mayCall(s) ? el("button", { class: "wfcall", text: "📞 เรียกเบอร์", title: "เครื่องหลุดหรือเปิดใหม่ ใช้มือถือ Android เดินเรียกเบอร์บลูทูธ (ทดลอง)", onclick: on(() => find.openCall(s, seen, x.name)) }) : null,
@@ -5459,7 +5465,7 @@ function wifiAllDraw() {
     el("td", {}, el("span", { class: "wst " + x.k, text: x.t }), wfGone(x) && x.w ? el("div", { class: "sub", text: x.w }) : null),
     el("td", { text: x.addr || "-" }),
     el("td", { text: x.seen ? fmtTime(x.seen) : "-" }),
-    el("td", {}, x.r && x.r.apBssid ? el("div", { class: "wfwh" }, el("span", { text: wfWhere(x.r) }), el("button", { class: "wfpin", text: "📍", title: "ดูบนแผนที่ Tracker", onclick: () => wifiLocate([x.r.serial]) })) : el("span", { class: "sub", text: "ยังไม่รู้ตำแหน่ง" })),
+    el("td", {}, x.r && wfPlace(x.r) ? el("div", { class: "wfwh" }, el("span", { text: wfWhere(x.r) }), el("button", { class: "wfpin", text: "📍", title: "ดูบนแผนที่ Tracker", onclick: () => wifiLocate([x.r.serial]) })) : el("span", { class: "sub", text: "ยังไม่รู้ตำแหน่ง" })),
     el("td", {}, x.net && x.net.state === "device" ? el("button", { text: "ต่อ", onclick: () => wfOpen(x.net.serial) }) : null, ...wfGoneBtns(x)))) :
     [el("tr", {}, el("td", { colspan: "7", class: "wnote", text: all2.length ? "ไม่พบเครื่องที่ค้นหา" : "ยังไม่มีเครื่องในทะเบียน" }))]));
 }
@@ -5491,7 +5497,7 @@ function wfGoneCard(x) {
   return el("div", { class: "wfcard gone" }, el("h3", {}, el("span", { text: x.name }), el("button", { class: "wfx2", text: "✕", title: "ปิด", "aria-label": "ปิดการ์ด", onclick: () => { wifi.pop = ""; wifiDraw(true); } })),
     el("div", { class: "sub", text: [r.model, "รหัส " + s].filter(Boolean).join(" · ") }),
     el("div", { class: "wfsay " + c }, cards.icon(ic, 20, c === "boot" ? "spin" : ""), el("span", { text: say }), cards.unseen(s) ? el("button", { text: "รับทราบ", onclick: () => cards.seen(s) }) : null),
-    el("div", { class: "wftwo" }, el("div", { class: "wfcol" }, el("div", { class: "kv" }, ...kv("สถานะ", x.t), ...(x.w ? kv("เพราะ", x.w) : []), ...kv("หลุดเมื่อ", at ? fmtTime(at) : "ยังไม่รู้"), ...kv("แบตก่อนหลุด", b), ...kv("ที่อยู่ในเครือข่าย", x.addr || "-"), ...kv("ระบบ", r.android ? "Android " + r.android : "-"), ...kv("ล็อกออกงาน", r.fieldLock || "-"), ...kv("ตำแหน่งล่าสุด", r.apBssid ? wfWhere(r) : "ยังไม่รู้"))), wfhist.logBox(s)),
+    el("div", { class: "wftwo" }, el("div", { class: "wfcol" }, el("div", { class: "kv" }, ...kv("สถานะ", x.t), ...(x.w ? kv("เพราะ", x.w) : []), ...kv("หลุดเมื่อ", at ? fmtTime(at) : "ยังไม่รู้"), ...kv("แบตก่อนหลุด", b), ...kv("ที่อยู่ในเครือข่าย", x.addr || "-"), ...kv("ระบบ", r.android ? "Android " + r.android : "-"), ...kv("ล็อกออกงาน", r.fieldLock || "-"), ...kv("ตำแหน่งล่าสุด", wfWhere(r)))), wfhist.logBox(s)),
     el("div", { class: "wftools" }, el("div", { class: "wfg" }, el("h4", {}, el("span", { text: "ตามเครื่องกลับมา" })), el("div", { class: "g n3" }, ...wfGoneBtns(x), el("button", { text: "🗺 ดูตำแหน่ง", onclick: () => wifiLocate([s]) })))));
 }
 /** the big card of one connected device: how it stands, its history and every tool for it */
@@ -5536,7 +5542,7 @@ function wfCard(d) {
       ...kv("ล็อกออกงาน", locked ? "ล็อกอยู่" : "ไม่ล็อก"),
       ...kv("iLauncher", i.kiosk ? "ใช้อยู่" : (i.il || []).length ? "ออกอยู่ (มีแอป)" : ilMaybe(d) ? "ยังไม่รู้จัก" : "ไม่มี"), ...(hasIl || !i.home ? [] : kv("แอปหน้าหลัก", i.home)),
       ...(find.mayFind() ? kv("เบอร์บลูทูธ", find.btText(d.serial)) : []),
-      ...kv("ตำแหน่งล่าสุด", r && r.apBssid ? wfWhere(r) : "ยังไม่รู้"))), wfhist.logBox(d.serial)),
+      ...kv("ตำแหน่งล่าสุด", wfWhere(r || { serial: d.serial })))), wfhist.logBox(d.serial)),
     el("div", { class: "wftools" }, grp("ลบไฟล์", 2, "",
       hasIl ? el("select", { class: "wfsel wide", title: "วิธีลบ", onchange: (e) => wifi.delWay.set(d.serial, e.target.value) },
         ...[["", "ลบแบบธรรมดา"], ["out", "ออก iLauncher ก่อนลบ แล้วกลับเข้าให้เอง"]].map(([v, t]) => el("option", { value: v, text: t, ...((v === "out") === !!wayOut() ? { selected: "" } : {}), ...(v && !i.kiosk ? { disabled: "" } : {}) }))) : null,

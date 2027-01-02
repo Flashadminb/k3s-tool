@@ -1,6 +1,7 @@
 // Device history + lost-device alerts (docs/ideas/device-history.md): the red/yellow bar on the Wi-Fi and Tracker pages
 // and the Tracker tab "🕒 ประวัติเครื่อง". The data comes from the always-on bridge through worker/monitor.js.
 import { diagnose, CAUSES } from "./diag.js";
+import { BOOT } from "./bootwhy.js";
 let X = null;            // helpers handed over by app.js
 let data = null, loading = false, err = "", loadedAt = 0, histAt = 0;
 const ui = { filt: "all", q: "", serial: "", evs: [], more: false, model: "", review: null, seq: 0 };
@@ -60,6 +61,16 @@ function hint(d) {
   if (d.b != null && d.b <= 10 && !d.c) return "น่าจะแบตหมด";
   const z = zoneOf(d.a);
   return z && z.door ? "อาจออกไปกับรถ" : d.e === "off" ? "ปิดเครื่องหรืออยู่นอกสัญญาณ" : "";
+}
+/** why it was off, read from the device itself: [words, when], or null. "ครั้งก่อน" = it says nothing about the time it is gone now, or the device has started again since */
+function bootWhy(d) {
+  const w = d.why; if (!w || !BOOT[w.k]) return null;
+  const old = (!d.up && w.at < d.t) || (d.u && d.u - w.at > 2 * MIN);
+  return [`ดับครั้ง${old ? "ก่อน" : "ล่าสุด"}: ${BOOT[w.k]}`, new Date(w.at).toLocaleString("th-TH", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })];
+}
+function hintCell(d) {
+  const t = [hint(d), ...d.w.map((k) => WARN[k]), d.od.length ? "🆕 แอปแปลก " + d.od.length : ""].filter(Boolean).join(" · "), w = bootWhy(d);
+  return X.el("td", {}, t, w ? X.el("div", { class: "mwhy" }, X.el("b", { text: w[0] }), ` (${w[1]})`) : "");
 }
 const ST = { ok: ["ต่ออยู่", "g"], flap: ["ติดๆดับๆ", "y"], lost: ["ต่อไม่ได้", "r"], unk: ["ไม่รู้ (ตัวกลางเงียบ)", "m"] };
 const WARN = { low: "🪫 แบตต่ำ", hot: "🌡 ร้อน", full: "💾 พื้นที่น้อย" };
@@ -127,7 +138,7 @@ function draw() {
     .sort((a, b) => ord[a.st] - ord[b.st] || (a.up ? nameOf(a).localeCompare(nameOf(b), "th", { numeric: true }) : a.t - b.t));
   $("monTb").replaceChildren(...(rows.length ? rows.map((d) => el("tr", { class: d.s === ui.serial ? "on" : "", onclick: () => pick(d.s) },
     el("td", {}, el("b", { text: full(d) }), X.el("div", { class: "tnote", text: nameOf(d) === d.m ? "" : d.m })), el("td", {}, pill(d)), el("td", { text: d.up ? "—" : dur(nowT() - d.t) }), el("td", { text: batt(d) }), el("td", { text: apName(d.a) }),
-    el("td", { text: [hint(d), ...d.w.map((k) => WARN[k]), d.od.length ? "🆕 แอปแปลก " + d.od.length : ""].filter(Boolean).join(" · ") })))
+    hintCell(d)))
     : [el("tr", {}, el("td", { colspan: "6", class: "tnote", text: D.length ? "ไม่มีเครื่องในกลุ่มนี้" : "ยังไม่มีเครื่อง" }))]));
   drawDev();
 }

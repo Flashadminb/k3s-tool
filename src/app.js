@@ -1935,7 +1935,7 @@ async function loadInfo(d) {
   const mv = (k) => { const m = mem.match(new RegExp(k + ":\\s*(\\d+)")); return m ? +m[1] : 0; };
   i.ram = { total: mv("MemTotal"), avail: mv("MemAvailable") };
   i.uptime = parseFloat((await d.sh("cat /proc/uptime")).out) || 0; i.bootAt = i.uptime ? Date.now() - i.uptime * 1000 : 0;
-  i.boot = readBoot((await d.sh(BOOT_CMD)).out); sayBoot(d);
+  i.boot = readBoot((await d.sh(BOOT_CMD)).out); sayBoot(d); keepBoot(d);
   // Which app is the home screen? iLauncher (company kiosk) switches USB debugging off when you leave Settings
   const home = hasCap(d, "cmd")
     ? (await d.sh("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN 2>/dev/null | tail -1")).out.trim()
@@ -1984,6 +1984,11 @@ function sayBoot(d) {
   if (fresh) st.save("bootAt", { ...all, [d.serial]: Math.round(i.bootAt) });
   if (!(fresh && (was || i.uptime < 3600)) && !back) return;
   d.bootSaid = true; log(`${label(d)}: ${bootLine(i)}`); mon.sayOff(d.serial, bootText(i.boot), i.bootAt);
+}
+/** the same reason to the central system, for the history table on every computer (once per connection; the server's clock counts back from "ago") */
+function keepBoot(d) {
+  const i = d.info; if (d.bootKept || auth.me.role === "local" || !i.boot || !i.uptime) return;
+  d.bootKept = true; auth.apiPost("/api/mon/why", { serial: d.serial, k: i.boot.k, ago: Math.round(i.uptime * 1000) }).catch(() => { d.bootKept = false; });
 }
 const bootLine = (i) => `ดับครั้งล่าสุด: ${bootText(i.boot)} · เปิดกลับมา ${fmtTime(i.bootAt)}`;
 

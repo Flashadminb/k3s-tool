@@ -326,6 +326,10 @@ try {
     ok((await send([dev("M1")], [], "pc2")).status === 409, "a second bridge is refused while the first is working");
     let v = await mon(nokC);
     ok(v.ready && !v.silent && v.devs.length === 4 && v.devs.every((x) => x.st === "ok" && !x.od.length) && v.devs.find((x) => x.s === "M3").w.join() === "low", "members see every device; no app warning before a list is locked");
+    { const why = (k, ago, c = nokC, serial = "M1") => post("/api/mon/why", { serial, k, ago }, c), kept = async () => { const r = (await req("/api/mon", { cookie: owner })).j; return r.devs.find((d) => d.s === "M1")?.why; };
+      await why("key", 3600e3); const a = await kept(); await why("user", 3610e3); const b = await kept(); await why("re", 60e3); const c = await kept();
+      ok(a?.k === "key" && b?.k === "key" && c?.k === "re" && c.at > a.at, "why a device was off is kept per device, and only a later start replaces it: " + JSON.stringify([a, b, c]));
+      ok((await why("<b>", 1)).status === 400 && (await why("key", -1)).status === 400 && (await why("key", 1, "")).status === 401, "a wrong reason, a wrong time or no login: refused"); }
     const t0 = Date.now();
     await send([dev("M1", { a: B, aT: t0 - 5, c: 1 }), dev("M2", { up: 0, at: 0 }), dev("M3", { b: 9 }), dev("M4")]);
     let hs = (await req("/api/mon/hist?serial=M1", { cookie: nokC })).j.l;
@@ -528,6 +532,8 @@ try {
   await page.waitForSelector("#monDev .mev", { timeout: 10000 });
   mt = await page.textContent("#monDev");
   ok(!(await page.textContent("#monPane")).includes("null"), "no stray \"null\" text in the history tab");
+  await page.waitForSelector("#monTb .mwhy", { timeout: 25000 }).catch(() => {});      // M1 has the reason posted above
+  ok(/ดับครั้ง(ล่าสุด|ก่อน): มีคนกดรีสตาร์ต \(/.test(await page.textContent("#monTb")), "the table says why a device was off, as the device noted it");
   ok(mt.includes("ย้าย 21AP9 → 21AP14") && mt.includes("เริ่มชาร์จ") && mt.includes("com.new.game") && (await page.$$("#monDev .mmap polyline")).length === 1, "timeline with access point names, new app and today's way");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + "-mon.png" });
   if (process.env.SHOT) await page.locator("#monPane").screenshot({ path: process.env.SHOT + "-monfull.png" });

@@ -139,7 +139,8 @@ async function loadAll(env) {
   const m = new Map(((await env.DB.prepare("SELECT k, v FROM mon_state").all()).results || []).map((r) => [r.k, r.v]));
   const base = parse(m.get("base"), {});
   const jobs = [...m].filter(([k]) => k.startsWith("job:")).map(([k, v]) => ({ s: k.slice(4), ...parse(v, {}) }));
-  return { jobs, tg: parse(m.get("tg"), {}), tgh: parse(m.get("tgh"), {}), main: parse(m.get("main"), ""), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
+  const why = Object.fromEntries([...m].filter(([k]) => k.startsWith("why:")).map(([k, v]) => [k.slice(4), parse(v, null)]));
+  return { why, jobs, tg: parse(m.get("tg"), {}), tgh: parse(m.get("tgh"), {}), main: parse(m.get("main"), ""), st: parse(m.get("state"), { d: {} }), cfg: cleanCfg(parse(m.get("cfg"), {})), base: { v: base.v || 0, m: base.m || {}, allow: base.allow || [] } };
 }
 const put = (env, k, v) => env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, JSON.stringify(v));
 /** the comparison runs inside the database: 150 long lists are too much for the Worker's 10 ms */
@@ -265,15 +266,15 @@ export async function monReport(req, env, body, json, now = Date.now()) {
 export async function monApi(env, url, m, body, who, json, bad, logAct, now = Date.now()) {
   const p = url.pathname;
   if (p === "/api/mon" && m === "GET") {
-    const { st, cfg, base, jobs, tg, tgh } = await loadAll(env);
+    const { st, cfg, base, jobs, tg, tgh, why } = await loadAll(env);
     const quiet = st.at ? now - st.at : 0, silent = !st.at || quiet > cfg.silent * MIN;
     return json({ now, at: st.at || 0, silent, quiet, cfg, ready: String(env.MON_TOKEN || "").trim().length >= 24, full: st.full === dayOf(now),
       store: supaOf(env) ? { on: true, why: st.sb ? st.sb.why || "" : "", msg: st.sb && st.sb.msg || "", mb: st.sb ? st.sb.mb ?? null : null, cap: SUPA_CAP } : { on: false },
       base: Object.fromEntries(Object.entries(base.m).map(([k, v]) => [k, { at: v.at, by: v.by, n: v.pk.length }])), pending: st.bv !== undefined && st.bv !== base.v,
       ...(who.owner ? { tg: tgView(env, tg, tgh) } : {}), jobs: jobs.filter((j) => now - j.at < JOB_MS),
       devs: Object.entries(st.d).map(([s, d]) => ({ s, m: d.m || "", st: statusOf(d, cfg, now, silent), up: d.up, t: d.t, b: d.b ?? null, c: d.c ?? null, h: d.h ?? null, f: d.f ?? null, u: d.u ?? null, n: d.n || 0, ip: d.ip || "", a: d.a || null, r: d.r ?? null, g: d.g || null, e: d.up ? "" : d.e || "",
-        at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS }))
-        .concat((st.miss || []).filter((x) => !st.d[x.s]).map((x) => ({ s: x.s, nm: x.n, m: x.m, st: silent ? "unk" : now - x.t > cfg.lost * MIN ? "lost" : "flap", up: 0, t: x.t, e: x.e, b: null, c: null, h: null, f: null, u: null, n: 0, ip: "", a: null, r: null, g: null, at: 0, fl: 0, w: [], od: [], cap: false }))) });
+        at: d.at || 0, fl: (d.fl || []).filter((t) => now - t < HOUR).length, w: Object.keys(d.w || {}), od: cfg.app ? d.od || [] : [], why: why[s] || null, cap: !!d.ev && d.ev[0] === dayOf(now) && d.ev[1] >= DEV_EVENTS }))
+        .concat((st.miss || []).filter((x) => !st.d[x.s]).map((x) => ({ s: x.s, nm: x.n, m: x.m, st: silent ? "unk" : now - x.t > cfg.lost * MIN ? "lost" : "flap", up: 0, t: x.t, e: x.e, why: why[x.s] || null, b: null, c: null, h: null, f: null, u: null, n: 0, ip: "", a: null, r: null, g: null, at: 0, fl: 0, w: [], od: [], cap: false }))) });
   }
   if (p === "/api/mon/hist" && m === "GET") {
     const before = Number(url.searchParams.get("before")) || now + DAY, since = Number(url.searchParams.get("since")) || 0;
@@ -307,6 +308,14 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     if (l.length) await env.DB.batch([env.DB.prepare("DELETE FROM mon_ev WHERE serial=? AND kind='pwr' AND at<?").bind(s, now - 30 * DAY),
       env.DB.prepare("INSERT OR IGNORE INTO mon_ev(serial,at,kind,v) SELECT ?, value, 'pwr', '{}' FROM json_each(?)").bind(s, JSON.stringify(l))]);
     return json({ ok: true, n: l.length });
+  }
+  if (p === "/api/mon/why" && m === "POST") {
+    // why a device was off the last time, as a page read it from the device (src/bootwhy.js). One row per device, rewritten only for a later start
+    const s = String(body.serial || ""), k = String(body.k || ""), ago = num(body.ago, 0, 400 * DAY);
+    if (!SERIAL.test(s) || !/^[a-z]{1,6}$/.test(k) || ago == null) return bad("ข้อมูลไม่ถูกต้อง");
+    await env.DB.prepare("INSERT INTO mon_state(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE json_extract(excluded.v,'$.at') > json_extract(mon_state.v,'$.at') + ?")
+      .bind("why:" + s, JSON.stringify({ k, at: now - ago }), 2 * MIN).run();
+    return json({ ok: true });
   }
   if (p === "/api/mon/act" && m === "POST") {
     // what was done to a device from a page (files deleted, in or out of iLauncher, locked): one line in its history, with who did it
@@ -389,7 +398,7 @@ export async function monApi(env, url, m, body, who, json, bad, logAct, now = Da
     if (S) try { await rpc(S, "mon_drop", { serial: s }); } catch (e) { return bad("ติดต่อ Supabase ไม่ได้ ยังไม่ได้ลบ ลองใหม่อีกครั้ง", 502); }
     delete st.d[s]; st.miss = (st.miss || []).filter((x) => x.s !== s);
     // out of the wireless system too, or it would be named as gone again; connecting it once puts it back
-    await env.DB.batch([env.DB.prepare("UPDATE devices SET wifi_addr=NULL WHERE serial=?").bind(s), put(env, "state", st), env.DB.prepare("DELETE FROM mon_ev WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_apps WHERE serial=?").bind(s)]);
+    await env.DB.batch([env.DB.prepare("UPDATE devices SET wifi_addr=NULL WHERE serial=?").bind(s), put(env, "state", st), env.DB.prepare("DELETE FROM mon_ev WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_apps WHERE serial=?").bind(s), env.DB.prepare("DELETE FROM mon_state WHERE k=?").bind("why:" + s)]);
     await logAct("เลิกเฝ้าเครื่อง · " + s);
     return json({ ok: true });
   }

@@ -588,6 +588,17 @@ try {
   if (process.env.SHOT) await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-monsetup.png" });
   const [two] = await Promise.all([page.waitForEvent("download"), page.click("#monTwo")]), twot = require("fs").readFileSync(await two.path(), "utf8");
   ok(two.suggestedFilename() === "idata-NORMAL-setup.cmd" && !/idb_[\w-]{43}/.test(twot) && twot.includes("$TOKEN = 'none'"), "the other computers' file has its own button and name, and no token");
+  { // the same button on a Mac: a file for Terminal, the command to run it and the steps
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await ctx.storageState(), permissions: ["clipboard-read", "clipboard-write"], userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36" }), m = await c.newPage();
+    await m.goto(base + "/#wifi"); await m.waitForSelector("#wfGate:not([hidden]) .wfgo", { timeout: 15000 });
+    ok((await m.textContent("#wfGate")).includes("Terminal"), "on a Mac the wireless page speaks of Terminal, not of a double click");
+    if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + "-macgate.png" });
+    const [d] = await Promise.all([m.waitForEvent("download"), m.click("#wfGate button:has-text('โหลดโปรแกรม')")]), t = require("fs").readFileSync(await d.path(), "utf8"); await m.waitForSelector("#dlg:not([hidden])");
+    const clip = await m.evaluate(() => navigator.clipboard.readText());
+    ok(d.suggestedFilename() === "idata-MAC-setup.sh" && !t.includes("\r") && !/idb_[\w-]{43}/.test(t) && Buffer.from(t.match(/^MJS='([^']+)'/m)[1], "base64").equals(require("fs").readFileSync("tools/adb-bridge.mjs")), "a Mac gets its own file with the bridge inside and no token");
+    ok(clip.startsWith("bash ") && clip.includes("idata-MAC-setup*.sh") && (await m.textContent("#dlgText")).includes(clip), "the command is copied and shown with the steps");
+    if (process.env.SHOT) await m.screenshot({ path: process.env.SHOT + "-macsteps.png" });
+    await m.click("#dlgOk"); await c.close(); }
   if (process.env.SHOT) { await page.locator("#monSetup").scrollIntoViewIfNeeded(); await page.locator("#monSetup").screenshot({ path: process.env.SHOT + "-pcs.png" }); }
   // why devices drop: counted from what was kept
   await page.click("#monDiagGo"); await page.waitForSelector("#monDiagFile");

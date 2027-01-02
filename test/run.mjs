@@ -1513,7 +1513,7 @@ await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); wi
   document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
 await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }).catch(() => {}); await page.waitForTimeout(3000);
 ok(await page.isHidden("#wfUpd") && await page.evaluate(() => { const u = document.getElementById("setUpd"); return !u.hidden && !!u.closest("#setApp.owner-only") && u.textContent.includes("หลักหรือสำรองเหมือนเดิม"); }), "the main computer with last version's bridge: nothing on the wireless page, the update waits on the owner's settings page");
-await page.evaluate(() => { window.__hub.quick = true; }); ok(await page.waitForFunction(() => document.getElementById("setUpd").hidden, null, { timeout: 12000 }).then(() => true, () => false), "updated: the note is gone");
+await page.evaluate(() => { window.__hub.quick = window.__hub.share = true; }); ok(await page.waitForFunction(() => document.getElementById("setUpd").hidden, null, { timeout: 12000 }).then(() => true, () => false), "updated: the note is gone");
 await page.evaluate(() => [...document.querySelectorAll("#wifiApp button")].find((b) => b.textContent.includes("เครื่องทั้งหมด")).click());
 const row95 = (t) => page.waitForFunction((t) => [...document.querySelectorAll("#wfTb tr")].some((x) => x.textContent.includes("TESTSERIAL001") && x.textContent.includes(t)), t, { timeout: 6000 }).then(() => true, () => false);
 // a 95W serves one computer at a time: with the main computer at work it is let go when idle, stays on the page, and any command calls it again
@@ -1523,7 +1523,8 @@ await page.evaluate(() => { localStorage.setItem("k3s-tool:restAfter", "1000"); 
 await page.waitForTimeout(6500); ok(await page.evaluate(() => !window.__wdevs.TESTSERIAL001.resting), "95W, no main computer: the page keeps the link");
 await mon1({}, {}); ok(await rest1() && await row95("พักสายให้คอมหลัก", ""), "95W, main computer at work: let go when idle, still listed as ready");
 await page.evaluate(() => window.__wdevs.TESTSERIAL001.sh("echo hi")); ok(await page.evaluate(() => window.__wakes === 1 && !window.__wdevs.TESTSERIAL001.closed), "a command calls it again by itself");
-await rest1(); await mon1({ silent: true }, {});
+await page.evaluate(() => window.__wfPop("TESTSERIAL001")); ok(await rest1(), "let go as well while its card is open: another computer may need it");
+await page.evaluate(() => window.__wfPop("")); await mon1({ silent: true }, {});
 ok(await page.waitForFunction(() => !window.__wdevs.TESTSERIAL001.resting && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer went silent: the page takes the device back");
 await mon1({}, {}); await rest1(); await page.evaluate(() => { window.__dir = window.__direct["10.0.0.9:5555"]; delete window.__direct["10.0.0.9:5555"]; const n = Date.now; window.__now = n; Date.now = () => n() + 200000; }); await mon1({}, { up: 0, st: "lost" });
 ok(await page.waitForFunction(() => window.__wdevs.TESTSERIAL001.closed, null, { timeout: 9000 }).then(() => true, () => false), "the main computer lost it and the page does not reach it either: no longer shown as ready");
@@ -1558,7 +1559,7 @@ console.log("Wireless: deleting on a device that refuses it inside iLauncher (AR
   const tile = () => page.evaluate(() => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return e ? e.className.replace("wfneed ", "") : ""; }), tileIs = (t) => page.waitForFunction((t) => { const e = document.querySelector('#wfList .wfdev[data-serial="TESTSERIAL001"] .wfneed'); return (e ? e.className.replace("wfneed ", "") : "") === t; }, t, { timeout: 6000 }).then(() => true, () => false);
   // as its own part of the page test: the device first goes from the cable to wireless, as the section above does it
   if (!(await page.evaluate(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed))) {
-    fresh = true; await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true, quick: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
+    fresh = true; await page.evaluate(() => { localStorage.setItem("k3s-tool:askGap", "[0,0]"); window.__hub = { mon: true, key: true, fast: true, clear: true, calm: true, w95: true, quick: true, share: true }; window.__direct = { "10.0.0.9:5555": "TESTSERIAL001" };
       const r = JSON.parse(localStorage.getItem("k3s-tool:registry")); r.TESTSERIAL001 = { ...r.TESTSERIAL001, wifiAddr: "10.0.0.9:5555", wifiAddrAt: Date.now() }; localStorage.setItem("k3s-tool:registry", JSON.stringify(r));
       document.querySelector("#modeSw button[data-mode=wifi]").click(); const e = new Event("disconnect"); e.device = { serialNumber: "TESTSERIAL001" }; navigator.usb.dispatchEvent(e); });
     await page.waitForFunction(() => window.__wdevs && window.__wdevs.TESTSERIAL001 && window.__wdevs.TESTSERIAL001.via === "wifi" && !window.__wdevs.TESTSERIAL001.closed, null, { timeout: 40000 }); await page.waitForTimeout(3000);

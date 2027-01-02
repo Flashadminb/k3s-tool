@@ -43,6 +43,8 @@ export const hasWebUsb = () => !!mgr;
 // Quote a value for the device shell: a'b -> 'a'\''b'
 export const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
+/** said when a resting device is in use by another computer (a 95W serves one at a time) */
+export const TAKEN = "คอมอื่นกำลังใช้เครื่องนี้อยู่ · รอสักครู่แล้วสั่งใหม่";
 /** One connected Android device. Errors thrown with HELP codes are mapped to guides in app.js */
 export class Device {
   constructor(adb, serial) {
@@ -79,8 +81,12 @@ export class Device {
       if (this.resting) {
         if (!this._waking) this._waking = this._again().then((adb) => {
           if (this.closed) { adb.close().catch(() => {}); throw new Error("UNPLUGGED"); }
-          this.resting = false; this._link(adb);
-        }).catch(() => { this.resting = false; this._gone(); throw new Error("UNPLUGGED"); }).finally(() => { this._waking = null; });
+          this.resting = false; this.taken = 0; this._link(adb);
+        }).catch((e) => {
+          // it took every call but said nothing: another computer is on it. Not gone: it goes on resting, and the next command asks again
+          if (!this.closed && e.message === "TIMEOUT") { this.taken = Date.now(); throw new Error(TAKEN); }
+          this.resting = false; this._gone(); throw new Error("UNPLUGGED");
+        }).finally(() => { this._waking = null; });
         await this._waking;
       }
       return await work();
@@ -398,9 +404,9 @@ export async function openDirect(addr, ms = 12000) {
     dev.via = "wifi"; dev.addr = addr;
     dev.serial = (await Promise.race([dev.sh("getprop ro.serialno"), late])).out.trim() || addr;
     // back after a rest: the address may belong to another device by now, so the serial is checked before anything is sent to it.
-    // Taken but silent = the main computer is reading it this moment: once more
+    // Taken but silent = another computer is on it: the main one reads for a moment, a page lets go after 30 s without work. So keep trying for longer than that
     dev._again = async () => {
-      let x; try { x = await openDirect(addr); } catch (e) { if (!/TIMEOUT|UNPLUGGED/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); x = await openDirect(addr); }
+      let x; for (let i = 1; !x; i++) try { x = await openDirect(addr); } catch (e) { if (i > 2 || !/TIMEOUT|UNPLUGGED/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); }
       if (x.serial !== dev.serial) { await x.close(); throw new Error("OTHER"); }
       return x.adb;
     };

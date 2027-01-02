@@ -1260,12 +1260,13 @@ function pollAll() {
 const ASK_LANES = 4;
 let pollTm = 0, pollMore = false;
 const pollSoon = () => { clearTimeout(pollTm); pollTm = setTimeout(pollAll, 1000); };
-/* A 95W serves one computer at a time: while this page holds it, the main computer reads nothing and calls it lost. So it is let go when nobody
-   uses it here for a minute (no job, not picked, its card not open) and the main computer is there to watch it. It stays on the page, and the
+/* A 95W serves one computer at a time: while this page holds it, the main computer reads nothing and no other page gets in. So it is let go when
+   nobody uses it here for 30 s (no job) and the main computer is there to watch it, also while it is picked or its card is open: two
+   computers with the page open have to share it (owner, 2027-01-02: a Mac and a PC). It stays on the page, and the
    next command calls it again by itself (Device.rest / _use in adb.js) */
-const REST_MS = 60000, REST_CHECK = 10 * 60000;
-const restable = (d) => d.via === "wifi" && wifi.direct && !!d._again && /^95W/i.test(d.info.model || "") && !d.busy && !wifi.add.run.size && mon.watches(d.serial)
-  && (document.hidden || !(wifi.pop === d.serial || wifi.sel.has(d.serial)));
+const REST_MS = 30000, REST_CHECK = 10 * 60000;
+const restable = (d) => d.via === "wifi" && wifi.direct && !!d._again && /^95W/i.test(d.info.model || "") && !d.busy && !wifi.add.run.size && mon.watches(d.serial);
+const isTaken = (d) => Date.now() - (d.taken || 0) < 2 * 60000;
 async function restAll() {
   for (const d of wifiDevs()) {
     if (d.via !== "wifi" || d.busy) continue;
@@ -1275,7 +1276,8 @@ async function restAll() {
     }
     // resting: the main computer answers for it. It went silent, or says the device is gone: look for ourselves, not reached = lost
     const there = mon.watches(d.serial), now = Date.now();
-    if (!there || (mon.seesNow(d.serial) === false && now - d.used > 3 * 60000 && now - (d._restCheck || 0) > REST_CHECK)) { if (there) d._restCheck = now; trace(d.serial, !there ? "คอมหลักเงียบ · ต่อสายเอง" : "คอมหลักว่าหลุด · ลองต่อเอง"); d.sh("echo 1").then(() => wifiDraw(), () => {}); }
+    if (d._waking) continue;
+    if (!there || (mon.seesNow(d.serial) === false && now - d.used > 3 * 60000 && now - (d._restCheck || 0) > REST_CHECK)) { if (there) d._restCheck = now; trace(d.serial, !there ? "คอมหลักเงียบ · ต่อสายเอง" : "คอมหลักว่าหลุด · ลองต่อเอง"); d.sh("echo 1").then(() => wifiDraw(), () => { if (!d.closed && d.resting && !mon.watches(d.serial)) d.close(); wifiDraw(); }); }      // in use elsewhere and nobody to watch it: not shown as ready
   }
 }
 /* Silent for 20 s: is it the device or only this link? Call the device a second time. It answers = the old link hangs, so take a new one
@@ -4901,7 +4903,7 @@ async function bridgeSync(give) {
   const h = await adb.bridgeHello(give);
   if (h) { st.save("bridgeSeen", true); if (h.app) st.save("bridgeApp", true); }
   // this computer keeps the history with last version's bridge (it tells the server about changes only once a minute): said on the settings page, to the owner
-  if (h !== undefined) $("setUpd").hidden = !(h && h.mon && !h.quick);
+  if (h !== undefined) $("setUpd").hidden = !(h && h.mon && !h.share);
   return h;
 }
 setInterval(() => { if (st.load("bridgeSeen", false) && auth.me.role !== "local" && !document.body.classList.contains("mode-wifi")) bridgeSync().catch(() => {}); }, 60000);
@@ -5243,7 +5245,7 @@ const battSig = ({ serial, info: { battery: b } }) => (b ? [b.level, b.status, w
 /** the card of a connected device. tight = a low card: battery and place share a line */
 function wfTile(d, tight, p) {
   const k = wfKind(d), b = wfBatt(d.info.battery), resting = d.resting, place = el("span", { class: "g zn" + (p.n || p.ap ? "" : " un"), text: wfPlaceOf(p) });
-  const net = d.via === "wifi" ? el("span", { class: "wfb", title: resting ? "พร้อมใช้ · พักสายให้คอมหลักดูอยู่ สั่งงานได้เลย เว็บจะต่อให้เอง" : "ต่อผ่าน Wi-Fi " + d.addr }, cards.icon(resting ? "rest" : "wifi")) : el("span", { class: "wfb cable", title: "ตอนนี้เสียบสายอยู่ · ยังอยู่ในระบบไร้สาย" }, cards.icon("plug"));
+  const net = d.via === "wifi" ? el("span", { class: "wfb", title: resting ? (isTaken(d) ? "คอมอื่นกำลังใช้อยู่ · รอคิว" : "พร้อมใช้ · พักสายให้คอมหลักดูอยู่ สั่งงานได้เลย เว็บจะต่อให้เอง") : "ต่อผ่าน Wi-Fi " + d.addr }, cards.icon(resting ? "rest" : "wifi")) : el("span", { class: "wfb cable", title: "ตอนนี้เสียบสายอยู่ · ยังอยู่ในระบบไร้สาย" }, cards.icon("plug"));
   const id = el("span", { class: "g" }, d.info.model ? el("span", { class: "md", text: d.info.model + " · " }) : null, d.serial.slice(-6));
   const boot = /รีสตาร์ต/.test(d.busy || "");
   return [el("div", { class: "nm" }, el("span", { class: "g", text: st.nameOf(d.serial) || d.info.model || "เครื่อง" }), wifi.isNew.has(d.serial) ? el("em", { class: "wfnew", text: "NEW", title: "เพิ่งเพิ่มเข้าระบบไร้สาย (ป้ายหายเองใน 24 ชม.)" }) : null, el("em", { class: "wfdone", text: "ลบเสร็จ" }), k === "del" ? cards.icon("trash", 17, "bin") : null, wfNeed(d)),
@@ -5397,7 +5399,7 @@ const WF_GAP = 10;
  *  "not connected yet" says nothing about the device: whether it really dropped, and when, is on Tracker › ประวัติเครื่อง (the main computer) */
 function wfStateOf(r) {
   const s = r.serial, d = devices.get(s), a = wifi.addrs.get(s), l = wifi.lost.get(s);
-  if (d && !d.closed) return d.via === "wifi" ? ["wifi", d.resting ? "พร้อมใช้ · พักสายให้คอมหลัก" : "Wi-Fi ต่ออยู่"] : ["usb", a ? "เสียบสายอยู่ · อยู่ในระบบไร้สาย" : "USB ต่ออยู่"];
+  if (d && !d.closed) return d.via === "wifi" ? ["wifi", d.resting ? (isTaken(d) ? "คอมอื่นกำลังใช้อยู่ · รอคิว" : "พร้อมใช้ · พักสายให้คอมหลัก") : "Wi-Fi ต่ออยู่"] : ["usb", a ? "เสียบสายอยู่ · อยู่ในระบบไร้สาย" : "USB ต่ออยู่"];
   if (wifi.released.has(s)) return ["off", "พักโหมด Wi-Fi (ใช้สาย USB)"];
   if (wifiOut(r)) return ["off", "เอาออกแล้ว"];
   if (wifi.ask.has(s)) return ["found", "กำลังลองต่อ ..."];

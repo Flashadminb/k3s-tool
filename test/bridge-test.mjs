@@ -104,6 +104,12 @@ ok(seen.includes("host:version"), "fake adb server saw the commands");
   ok(r1.no === false && r1.yes === true && !r1.closed && !r1.gone && R.log.live.size === 0, "rest: not while a command runs; afterwards the device is free and still on the page " + JSON.stringify(r1));
   const r2 = await page.evaluate(async () => (await Promise.all([r.sh("a"), r.sh("b"), r.sh("c")])).map((v) => v.out.trim()).join());
   ok(r2 === "hi,hi,hi" && R.log.live.size === 1, "three commands at once wake it with one call (" + r2 + ", " + R.log.live.size + ")");
+  // another computer is on it when this page wants it back: not gone, a clear answer, and it works again once that one is done
+  await page.evaluate(() => r.rest()); await new Promise((f) => setTimeout(f, 300)); const rival = net.connect(pr, "127.0.0.1"); rival.on("error", () => {}); await new Promise((f) => setTimeout(f, 200));
+  const r4 = await page.evaluate(async () => { const e = await r.sh("a").then(() => "ran", (x) => x.message); return { e, rest: r.resting, closed: r.closed, gone: rGone }; });
+  ok(r4.e.startsWith("คอมอื่นกำลังใช้") && r4.rest && !r4.closed && !r4.gone, "in use by another computer: not called lost " + JSON.stringify(r4));
+  const r5p = page.evaluate(async () => (await r.sh("a")).out.trim()); setTimeout(() => rival.destroy(), 20000);
+  ok(await r5p === "hi", "the other one lets go after 20 s: the waiting command goes through");
   await page.evaluate(() => r.rest()); sn = "SOMEBODYELSE"; const nCmd = R.log.cmds.length;
   const r3 = await page.evaluate(async () => { const e = await r.sh("rm important").then(() => "ran", (x) => x.message); await new Promise((f) => setTimeout(f, 300)); return { e, closed: r.closed, gone: rGone }; });
   ok(r3.e === "UNPLUGGED" && r3.closed && r3.gone && !R.log.cmds.slice(nCmd).some((c) => c.includes("rm important")), "the address belongs to another device by now: the command is not sent to it, the old one counts as gone " + JSON.stringify(r3));

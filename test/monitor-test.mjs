@@ -212,6 +212,16 @@ mon.stop();
   ok(await until(() => [...m.links.values()].some((l) => l.s === "W9" && l.solo && !l.dev) && W.log.live.size === 0, 2500), "a 95W is known by its model: read, then let go at once");
   m.stop(); srv.close(); W.srv.close(); W.log.live.forEach((s) => s.destroy());
 }
+/* ---------- 4e) a spare computer does not visit a 95W; it does once it takes over ---------- */
+{
+  const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W8", m: "95W Series" })) }), a = "127.0.0.1:" + await listen(W.srv); let stand = true;
+  const srv = http.createServer((q, r) => { q.resume(); q.on("end", () => { r.statusCode = stand ? 409 : 200; r.end(JSON.stringify({ ok: true, took: [], addrs: [[a, "W8"]] })); }); }), hub = newHub(); hub.keys = [key.privateKey];
+  const m = startMonitor({ url: "http://127.0.0.1:" + await listen(srv), token: "t".repeat(30), adbPort: 1, say: () => {}, reportMs: 200, graceMs: 50, readMs: 100, dialMs: 100, hub, addrOk: () => true, startAdb: () => {} }); hub.on();
+  await until(() => [...m.links.values()].some((l) => l.s === "W8" && l.solo && !l.busy), 4000); await new Promise((r) => setTimeout(r, 500));
+  const n = W.log.cmds.length; await new Promise((r) => setTimeout(r, 1200)); ok(n > 0 && W.log.cmds.length === n, "a spare computer leaves a 95W alone (" + (W.log.cmds.length - n) + " visits)");
+  stand = false; ok(await until(() => W.log.cmds.length > n + 2, 4000), "it takes over as the main computer: reads it again");
+  m.stop(); srv.close(); W.srv.close(); W.log.live.forEach((s) => s.destroy());
+}
 /* ---------- 5) a model that serves one computer at a time (95W), two computers in the hub ---------- */
 {
   const key = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }), W = fakeAdbd({ solo: true, trust: [key.publicKey], shell: (c) => (c.startsWith("pm list") ? "" : answer({ s: "W1", m: "X1" })) }), pw = await listen(W.srv), a = "127.0.0.1:" + pw;
